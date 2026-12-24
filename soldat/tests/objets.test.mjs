@@ -1,0 +1,517 @@
+// Vérifie l'équipement, le butin, le sac, le personnage et la sauvegarde.
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createGame, createMap, createRng, update, selectTarget, castSpell, revive, spellStatus, getTarget, targetDistance,
+  SOLDAT, LOUP, BUTIN, SAC, EQUIPEMENT_DEPART, RAISONS,
+  EMPLACEMENTS, NOMS_EMPLACEMENTS, ENSEMBLES, OBJETS, baseDe, avecArticle, scoreGlobal, rangeEquipement,
+  equiper, retirer, jeter, comparer, butinProche, ramasser,
+  RACES, RUBRIQUES, personnageParDefaut, hasard, valide, nettoieNom, trouveChoix,
+  sauve, charge, VERSION_SAUVEGARDE,
+} from '../src/core/index.js';
+
+const MAP = createMap(7), NO = { avance: 0, tourne: 0 }, DT = 1 / 60;
+const catalogue = Object.values(OBJETS);
+const objet = (base, score = 8, uid) => ({ uid, base, score });
+
+/** Une partie sans loups. */
+function calme(opts = {}) {
+  const s = createGame({ seed: 3, map: MAP, ...opts });
+  s.wolves = [];
+  return s;
+}
+/** Une partie avec un seul loup, posé où l'on veut, qu'un rien suffit à tuer. */
+function unLoup(seed, x = 0, z = 2, map = MAP) {
+  const s = createGame({ seed, map });
+  s.wolves = s.wolves.slice(0, 1);
+  const w = s.wolves[0];
+  Object.assign(w, { x, z, homeX: x, homeZ: z, mode: 'idle', modeT: 1e9, hp: 1, biteCd: 1e9, bleed: { t: 5, nextTick: 0 } });
+  return s;
+}
+/** Change la table de butin des loups le temps d'une vérification. */
+function avecTable(table, f) {
+  const avant = { ...LOUP.butin };
+  Object.assign(LOUP.butin, table);
+  try { return f(); } finally { Object.assign(LOUP.butin, avant); }
+}
+const sacPlein = () => Array.from({ length: SAC.places }, (_, i) => objet('gants_cuir', 6, i + 100));
+const poseButin = (s, x, z, ...objets) => {
+  const b = { id: s.prochainButin++, x, z, objets: objets.map((o) => ({ ...o, uid: s.prochainUid++ })), t: 0 };
+  s.butins.push(b);
+  return b;
+};
+const types = (ev) => ev.map((e) => e.type);
+
+describe('catalogue', () => {
+  test('11 emplacements dans l’ordre, chacun avec au moins 3 objets', () => {
+    assert.deepEqual(EMPLACEMENTS, ['tete', 'cou', 'epaules', 'dos', 'torse', 'mains', 'taille', 'jambes', 'pieds', 'arme', 'bouclier']);
+    for (const e of EMPLACEMENTS) {
+      assert.ok(NOMS_EMPLACEMENTS[e], e);
+      for (const ens of ['cuir', 'mailles', 'plaques']) {
+        assert.equal(catalogue.filter((o) => o.emplacement === e && o.ensemble === ens).length, 1, `${e} / ${ens}`);
+      }
+    }
+  });
+  test('chaque objet a un nom unique, un genre, une phrase, et aucune statistique', () => {
+    assert.equal(new Set(catalogue.map((o) => o.nom)).size, catalogue.length);
+    for (const [id, o] of Object.entries(OBJETS)) {
+      assert.equal(o.id, id);
+      assert.deepEqual(Object.keys(o), ['id', 'nom', 'emplacement', 'ensemble', 'article', 'genre', 'pluriel', 'texte']);
+      assert.match(id, /^[a-z_]+$/);
+      assert.ok(EMPLACEMENTS.includes(o.emplacement) && ENSEMBLES[o.ensemble], id);
+      assert.ok(o.nom.length <= 24, `${o.nom} : trop long pour un petit écran`);
+      assert.ok(/^\p{Lu}/u.test(o.nom) && /^\p{Lu}.*[^.]\.$/u.test(o.texte) && o.texte.length < 80, id);
+      assert.ok(!/['"]/.test(o.nom + o.texte), `${id} : apostrophe droite`);
+      assert.ok(['m', 'f'].includes(o.genre) && o.article === (o.pluriel ? 'des' : o.genre === 'f' ? 'une' : 'un'), id);
+    }
+  });
+  test('le nom se glisse dans une phrase', () => {
+    assert.equal(avecArticle('cape_laine'), 'une cape de laine');
+    assert.equal(avecArticle({ base: 'gants_cuir' }), 'des gants de cuir');
+    assert.equal(avecArticle('cape_laine', true), 'la cape de laine');
+    assert.equal(avecArticle('bottes_cuir', true), 'les bottes de cuir');
+    assert.equal(avecArticle('epee_guet', true), 'l’épée du guet');
+    assert.equal(avecArticle('heaume_acier', true), 'le heaume d’acier');
+    assert.equal(avecArticle('nimporte'), '');
+  });
+  test('un identifiant inconnu ne donne rien, même « constructor »', () => {
+    for (const id of ['constructor', '__proto__', 'toString', '', 'epee', null, undefined, 3, {}]) assert.equal(baseDe(id), null);
+    assert.equal(baseDe({ base: 'casque_cuir' }), OBJETS.casque_cuir);
+  });
+});
+
+describe('équipement de départ et score', () => {
+  test('tenue modeste, score 5, tête, cou, épaules, dos et mains vides', () => {
+    const s = createGame({ seed: 7, map: MAP });
+    assert.deepEqual(Object.keys(s.equipement), EMPLACEMENTS);
+    assert.deepEqual(EMPLACEMENTS.filter((e) => !s.equipement[e]), ['tete', 'cou', 'epaules', 'dos', 'mains']);
+    for (const e of EMPLACEMENTS) {
+      const o = s.equipement[e];
+      if (!o) continue;
+      assert.deepEqual([o.score, OBJETS[o.base].ensemble, OBJETS[o.base].emplacement], [5, 'depart', e]);
+    }
+    assert.equal(EQUIPEMENT_DEPART.pieces.length, 6);
+    assert.deepEqual([s.sac, s.butins], [[], []]);
+  });
+  test('score global : moyenne des 11 emplacements, vide = 0, arrondie', () => {
+    assert.equal(scoreGlobal(createGame({ seed: 7, map: MAP }).equipement), 3);   // 6 × 5 / 11 = 2,7
+    const tout = Object.fromEntries(EMPLACEMENTS.map((e) => [e, objet('x', 12)]));
+    assert.equal(scoreGlobal(tout), 12);
+    assert.equal(scoreGlobal({ ...tout, tete: null }), 11);                      // 120 / 11 = 10,9
+    for (const vide of [{}, null, undefined]) assert.equal(scoreGlobal(vide), 0);
+  });
+  test('deux parties ne partagent jamais leurs objets', () => {
+    const a = calme({ sac: [objet('casque_cuir')] });
+    const b = createGame({ seed: 3, map: MAP, perso: a.perso, equipement: a.equipement, sac: a.sac, prochainUid: a.prochainUid });
+    equiper(b, b.sac[0].uid);
+    b.equipement.torse.score = 99; b.perso.nom = 'Autre';
+    assert.deepEqual([a.sac.length, a.equipement.tete, a.equipement.torse.score, a.perso.nom], [1, null, 5, 'Soldat']);
+  });
+});
+
+describe('butin des loups', () => {
+  test('mêmes graines, mêmes combats : le butin ne change rien au déroulement', () => {
+    const partie = (seed, chance) => avecTable({ chance }, () => {
+      const s = createGame({ seed, map: MAP }), h = s.hero, camp = s.wolves.filter((w) => w.camp === 6);
+      h.x = 15; h.z = 34;
+      const ev = [];
+      for (let t = 0; t < 60; t += DT) {
+        if (!getTarget(s)) selectTarget(s, camp.find((w) => w.mode !== 'dead')?.id ?? null);
+        for (const id of ['bouclier', 'charge', 'tourbillon', 'entaille']) if (spellStatus(s, id).usable && t > 1) castSpell(s, id);
+        const w = getTarget(s);
+        if (w && !h.charge) h.yaw = Math.atan2(w.x - h.x, w.z - h.z);
+        ev.push(...update(s, { avance: targetDistance(s) > 2 && w ? 1 : 0, tourne: 0 }, DT));
+      }
+      return { s, ev };
+    });
+    let morts = 0;
+    for (const seed of [1, 2, 3]) {
+      const sans = partie(seed, 0), avec = partie(seed, 1);
+      assert.equal(avec.s.butins.length, avec.s.kills);
+      assert.equal(sans.s.butins.length, 0);
+      assert.deepEqual(avec.ev.filter((e) => e.type !== 'loot_drop'), sans.ev);
+      assert.deepEqual([avec.s.hero, avec.s.wolves], [sans.s.hero, sans.s.wolves]);
+      assert.equal(avec.s.rng.next(), sans.s.rng.next());
+      morts += avec.s.kills;
+    }
+    assert.ok(morts >= 6, `pas assez de combats : ${morts}`);
+  });
+  test('environ 45 % des loups laissent un objet, score de 4 à 12 plutôt au milieu, jamais de plaques', () => {
+    assert.deepEqual([LOUP.butin.chance, LOUP.butin.score, LOUP.butin.niveau], [0.45, [4, 12], 1]);
+    const scores = {}, bases = new Set(), N = 4000;
+    let n = 0, cuir = 0;
+    for (let seed = 1; seed <= N; seed++) {
+      const s = unLoup(seed), ev = update(s, NO, DT);
+      assert.equal(s.kills, 1);
+      assert.equal(s.butins.length, ev.filter((e) => e.type === 'loot_drop').length);
+      if (!s.butins.length) continue;
+      const [o, ...reste] = s.butins[0].objets;
+      assert.equal(reste.length, 0);
+      assert.deepEqual(Object.keys(o), ['uid', 'base', 'score']);
+      n++;
+      bases.add(o.base);
+      if (OBJETS[o.base].ensemble === 'cuir') cuir++;
+      scores[o.score] = (scores[o.score] || 0) + 1;
+    }
+    assert.ok(Math.abs(n / N - 0.45) < 0.03, `${n} sur ${N}`);
+    assert.ok(Math.abs(cuir / n - 0.75) < 0.05, `cuir : ${cuir / n}`);
+    assert.deepEqual(Object.keys(scores).map(Number), [4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    assert.ok(scores[8] > scores[6] && scores[6] > scores[4] && scores[8] > scores[10] && scores[10] > scores[12], JSON.stringify(scores));
+    // tout ce qui peut tomber tombe : 11 pièces de cuir, 11 de mailles, rien d'autre
+    assert.equal(bases.size, 22);
+    assert.ok([...bases].every((b) => ['cuir', 'mailles'].includes(OBJETS[b].ensemble)));
+  });
+  test('graineButin : même forêt et mêmes loups, autres objets ; sans elle, toujours les mêmes', () => avecTable({ chance: 1 }, () => {
+    const essai = (graineButin) => {
+      const s = createGame({ seed: 7, map: MAP, graineButin }), loups = structuredClone(s.wolves);
+      for (const w of s.wolves) Object.assign(w, { hp: 1, bleed: { t: 5, nextTick: 0 } });
+      update(s, NO, DT);
+      return { loups, objets: s.butins.map((b) => [b.objets[0].base, b.objets[0].score].join()), suite: s.rng.next() };
+    };
+    const [a, b, c, d] = [essai(), essai(), essai(1766600000000), essai(1766600000001)];
+    assert.equal(a.objets.length, 15);
+    assert.deepEqual(a, b);
+    assert.notDeepEqual(c.objets, a.objets);
+    assert.notDeepEqual(c.objets, d.objets);
+    assert.deepEqual([c.loups, c.suite], [a.loups, a.suite]);
+  }));
+  test('l’événement suit la mort, l’objet est à côté du corps', () => avecTable({ chance: 1 }, () => {
+    const s = unLoup(5), w = s.wolves[0], uid = s.prochainUid, ev = update(s, NO, DT);
+    const mort = types(ev).indexOf('wolf_death'), e = ev[types(ev).indexOf('loot_drop')], b = s.butins[0];
+    assert.ok(mort >= 0 && mort < ev.indexOf(e));
+    assert.deepEqual(Object.keys(b), ['id', 'x', 'z', 'objets', 't']);
+    assert.deepEqual([e.id, e.x, e.z, e.objets, e.fromId], [b.id, b.x, b.z, b.objets, w.id]);
+    assert.equal(b.objets[0].uid, uid);
+    assert.equal(s.prochainUid, uid + 1);
+    const d = Math.hypot(b.x - w.x, b.z - w.z);
+    assert.ok(d > 0.9 && d < 3, `à ${d} m du corps`);
+  }));
+  test('jamais dans un arbre, un rocher, une souche, un autre butin, ni hors de la forêt', () => avecTable({ chance: 1 }, () => {
+    const r = createRng(11), s = unLoup(2), obstacles = [...MAP.trees, ...MAP.rocks, ...MAP.stumps];
+    // au hasard, au ras des troncs et des rochers, et tout au bord de la forêt
+    const lieux = [
+      ...Array.from({ length: 700 }, () => ({ x: r.range(-39, 39), z: r.range(-39, 39) })),
+      ...[...MAP.rocks, ...MAP.trees.slice(0, 300)].map((o) => ({ x: o.x + o.r, z: o.z })),
+      ...Array.from({ length: 200 }, (_, i) => ({ x: Math.cos(i) * 55.5, z: Math.sin(i) * 55.5 })),
+    ];
+    for (const l of lieux) {
+      Object.assign(s.wolves[0], { x: l.x, z: l.z, mode: 'idle', modeT: 1e9, hp: 1, bleed: { t: 5, nextTick: 0 } });
+      update(s, NO, DT);
+      const b = s.butins.at(-1);
+      assert.ok(Math.hypot(b.x, b.z) <= MAP.radius);
+      assert.ok(Math.hypot(b.x - l.x, b.z - l.z) < BUTIN.ecart + 3.1);
+      for (const o of obstacles) assert.ok(Math.hypot(o.x - b.x, o.z - b.z) >= o.r + BUTIN.marge - 1e-9, 'butin dans un obstacle');
+      for (const o of s.butins) assert.ok(o === b || Math.hypot(o.x - b.x, o.z - b.z) > 0.8, 'deux butins au même endroit');
+      if (s.butins.length > 6) s.butins.shift();
+    }
+  }));
+  test('il attend 10 minutes, même si le soldat passe dessus ou meurt', () => {
+    const s = calme(), b = poseButin(s, 0, 0.5, objet('col_cuir'));
+    for (let t = 0; t < 300; t += 0.1) update(s, NO, 0.1);
+    s.hero.alive = false;
+    revive(s);
+    for (let t = 0; t < 298; t += 0.1) update(s, NO, 0.1);
+    assert.deepEqual([s.butins.includes(b), s.sac.length], [true, 0]);
+    for (let t = 0; t < 4; t += 0.1) update(s, NO, 0.1);
+    assert.deepEqual([s.butins.length, s.sac.length], [0, 0]);
+    assert.equal(ramasser(s, b.id).code, 'butin_parti');
+  });
+});
+
+describe('ramasser', () => {
+  test('à moins de 3 m : dans le sac, avec un événement', () => {
+    const s = calme(), b = poseButin(s, 0, 2.9, objet('cape_laine', 9));
+    const r = ramasser(s, b.id);
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.objets.map((o) => [o.base, o.score]), [['cape_laine', 9]]);
+    assert.deepEqual([s.sac, s.butins], [r.objets, []]);
+    const e = update(s, NO, DT).find((x) => x.type === 'loot_take');
+    assert.deepEqual([e.id, e.objets], [b.id, r.objets]);
+    assert.deepEqual(ramasser(s, b.id), { ok: false, code: 'butin_parti', reason: RAISONS.butin_parti });
+  });
+  test('trop loin ou à terre : non, et la réponse dit pourquoi', () => {
+    const s = calme(), b = poseButin(s, 0, 3, objet('cape_laine'));
+    assert.deepEqual(ramasser(s, b.id), { ok: false, code: 'trop_loin', reason: 'Trop loin' });
+    b.z = 1; s.hero.alive = false;
+    assert.equal(ramasser(s, b.id).code, 'mort');
+    assert.deepEqual([s.butins.length, s.sac.length], [1, 0]);
+    assert.equal(ramasser(s, 999).ok, false);
+  });
+  test('sac plein : le butin reste au sol', () => {
+    const s = calme({ sac: sacPlein() }), b = poseButin(s, 0, 1, objet('cape_laine'));
+    assert.equal(s.sac.length, 30);
+    assert.deepEqual(ramasser(s, b.id), { ok: false, code: 'sac_plein', reason: 'Ton sac est plein' });
+    assert.deepEqual([s.butins[0], b.objets.length, s.sac.length], [b, 1, 30]);
+    assert.ok(!types(update(s, NO, DT)).includes('loot_take'));
+    jeter(s, s.sac[0].uid);
+    assert.equal(ramasser(s, b.id).ok, true);
+    assert.equal(s.sac.length, 30);
+  });
+  test('s’il ne reste qu’une place pour deux objets, le second attend au sol', () => {
+    const s = calme({ sac: sacPlein().slice(1) }), b = poseButin(s, 0, 1, objet('cape_laine'), objet('col_cuir'));
+    assert.deepEqual(ramasser(s, b.id).objets.map((o) => o.base), ['cape_laine']);
+    assert.deepEqual([s.sac.length, s.butins[0].objets.map((o) => o.base)], [30, ['col_cuir']]);
+  });
+  test('butinProche : le plus proche à portée, sinon rien', () => {
+    const s = calme();
+    assert.equal(butinProche(s), null);
+    poseButin(s, 0, 3.5, objet('col_cuir'));
+    assert.equal(butinProche(s), null);
+    poseButin(s, 0, 2.5, objet('col_cuir'));
+    const b = poseButin(s, -1, 0, objet('col_cuir'));
+    assert.equal(butinProche(s), b);
+    s.hero.alive = false;
+    assert.equal(butinProche(s), null);
+  });
+});
+
+describe('équiper, retirer, jeter, comparer', () => {
+  test('équiper échange avec la pièce portée, sur place dans le sac', () => {
+    const s = calme({ sac: [objet('gants_cuir', 7), objet('cotte_mailles', 11), objet('casque_cuir', 6)] });
+    const [gants, cotte, casque] = s.sac, tunique = s.equipement.torse;
+    assert.deepEqual(equiper(s, cotte.uid), { ok: true, objet: cotte, avant: tunique });
+    assert.equal(s.equipement.torse, cotte);
+    assert.deepEqual(s.sac, [gants, tunique, casque]);
+    equiper(s, casque.uid);
+    assert.equal(s.equipement.tete, casque);
+    assert.deepEqual(s.sac, [gants, tunique]);
+    assert.deepEqual(update(s, NO, DT).filter((e) => e.type === 'equip_change'), [
+      { type: 'equip_change', emplacement: 'torse' }, { type: 'equip_change', emplacement: 'tete' },
+    ]);
+    assert.deepEqual(equiper(s, 12345), { ok: false, code: 'objet_absent', reason: RAISONS.objet_absent });
+  });
+  test('équiper marche même sac plein, retirer non', () => {
+    const s = calme({ sac: sacPlein().map((o, i) => (i ? o : objet('rondache_cuir', 9, 100))) });
+    assert.equal(equiper(s, 100).ok, true);
+    assert.equal(s.sac.length, 30);
+    assert.deepEqual(retirer(s, 'bouclier'), { ok: false, code: 'sac_plein', reason: 'Ton sac est plein' });
+    assert.equal(s.equipement.bouclier.base, 'rondache_cuir');
+  });
+  test('retirer range la pièce dans le sac', () => {
+    const s = calme(), bottes = s.equipement.pieds;
+    assert.deepEqual(retirer(s, 'pieds'), { ok: true, objet: bottes });
+    assert.deepEqual([s.equipement.pieds, s.sac], [null, [bottes]]);
+    assert.deepEqual(update(s, NO, DT).filter((e) => e.type === 'equip_change'), [{ type: 'equip_change', emplacement: 'pieds' }]);
+    for (const e of ['pieds', 'tete', 'nimporte', 'constructor', undefined]) assert.equal(retirer(s, e).code, 'emplacement_vide');
+    // tout enlever puis tout remettre : rien ne se perd
+    for (const e of EMPLACEMENTS) retirer(s, e);
+    assert.deepEqual([s.sac.length, scoreGlobal(s.equipement)], [6, 0]);
+    for (const o of [...s.sac]) equiper(s, o.uid);
+    assert.deepEqual([s.sac.length, scoreGlobal(s.equipement)], [0, 3]);
+  });
+  test('interdit pendant la Charge, le Tourbillon et à terre ; permis en combat', () => {
+    const essai = (prepare) => {
+      const s = calme({ sac: [objet('casque_cuir')] });
+      prepare(s);
+      const a = equiper(s, s.sac[0].uid), b = retirer(s, 'torse');
+      if (!a.ok) {
+        assert.deepEqual([a, s.equipement.tete, s.sac.length], [b, null, 1]);
+        assert.ok(s.equipement.torse && !types(s.events).includes('equip_change'));
+      }
+      return a.ok || a.reason;
+    };
+    assert.equal(essai((s) => { castSpell(s, 'tourbillon'); }), 'Tourbillon en cours');
+    assert.equal(essai((s) => { s.hero.charge = { t: 0, targetId: 1, dx: 0, dz: 1 }; }), 'Charge en cours');
+    assert.equal(essai((s) => { s.hero.alive = false; }), 'Tu es à terre');
+    assert.equal(essai((s) => { s.hero.inCombat = true; s.hero.lastFight = s.time; }), true);
+  });
+  test('jeter retire du sac, jamais une pièce portée', () => {
+    const s = calme({ sac: [objet('casque_cuir'), objet('col_cuir')] }), [casque, col] = s.sac;
+    assert.deepEqual(jeter(s, casque.uid), { ok: true, objet: casque });
+    assert.deepEqual(s.sac, [col]);
+    assert.equal(jeter(s, casque.uid).code, 'objet_absent');
+    assert.equal(jeter(s, s.equipement.arme.uid).ok, false);
+    assert.ok(s.equipement.arme);
+  });
+  test('comparer : écart de score avec la pièce portée, dans le sac comme au sol', () => {
+    const s = calme({ sac: [objet('cotte_mailles', 11), objet('bottes_cuir', 4), objet('casque_cuir', 6)] });
+    assert.deepEqual(s.sac.map((o) => comparer(s, o.uid)), [6, -1, 6]);
+    const b = poseButin(s, 0, 1, objet('epee_guet', 5));
+    assert.equal(comparer(s, b.objets[0].uid), 0);
+    assert.equal(comparer(s, s.equipement.torse.uid), 0);
+    assert.equal(comparer(s, 9999), null);
+  });
+  test('le score ne change RIEN au combat', () => {
+    const combat = (score) => {
+      const pieces = catalogue.filter((o) => o.ensemble === 'plaques');
+      const equipement = score ? Object.fromEntries(pieces.map((o) => [o.emplacement, objet(o.id, score)])) : {};
+      const s = createGame({ seed: 4, map: MAP, equipement });
+      assert.equal(scoreGlobal(s.equipement), score);
+      s.hero.x = 3; s.hero.z = 17;
+      const ev = [];
+      for (let t = 0; t < 25; t += DT) {
+        const w = getTarget(s);
+        if (w) s.hero.yaw = Math.atan2(w.x - s.hero.x, w.z - s.hero.z);
+        ev.push(...update(s, NO, DT));
+      }
+      // les objets trouvés sont les mêmes, à leur numéro près : le soldat équipé en a déjà utilisé 11
+      for (const e of ev) if (e.objets) e.objets = e.objets.map((o) => [o.base, o.score]);
+      return { ev, hero: s.hero, kills: s.kills };
+    };
+    const nu = combat(0), arme = combat(900);
+    assert.ok(nu.ev.filter((e) => e.type === 'hit').length > 10);
+    assert.deepEqual(arme, nu);
+    assert.equal(arme.hero.maxHp, SOLDAT.pv);
+  });
+});
+
+describe('personnage', () => {
+  const { options } = RACES.humain;
+  test('les listes demandées, avec un nom affiché et une couleur quand c’en est une', () => {
+    assert.deepEqual(Object.fromEntries(Object.entries(options).map(([k, v]) => [k, v.length])), {
+      genre: 2, carrure: 3, peau: 8, visage: 6, yeux: 4, couleurYeux: 8, sourcils: 4, nez: 4, bouche: 4,
+      cheveux: 10, couleurCheveux: 12, barbe: 6, detail: 6,
+    });
+    assert.deepEqual(RUBRIQUES.map((r) => r.id), Object.keys(options));
+    assert.ok(RUBRIQUES.every((r) => r.nom));
+    for (const [k, liste] of Object.entries(options)) {
+      assert.equal(new Set(liste.map((c) => c.id)).size, liste.length, k);
+      for (const c of liste) {
+        assert.ok(/^[a-z_]+$/.test(c.id) && c.nom, `${k} ${c.id}`);
+        if (['peau', 'couleurYeux', 'couleurCheveux'].includes(k)) assert.match(c.couleur, /^#[0-9a-f]{6}$/);
+        else assert.equal(c.couleur, undefined);
+      }
+    }
+    assert.ok(options.cheveux.some((c) => c.id === 'rase') && options.barbe[0].id === 'aucune' && options.detail[0].id === 'aucun');
+  });
+  test('le personnage par défaut est complet et valide, toujours une copie neuve', () => {
+    const p = personnageParDefaut();
+    assert.deepEqual(valide(p), p);
+    assert.deepEqual(Object.keys(p).sort(), ['race', 'nom', ...Object.keys(options)].sort());
+    p.nom = 'X';
+    assert.notEqual(personnageParDefaut().nom, 'X');
+    assert.deepEqual(createGame({ seed: 1, map: MAP }).perso, personnageParDefaut());
+  });
+  test('au hasard : toujours valide, même graine même personnage, tout finit par sortir', () => {
+    assert.deepEqual(hasard(createRng(5)), hasard(createRng(5)));
+    const rng = createRng(1), vus = Object.fromEntries(Object.keys(options).map((k) => [k, new Set()]));
+    for (let i = 0; i < 1500; i++) {
+      const p = hasard(rng);
+      assert.deepEqual(valide(p), p);
+      for (const k of Object.keys(options)) vus[k].add(p[k]);
+    }
+    for (const [k, liste] of Object.entries(options)) assert.equal(vus[k].size, liste.length, k);
+    assert.equal(hasard(rng, ' Aldric ').nom, 'Aldric');
+  });
+  test('une barbe est permise pour tous', () => {
+    assert.equal(valide({ genre: 'femme', barbe: 'longue' }).barbe, 'longue');
+  });
+  test('valide répare tout sans jamais planter', () => {
+    const base = personnageParDefaut();
+    for (const x of [null, undefined, 0, 3, '', 'perso', true, [], [1], {}, () => {}, Object.create(null), NaN, new Date()]) assert.deepEqual(valide(x), base);
+    for (const v of [null, undefined, 3, {}, [], 'constructor', '__proto__', 'toString', () => {}]) {
+      const p = Object.fromEntries(['race', 'nom', ...Object.keys(options)].map((k) => [k, v]));
+      assert.deepEqual({ ...valide(p), nom: base.nom }, base);
+    }
+    const p = valide({ cheveux: 'tresse', peau: 'turquoise', truc: 1, nom: 'Lou' });
+    assert.deepEqual(p, { ...base, cheveux: 'tresse', nom: 'Lou' });
+  });
+  test('nom : 1 à 16 caractères, nettoyé', () => {
+    const cas = [
+      ['  Jean   Luc ', 'Jean Luc'], ["D'Artagnan", 'D’Artagnan'], ['Anne-Lise', 'Anne-Lise'], ['Éloïse', 'Éloïse'],
+      ['<b>Max</b>', 'bMaxb'], ['a\u0000b\u200bc\u202e', 'abc'], ['Un\nDeux\tTrois', 'Un Deux Trois'], ['Loup 🐺', 'Loup'],
+      ['abcdefghijklmnopqrstuvwxyz', 'abcdefghijklmnop'], ['Le Grand Soldat Rouge', 'Le Grand Soldat'], ['Мария', 'Мария'], ['李雷', '李雷'],
+      ['--’Ari', 'Ari'], ['   ', ''], ['', ''], ['!?…', ''], ['---', ''], [42, ''], [null, ''], [{}, ''],
+    ];
+    for (const [brut, propre] of cas) {
+      assert.equal(nettoieNom(brut), propre);
+      assert.equal(nettoieNom(propre), propre, 'nettoyer deux fois ne change rien');
+      assert.equal(valide({ nom: brut }).nom, propre || 'Soldat');
+    }
+    const rng = createRng(3);
+    for (let i = 0; i < 3000; i++) {
+      const brut = Array.from({ length: rng.int(0, 30) }, () => String.fromCodePoint(rng.next() < 0.6 ? rng.int(1, 0x250) : rng.int(1, 0xffff))).join('');
+      const n = nettoieNom(brut);
+      assert.ok([...n].length <= 16 && n === n.trim() && nettoieNom(n) === n, JSON.stringify([brut, n]));
+    }
+  });
+  test('trouveChoix donne le nom et la couleur', () => {
+    assert.deepEqual(trouveChoix({ peau: 'ebene' }, 'peau'), options.peau[7]);
+    assert.equal(trouveChoix(null, 'cheveux').id, personnageParDefaut().cheveux);
+    assert.equal(trouveChoix(null, 'nimporte'), null);
+  });
+});
+
+describe('sauvegarde', () => {
+  const partie = () => {
+    const s = calme({ perso: { ...personnageParDefaut(), nom: 'Maëlle', genre: 'femme', cheveux: 'tresse' }, sac: [objet('casque_cuir', 9), objet('col_cuir', 4)] });
+    equiper(s, s.sac[0].uid);
+    return s;
+  };
+  test('aller et retour : rien ne se perd', () => {
+    const s = partie(), lu = charge(sauve(s));
+    assert.deepEqual(lu, { perso: s.perso, equipement: s.equipement, sac: s.sac, prochainUid: s.prochainUid });
+    const s2 = createGame({ seed: 9, map: MAP, ...lu });
+    assert.equal(sauve(s2), sauve(s));
+    assert.equal(JSON.parse(sauve(s)).version, VERSION_SAUVEGARDE);
+    // le prochain objet trouvé a un numéro neuf
+    s2.wolves = [];
+    const b = poseButin(s2, 0, 1, objet('gants_cuir'));
+    ramasser(s2, b.id);
+    const uids = [...Object.values(s2.equipement), ...s2.sac].filter(Boolean).map((o) => o.uid);
+    assert.equal(new Set(uids).size, uids.length);
+  });
+  test('retirer toute sa tenue se garde aussi', () => {
+    const s = calme();
+    for (const e of EMPLACEMENTS) retirer(s, e);
+    const lu = charge(sauve(s));
+    assert.ok(EMPLACEMENTS.every((e) => lu.equipement[e] === null));
+    assert.equal(lu.sac.length, 6);
+  });
+  test('rien à lire : null, et createGame repart de zéro', () => {
+    for (const t of [null, undefined, '', 'bonjour', '{', 'null', '3', '"x"', '[]', '{}', 'true', '{"perso":3}', '[{"perso":{}}]', {}, 12]) assert.equal(charge(t), null, String(t));
+    assert.equal(createGame({ seed: 1, map: MAP, ...charge(null) }).equipement.torse.base, 'tunique_toile');
+  });
+  test('objets disparus, doublons, scores abîmés, mauvais emplacement', () => {
+    const lu = charge(JSON.stringify({
+      version: 1, perso: { nom: 'Lou' }, prochainUid: 2,
+      equipement: {
+        tete: objet('casque_retire_du_jeu', 9, 1), cou: objet('col_cuir', 7, 5), dos: objet('gants_cuir', 6, 6), torse: 'x', mains: [], arme: objet('epee_guet', 'dix', 5),
+        inconnu: objet('col_cuir', 3, 50),
+      },
+      sac: [objet('cape_laine', 8, 5), null, 4, {}, objet('constructor', 5, 8), objet('bottes_cuir', -3, -1), objet('bottes_cuir', 7.6, 1e300), objet('braies_toile', 1e99, 12), objet('col_cuir', 3)],
+    }));
+    const tous = [...Object.values(lu.equipement), ...lu.sac].filter(Boolean);
+    assert.equal(lu.equipement.tete, null);
+    assert.equal(lu.equipement.dos, null);
+    assert.deepEqual(lu.equipement.cou, objet('col_cuir', 7, 5));
+    assert.deepEqual([lu.equipement.arme.base, lu.equipement.arme.score], ['epee_guet', 1]);
+    assert.deepEqual(lu.sac.map((o) => [o.base, o.score]), [['gants_cuir', 6], ['cape_laine', 8], ['bottes_cuir', 1], ['bottes_cuir', 8], ['braies_toile', 9999], ['col_cuir', 3]]);
+    assert.equal(new Set(tous.map((o) => o.uid)).size, tous.length);
+    assert.ok(tous.every((o) => Number.isSafeInteger(o.uid) && o.uid > 0 && o.uid < lu.prochainUid));
+    assert.equal(lu.perso.nom, 'Lou');
+  });
+  test('morceaux manquants : on garde ce qui reste', () => {
+    const seulPerso = charge('{"perso":{"cheveux":"longs"}}');
+    assert.deepEqual([seulPerso.perso.cheveux, seulPerso.equipement.arme.base, seulPerso.sac], ['longs', 'epee_emoussee', []]);
+    const seulSac = charge(JSON.stringify({ sac: [objet('col_cuir')] }));
+    assert.deepEqual([seulSac.perso, seulSac.sac.length], [personnageParDefaut(), 1]);
+  });
+  test('version future : on garde ce qu’on comprend', () => {
+    const d = JSON.parse(sauve(partie()));
+    d.version = 99; d.niveau = 12; d.sac.push({ uid: 77, base: 'lance_du_futur', score: 80, stats: { force: 3 } }); d.perso.race = 'elfe'; d.equipement.anneau = objet('anneau', 3, 78);
+    const lu = charge(JSON.stringify(d));
+    assert.deepEqual([lu.perso.nom, lu.perso.race, lu.equipement.tete.score, lu.sac.length], ['Maëlle', 'humain', 9, 1]);
+    assert.deepEqual(Object.keys(lu), ['perso', 'equipement', 'sac', 'prochainUid']);
+    assert.deepEqual(Object.keys(lu.equipement), EMPLACEMENTS);
+  });
+  test('un sac trop rempli est ramené à 30', () => {
+    assert.equal(charge(JSON.stringify({ sac: Array.from({ length: 80 }, (_, i) => objet('col_cuir', 5, i)) })).sac.length, 30);
+    assert.equal(rangeEquipement().sac.length, 0);
+  });
+  test('un texte abîmé n’importe où ne fait jamais planter', () => {
+    const rng = createRng(8), bon = sauve(partie()), lettres = '{}[]",:0123456789abeélnultrf-.\\';
+    for (let i = 0; i < 3000; i++) {
+      let t = bon;
+      for (let k = rng.int(1, 4); k > 0; k--) {
+        const a = rng.int(0, t.length);
+        t = t.slice(0, a) + (rng.next() < 0.5 ? rng.pick(lettres) : '') + t.slice(a + rng.int(0, 3));
+      }
+      const lu = charge(t);
+      if (!lu) continue;
+      const s = createGame({ seed: 1, map: MAP, ...lu }), tous = [...Object.values(s.equipement), ...s.sac].filter(Boolean);
+      assert.deepEqual(valide(s.perso), s.perso);
+      assert.ok(tous.every((o) => baseDe(o) && o.score >= 1) && new Set(tous.map((o) => o.uid)).size === tous.length, t);
+    }
+  });
+});

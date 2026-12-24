@@ -3,6 +3,8 @@
 import { SOLDAT, SORTS, ORDRE_SORTS, LOUP, FORET, RAISONS } from './data.js';
 import { createRng } from './rng.js';
 import { createMap, collide, steer } from './map.js';
+import { rangeEquipement, laisseButin, stepButins } from './objets.js';
+import { valide } from './perso.js';
 
 const PAS_MAX = 1 / 60;
 const MEMOIRE_TOUCHE = 0.3; // un sort demandé juste avant d'être prêt part dès qu'il l'est
@@ -21,7 +23,8 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /**
  * Crée une partie. Angles : yaw = 0 regarde vers +z ; avant = (sin yaw, cos yaw).
- * @param {{seed?: number, map?: object}} [opts]
+ * Reprendre une sauvegarde : createGame({ seed, map, ...charge(texte) }). Sans rien, on reçoit le personnage et la tenue de départ.
+ * @param {{seed?: number, map?: object, perso?: object, equipement?: object, sac?: object[], prochainUid?: number, graineButin?: number}} [opts]
  */
 export function createGame(opts = {}) {
   const seed = opts.seed ?? 7;
@@ -34,6 +37,13 @@ export function createGame(opts = {}) {
     hero: createHero(),
     wolves: [],
     tirs: [],                 // bolas en vol : {targetId, x, z (départ), t, dur}
+    perso: valide(opts.perso),   // l'apparence choisie par le joueur (voir perso.js)
+    ...rangeEquipement(opts),    // equipement {tete, cou…}, sac [objets], prochainUid (voir objets.js)
+    butins: [],               // au sol : {id, x, z, objets, t (temps écoulé)}
+    prochainButin: 1,
+    // Tirages du butin, à part : ils ne changent pas les combats. Le jeu donne une graineButin neuve à chaque ouverture,
+    // sinon les premiers loups laisseraient toujours les mêmes objets.
+    rngButin: createRng(opts.graineButin ?? seed * 104729 + 71),
     kills: 0,
     events: [],
   };
@@ -243,6 +253,7 @@ function step(state, input, dt) {
   stepHero(state, input, dt);
   stepTirs(state, dt);
   for (const w of state.wolves) stepWolf(state, w, dt);
+  stepButins(state, dt);
   separateWolves(state);
   const h = state.hero;
   const chased = state.wolves.some((w) => w.mode === 'chase' || w.mode === 'alert');
@@ -481,6 +492,7 @@ function hurtWolf(state, w, amount, source) {
     w.mode = 'dead'; w.deadT = 0; w.bite = null; w.speed = 0;
     state.kills++;
     emit(state, 'wolf_death', { id: w.id, x: w.x, z: w.z });
+    laisseButin(state, w, LOUP.butin);
     return;
   }
   const free = w.mode === 'idle' || w.mode === 'wander' || w.mode === 'alert'

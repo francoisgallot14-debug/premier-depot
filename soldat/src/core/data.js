@@ -101,6 +101,30 @@ export const LOUP = {
   cadavre: 7,               // temps avant que le corps disparaisse
   reapparition: 35,
   distanceReapparition: 16, // jamais juste à côté du soldat
+  // Ce qu'il peut laisser en mourant. Chaque nouvelle espèce aura sa propre table, écrite pareil.
+  butin: {
+    chance: 0.45,           // 45 % des loups laissent un objet
+    score: [4, 12],         // score de l'objet (min, max), le plus souvent vers le milieu
+    niveau: 1,              // niveau de l'espèce : ne sert pas encore, attend l'arrivée des niveaux
+    ensembles: { cuir: 3, mailles: 1 },   // 3 fois sur 4 du cuir, sinon des mailles. « plaques » viendra avec les niveaux
+  },
+};
+
+/** Le butin au sol. Rien ne presse : il attend longtemps, et n'est jamais ramassé tout seul. */
+export const BUTIN = {
+  portee: 3,                // il faut être à moins de 3 m pour ramasser
+  duree: 600,               // il reste 10 minutes
+  ecart: 1.1,               // distance entre le corps et l'objet posé
+  marge: 0.4,               // place libre autour de l'objet : jamais dans un arbre ni un rocher
+};
+
+/** Le sac. */
+export const SAC = { places: 30 };
+
+/** Ce que porte un nouveau personnage. Les autres emplacements sont vides : les premiers butins se verront. */
+export const EQUIPEMENT_DEPART = {
+  score: 5,
+  pieces: ['tunique_toile', 'ceinture_corde', 'braies_toile', 'bottes_usees', 'epee_emoussee', 'bouclier_bois'],
 };
 
 /** La forêt. `meutes` : où vivent les loups et combien ils sont. */
@@ -134,7 +158,7 @@ export const FORET = {
   largeurSentier: 1.5,
 };
 
-/** Phrases courtes affichées quand un sort ne part pas. */
+/** Phrases courtes affichées quand un sort ne part pas, ou quand un objet ne peut pas être pris ou porté. */
 export const RAISONS = {
   recharge: 'Pas encore prêt',
   sans_cible: 'Touche un loup d’abord',
@@ -144,4 +168,8 @@ export const RAISONS = {
   canalise: 'Tourbillon en cours',
   charge: 'Charge en cours',
   mort: 'Tu es à terre',
+  butin_parti: 'Il n’y a plus rien ici',
+  sac_plein: 'Ton sac est plein',
+  objet_absent: 'Cet objet n’est plus dans ton sac',
+  emplacement_vide: 'Tu ne portes rien ici',
 };
