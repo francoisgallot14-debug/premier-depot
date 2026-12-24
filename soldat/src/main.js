@@ -81,13 +81,14 @@ function regleQualite() {
 }
 
 // ───────────────────────── Une image de jeu ─────────────────────────
-const ordres = { avance: 0, tourne: 0 };   // le joystick, traduit en commandes
+const ordres = { avance: 0, cote: 0, tourne: 0, incline: 0 };   // les deux joysticks, traduits en commandes
 const champ = new Frustum(), _vp = new Matrix4(), _boule = new Sphere(new Vector3(), 3);
 let ralenti = 0, redessine = false;
 
 /** Les règles avancent de dt, puis tout ce qui se voit suit. */
 function avance(dt) {
-  commandes(touch.axes.x, touch.axes.y, ordres);
+  commandes(touch.gauche, touch.droite, ordres);
+  cam.incline(ordres.incline, dt);
   let dtJeu = dt;
   if (ralenti > 0) { const r = Math.min(ralenti, dt); ralenti -= r; dtJeu = dt - r * (1 - ARRET_VITESSE); }
   const evenements = update(state, ordres, dtJeu);
@@ -129,7 +130,7 @@ function anime(dt, dtCam = dt) {
 // Où était la caméra aux dernières images (voir loupSous)
 const film = Array.from({ length: 16 }, () => ({ t: 0, matrixWorld: new Matrix4(), matrixWorldInverse: new Matrix4() }));
 let image = 0, horloge = 0;
-const extra = { move: null, wolfSeen: false };     // ce que l'interface doit savoir en plus de l'état
+const extra = { move: null, look: null, wolfSeen: false };     // ce que l'interface doit savoir en plus de l'état
 
 const face = { x: 0, z: 0, combat: 0 };            // le loup en face, par rapport au soldat (en douceur)
 
@@ -258,9 +259,9 @@ async function demarre() {
   fx = createFx(stage.scene, { map: state.map, quality: niveau.qualite, overlay: ui.overlay });
   cam = createCameraRig(stage.camera, state.map);
   touch = createTouch(canvas, {
-    inStickZone: ui.stick.zone, onStick: ui.stick.draw,
-    // regarder autour de soi, sans tourner le soldat : tant que le doigt reste posé, la caméra ne revient pas
-    onDrag: (dx, dy) => { ui.helpDone('camera'); cam.drag(dx, dy); },
+    stickZone: ui.stick.zone, onStick: ui.stick.draw,
+    // hors des joysticks : regarder autour de soi sans tourner le soldat ; tant que le doigt reste posé, la caméra ne revient pas
+    onDrag: (dx, dy) => cam.drag(dx, dy),
     onDragEnd: () => cam.release(),
     onPinch: (f) => cam.zoom(f),
     // le loup est cherché quand le doigt se pose : quand il se lève, la caméra a pu tourner
@@ -269,7 +270,7 @@ async function demarre() {
     onSpellKey: ui.pressSpell, onMenu: ui.toggleMenu, onNextTarget: cibleSuivante,
   });
   touch.setEnabled(false);
-  extra.move = touch.axes;
+  extra.move = touch.gauche; extra.look = touch.droite;
   await etape('loups', 0.8);
   cam.snap(state);
   cam.orbit(true);

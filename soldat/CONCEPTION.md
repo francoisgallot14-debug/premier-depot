@@ -4,19 +4,20 @@
 
 ## L'idée
 Un petit soldat contrôlé à la 3e personne, avec une épée et un bouclier, dans une forêt où vivent des loups.
-Jouable au téléphone : un joystick pour se déplacer, une barre de 5 sorts en bas de l'écran.
+Jouable au téléphone : deux joysticks (se déplacer, regarder), une barre de 5 sorts en bas de l'écran.
 Style dessin animé, en 3D fluide. Hors ligne. Aucune pub, aucun achat.
 
 ## Se déplacer
-- **Joystick** : en haut il avance, en bas il recule (moins vite), à gauche et à droite il **tourne**. En diagonale, les deux.
-- La **caméra est toujours dans le dos** du personnage : quand il tourne, elle tourne avec lui.
-- **Un doigt qui glisse** permet de regarder où on veut, même derrière, tant qu'il reste posé. Joystick vers l'avant, on avance toujours
-  vers l'avant du personnage. Doigt levé, la caméra revient dans le dos dès qu'on bouge.
+- **Joystick gauche** : avancer, reculer (moins vite), **pas de côté** à droite et à gauche. Il ne tourne jamais le personnage.
+- **Joystick droit** : la **caméra**. Elle est toujours dans le dos du personnage, donc il se tourne avec elle ; en haut et en bas, on lève ou on baisse le regard.
+- Les deux ensemble : tourner autour d'un loup en le gardant devant soi, fuir en diagonale…
+- **Un doigt qui glisse au-dessus des joysticks** permet de regarder où on veut, même derrière, sans se tourner, tant qu'il reste posé.
+  Joystick gauche vers l'avant, on avance toujours vers l'avant du personnage. Doigt levé, la caméra revient dans le dos dès qu'on bouge.
 
 ## Le combat
 - **C'est le joueur qui s'oriente.** Cibler un loup ne tourne ni le soldat ni la caméra. Mal orienté (plus de 70° d'écart), il ne tape pas,
   et le jeu dit « **Tu ne lui fais pas face** ».
-- Un **bouton à droite** passe d'une cible à l'autre.
+- Un **bouton à droite**, au-dessus du joystick droit, passe d'une cible à l'autre.
 - Personne n'est obligé de se battre : on peut ralentir sa cible et **fuir**.
 - On **touche un loup** : il devient la cible et le soldat se met en **position de combat**.
 - **Trop loin**, il ne se passe rien. **À portée**, il attaque tout seul.

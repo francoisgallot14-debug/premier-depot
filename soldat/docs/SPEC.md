@@ -10,10 +10,10 @@ avant = `(sin yaw, cos yaw)`, donc `object.rotation.y = yaw` pour un modèle qui
 La gauche du personnage est du côté **+x** (yaw = 0). Épée main droite (−x), bouclier bras gauche (+x).
 
 ## Cœur (`src/core/index.js`)
-- `createGame({seed})` → `state` ; `update(state, {avance, tourne}, dt)` (−1 à 1 ; tourne > 0 = à droite) → tableau d'événements (gère les sous-pas ; appeler une fois par image).
+- `createGame({seed})` → `state` ; `update(state, {avance, cote, tourne}, dt)` (−1 à 1 ; cote et tourne > 0 = à droite) → tableau d'événements (gère les sous-pas ; appeler une fois par image).
 - `selectTarget(state, id|null)`, `castSpell(state, sort)` → `{ok, queued?, code?, reason?}`, `spellStatus(state, sort)`,
   `revive(state)`, `getTarget(state)`, `targetDistance(state)`, `faitFace(state, marge)`,
-  `cycleTarget(state, regard)` (cible suivante), `commandes(x, y, out)` (joystick → `{avance, tourne}`).
+  `cycleTarget(state, regard)` (cible suivante), `commandes(gauche, droite, out)` (les deux joysticks `{x, y}` → `{avance, cote, tourne, incline}` ; `incline` va à la caméra).
 - `state.hero` : `x z yaw vx vz speed hp maxHp alive deadT targetId inCombat swingCd blow whirl charge shield cds`.
 - `state.wolves[]` : `id x z yaw speed size coat hp maxHp mode('idle'|'wander'|'alert'|'chase'|'return'|'dead') bite{t,hitAt,dur} bleed{t} hurtT deadT`.
 - `state.map` : voir `createMap` (trees, rocks, stumps, glades, trails, height, trailDistance, gladeDistance).
@@ -21,6 +21,7 @@ La gauche du personnage est du côté **+x** (yaw = 0). Épée main droite (−x
 ### Règles à ne pas casser
 - Rien ne tourne le soldat à la place du joueur, sauf la Charge. Coup automatique, Entaille et Charge demandent de faire face
   (`SOLDAT.face`, 70° de chaque côté) ; **Bolas non** : on s'en sert pour fuir. Sinon événement `pas_en_face`, au plus toutes les 2 s.
+- Le joystick gauche ne tourne jamais le soldat. Vitesses : devant 1, côté `vitesseCote`, derrière `vitesseRecul`, mélangées en douceur dans les diagonales.
 - `moveHero` arrête le soldat au contact de la cible (`SOLDAT.contact`) s'il avance vers elle, sauf en Tourbillon.
 - Un loup avance pendant l'élan de sa morsure, à une vitesse tirée dans `LOUP.elan`, jusqu'à `LOUP.arretElan`. Vitesse fixe interdite :
   elle ferait un seuil net (toujours touché, ou jamais).
@@ -57,33 +58,35 @@ Chaque module est indépendant, sans état global, et vient avec une démo `demo
 | `src/render/wolf.js` | `createWolf({coat,size})` → `{ group, rig, update(dt, wolf, state), onEvent(e), headPosition(outVec3), dispose() }` |
 | `src/render/scene.js` | `createStage(canvas, {quality})` → `{ renderer, scene, camera, sun, quality, setQuality(q), resize(), follow(x,y,z), render(), setPixelRatioScale(k), dispose() }` |
 | `src/render/forest.js` | `createForest(map, {quality})` → `{ group, update(dt, heroX, heroZ), setQuality(q), dispose() }` |
-| `src/render/camera.js` | `createCameraRig(camera, map)` → `{ yaw, pitch, dist, drag(dxPx,dyPx), release(), zoom(facteur), update(dt, state), snap(state), shake(force), orbit(on) }` |
+| `src/render/camera.js` | `createCameraRig(camera, map)` → `{ yaw, pitch, dist, drag(dxPx,dyPx), release(), incline(v, dt), zoom(facteur), update(dt, state), snap(state), shake(force), orbit(on) }` |
 | `src/render/fx.js` | `createFx(scene, {map, quality, overlay})` → `{ onEvent(e, state, refs), update(dt, state, refs, camera), dispose() }` ; `refs = { hero, wolf(id) }` |
 | `src/render/picking.js` | `pickWolf(state, camera, xPx, yPx, wPx, hPx)` → id ou `null` (tolérance large pour le doigt ; dernier paramètre : la cible actuelle, qui cède à un autre loup placé sous le doigt) |
 | `src/ui/*` | `createUi(root, handlers)`, `createTouch(el, handlers)`, `style.css`, `icons.js` |
 | `src/main.js` | assemblage, boucle, qualité automatique |
 
-Caméra : `yaw = dos + regard`. `dos` suit la direction du soldat ; `regard` vient du doigt, ne revient à zéro que doigt levé et soldat en mouvement.
+Caméra : `yaw = dos + regard`. Le joystick droit tourne le soldat (règles), la caméra suit ; sa part haut/bas passe par `incline`.
+`CAMERA.paysage.monte` décale toute l'image vers le haut (`camera.view`) pour que la barre de sorts, au milieu, ne cache pas le soldat. `dos` suit la direction du soldat ; `regard` vient du doigt, ne revient à zéro que doigt levé et soldat en mouvement.
 Elle ne se tourne jamais vers la cible. `loupEnFace(state)` décide seulement de la hauteur au corps à corps. À la mort, elle vise le milieu du corps couché.
 
 Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), z, yaw`) et choisissent l'animation à partir de l'état.
 
 ## Interface (téléphone tenu à deux pouces, portrait ET paysage)
-- **Joystick** : pouce gauche. Zone = bas gauche ; il se recentre là où le pouce se pose. Fantôme discret au repos.
-- **Bouton « Cible suivante »** à droite, au-dessus des sorts. Pastille « Pas en face » sous la barre de vie de la cible.
-- **Barre de 5 sorts en bas de l'écran**, sous le pouce droit en paysage, sur toute la largeur en portrait. Boutons ≥ 60 px (52 px sur les écrans étroits),
+- **Deux joysticks**, symétriques : bas gauche (déplacement, pas de côté) et bas droite (tourner et regarder, marqué d'un œil). Chacun se recentre là où
+  le pouce se pose ; au ras de l'écran, sa course raccourcit du côté du bord. Fantômes discrets au repos.
+- **Bouton « Cible suivante »** à droite, au-dessus du joystick droit. Pastille « Pas en face » sous la barre de vie de la cible.
+- **Barre de 5 sorts en bas de l'écran**, au milieu entre les deux joysticks en paysage, sur toute la largeur en portrait. Boutons ≥ 54 px (52 px sur les écrans étroits),
   recharge en balayage circulaire + secondes, bouton grisé quand le sort ne peut pas partir, durée restante pour Tourbillon et Bouclier,
   courte phrase au-dessus de la barre si le sort est refusé (`reason`). Réaction visuelle **au toucher** (pointerdown), pas au relâchement.
-- Glisser ailleurs fait regarder autour sans tourner le soldat, pincer zoome, **toucher un loup** le prend pour cible. Tous les gestes marchent en même temps (multi-touch).
+- Glisser ailleurs (au-dessus des joysticks) fait regarder autour sans tourner le soldat, pincer au même endroit zoome, **toucher un loup** le prend pour cible. Tous les gestes marchent en même temps (multi-touch).
 - Le loup est cherché **quand le doigt se pose** (`onPress`), dans l'image actuelle puis dans celle d'il y a 0,12 s : c'est elle que le joueur a visée.
-- Un pouce resté sur le joystick pendant le menu ou la mort le reprend au premier mouvement.
+- Un pouce resté sur un joystick pendant le menu ou la mort le reprend au premier mouvement, chacun le sien.
 - Le clic que le navigateur invente après un toucher est filtré : « Jouer » ou « Se relever » ne lance jamais le sort placé dessous.
 - Cadre du soldat (PV, bouclier par-dessus les PV, en combat ou non), cadre de la cible (nom, PV, distance / à portée, saignement avec temps restant, ✕ pour lâcher).
 - Démarrage : le soldat dans la forêt, le titre, un bouton « Jouer ». Des aides courtes, une à la fois, qui disparaissent une fois le geste fait
-  (dont « Glisse à droite pour regarder autour » si on marche sans voir de loup).
+  (d'abord le joystick gauche, puis le droit).
 - Mort : écran sobre et bouton « Se relever ». Petit menu : qualité (Auto / Économie / Belle), plein écran, reprendre.
 - Image perdue (mémoire reprise par le téléphone) : message, puis bouton « Recharger » après 4 s si elle ne revient pas.
-- Clavier pour essayer sur ordi : ZQSD/WASD/flèches, 1-5, Tab, souris.
+- Clavier pour essayer sur ordi : ZQSD/WASD pour bouger, flèches pour regarder, 1-5, Tab, souris.
 - Textes en français simple, typographie soignée (espaces insécables, apostrophes ’).
 
 ## Performance (téléphone moyen, objectif 60 images/s)

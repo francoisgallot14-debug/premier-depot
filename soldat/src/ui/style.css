@@ -13,7 +13,9 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
   --sg: env(safe-area-inset-left, 0px); --sd: env(safe-area-inset-right, 0px);
   --titre: 'Grenze', 'Georgia', serif; --corps: 'Inter', system-ui, sans-serif;
   --lin: #f7ecd2; --lin2: #d9c69c; --encre: #17110c; --bois: #5a3820; --bois2: #3a2314; --cire: #b8342a; --cire2: #e0604b;
-  --b: clamp(60px, min(18vh, 8.6vw), 74px);   /* taille d'un bouton de sort */
+  --m: 124px; --mx: 30px;                       /* joystick : taille, distance au bord */
+  /* un bouton de sort : ce qui reste entre les deux joysticks, partagé en cinq */
+  --b: clamp(48px, min(18vh, calc((100vw - var(--sg) - var(--sd) - 2 * var(--m) - 2 * var(--mx) - 72px) / 5)), 74px);
   --jeu: 9px;                                    /* écart entre deux boutons */
   --jauge: clamp(108px, 17.5vw, 160px);
   --p: 52px;                                      /* portrait */
@@ -21,7 +23,7 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
   font: 600 13px/1.2 var(--corps); font-variant-numeric: tabular-nums; color: var(--lin);
   -webkit-user-select: none; user-select: none;
 }
-.ui.debout { --b: clamp(52px, calc((100vw - 56px) / 5), 76px); --jeu: 8px; --jauge: clamp(126px, 35vw, 156px); }
+.ui.debout { --m: min(124px, 31vw); --mx: 5vw; --b: clamp(52px, calc((100vw - 56px) / 5), 76px); --jeu: 8px; --jauge: clamp(126px, 35vw, 156px); }
 .ui *, .ui *::before, .ui *::after { box-sizing: border-box; }
 .ui svg { display: block; width: 100%; height: 100%; }
 .ui i { font-style: normal; }
@@ -30,9 +32,11 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .ui button:focus-visible { box-shadow: 0 0 0 3px #16110c, 0 0 0 6px #ffe08a; }
 .surcouche, .jeu { position: absolute; inset: 0; pointer-events: none; }
 
-/* ───────── Joystick ───────── */
-.manche { position: absolute; width: 124px; height: 124px; left: calc(var(--sg) + 34px); bottom: calc(var(--sb) + 30px); opacity: .5; transition: opacity .25s; }
-.debout .manche { left: calc(var(--sg) + 26px); bottom: calc(var(--sb) + var(--b) + 62px); }
+/* ───────── Joysticks ───────── */
+.manche { position: absolute; width: var(--m); height: var(--m); bottom: calc(var(--sb) + 30px); opacity: .5; transition: opacity .25s; }
+.manche.gauche { left: calc(var(--sg) + var(--mx)); }
+.manche.droite { right: calc(var(--sd) + var(--mx)); }
+.debout .manche { bottom: calc(var(--sb) + var(--b) + 62px); }
 .manche > div { position: absolute; transition: transform .16s cubic-bezier(.2, .9, .3, 1.2); }
 .manche-base { inset: 0; }
 .manche-bouton { inset: 33px; border-radius: 50%; box-shadow: 0 3px 5px rgba(0, 0, 0, .35); }
@@ -41,6 +45,8 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .manche.invite { opacity: 1; }
 .manche.invite:not(.tenu) .manche-bouton { animation: invite 2.2s ease-in-out infinite; }
 @keyframes invite { 0%, 12%, 100% { transform: none; } 34%, 50% { transform: translate(6px, -38px); } 72% { transform: translate(34px, -14px); } }
+.manche.droite.invite:not(.tenu) .manche-bouton { animation-name: invite-vue; }
+@keyframes invite-vue { 0%, 10%, 100% { transform: none; } 30%, 42% { transform: translateX(36px); } 66%, 80% { transform: translateX(-36px); } }
 
 /* ───────── Cadres ───────── */
 .cadre { position: absolute; display: flex; align-items: center; gap: 0; }
@@ -98,14 +104,15 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .ui .btn-menu svg { width: 20px; height: 20px; }
 
 /* ───────── Cible suivante ───────── */
-.ui .echange { position: absolute; right: calc(var(--sd) + 16px); bottom: calc(var(--sb) + var(--b) + 44px); width: 62px; height: 62px; border-radius: 50%; }
-.debout .echange { right: calc(var(--sd) + 14px); bottom: calc(var(--sb) + var(--b) + 74px); width: 66px; height: 66px; }
+/* au-dessus du joystick droit : le pouce monte d'un cran */
+.ui .echange { position: absolute; right: calc(var(--sd) + 14px); bottom: calc(var(--sb) + var(--m) + 48px); width: 62px; height: 62px; border-radius: 50%; }
+.debout .echange { bottom: calc(var(--sb) + var(--b) + var(--m) + 82px); width: 66px; height: 66px; }
 .echange::before { content: ''; position: absolute; inset: -9px; border-radius: 50%; }   /* zone de toucher plus large que le dessin */
 .echange .medaillon { position: absolute; }
 
 /* ───────── Barre de sorts ───────── */
-.barre { position: absolute; right: calc(var(--sd) + 6px); bottom: 0; display: flex; gap: var(--jeu); padding: 10px 10px calc(var(--sb) + 14px); pointer-events: auto; touch-action: none; }
-.debout .barre { right: auto; left: 50%; transform: translateX(-50%); padding-bottom: calc(var(--sb) + 18px); }
+.barre { position: absolute; left: calc(50% + (var(--sg) - var(--sd)) / 2); transform: translateX(-50%); bottom: 0; display: flex; gap: var(--jeu); padding: 10px 10px calc(var(--sb) + 14px); pointer-events: auto; touch-action: none; }
+.debout .barre { padding-bottom: calc(var(--sb) + 18px); }
 .rail { position: absolute; left: 24px; right: 24px; top: calc(10px + var(--b) / 2 - 7px); height: 14px; border-radius: 7px; background: linear-gradient(#94623a, #5d3b22 45%, #331d10); box-shadow: 0 0 0 2px var(--encre), 0 3px 5px rgba(5, 15, 10, .35); }
 .ui .sort { position: relative; width: var(--b); height: var(--b); border-radius: 50%; }
 .sort > * { position: absolute; pointer-events: none; }
@@ -240,13 +247,11 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .ui:not(.debout) .planche h2 { flex: 0 0 100%; }
 .ui:not(.debout) .rappel { padding: 0 0 0 22px; border: 0; border-left: 1.5px solid rgba(255, 214, 160, .2); justify-content: space-between; }
 
-.aide-marcher { left: calc(var(--sg) + 14px); bottom: calc(var(--sb) + 164px); }
-.debout .aide-marcher { left: calc(var(--sg) + 160px); bottom: calc(var(--sb) + var(--b) + 78px); max-width: 158px; }
-.aide-loup, .aide-approche { left: 50%; transform: translateX(-50%); width: max-content; }
-.aide-loup { top: calc(var(--sh) + 14px); }
-.aide-approche { left: calc(var(--sg) + 14px); bottom: calc(var(--sb) + 164px); transform: none; }  /* au-dessus du pouce : le loup visé reste visible */
-.debout .aide-loup { top: calc(var(--sh) + 92px); }
-.debout .aide-approche { left: 50%; top: calc(var(--sh) + 158px); bottom: auto; transform: translateX(-50%); }
+.aide-marcher, .aide-tourner, .aide-loup, .aide-approche { left: 50%; top: calc(var(--sh) + 14px); transform: translateX(-50%); width: max-content; }
+/* couché, l'approche se lit au-dessus du pouce gauche : le loup visé et le soldat restent visibles */
+.ui:not(.debout) .aide-approche { left: calc(var(--sg) + 14px); top: auto; bottom: calc(var(--sb) + 168px); transform: none; max-width: calc(50vw - var(--sg) - 84px); }
+.debout .aide-marcher, .debout .aide-tourner, .debout .aide-loup { top: calc(var(--sh) + 92px); }
+.debout .aide-approche { top: calc(var(--sh) + 158px); }
 .aide-sort { left: 50%; top: -32px; transform: translateX(-50%); width: max-content; pointer-events: none; }
 .parle .aide-sort { opacity: 0; transition: none; }
 .barre.invite .sort[data-etat='pret'] .medaillon { animation: vit .6s ease-in-out infinite alternate; }
@@ -272,5 +277,6 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
   .rappel span { font-size: 12px; line-height: 1.2; }
   .rappel b { font-size: 15px; }
   .ui:not(.debout) .manche { bottom: calc(var(--sb) + 18px); }
-  .ui:not(.debout) .aide-marcher, .ui:not(.debout) .aide-approche { bottom: calc(var(--sb) + 150px); }
+  .ui:not(.debout) .echange { bottom: calc(var(--sb) + var(--m) + 32px); }
+  .ui:not(.debout) .aide-approche { bottom: calc(var(--sb) + 152px); }
 }

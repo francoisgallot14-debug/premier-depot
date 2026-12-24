@@ -231,11 +231,13 @@ export const mancheBase = () => {
   const encoches = [0, 90, 180, 270].map((a) => `<path transform="rotate(${a} 70 70)" d="M70 14L76.5 22.5H63.5Z" fill="#f5e9cf" opacity=".8"/>`).join('');
   return `<svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="62" fill="#10201a" fill-opacity=".34"/><circle cx="70" cy="70" r="62" fill="none" stroke="#14100c" stroke-opacity=".55" stroke-width="5"/><circle cx="70" cy="70" r="62" fill="none" stroke="#f5e9cf" stroke-opacity=".78" stroke-width="2.2"/>${encoches}</svg>`;
 };
-/** Pommeau du joystick : bois tourné, cerclé de fer. */
-export const mancheBouton = () => {
+/** Pommeau du joystick : bois tourné, cerclé de fer. Celui de droite porte un œil : il sert à regarder. */
+export const mancheBouton = (oeil = false) => {
   const g = `j${++compteur}`;
+  const dessin = oeil ? `<path d="M15.5 32C21 23.6 26 20.6 32 20.6S43 23.6 48.5 32C43 40.4 38 43.4 32 43.4S21 40.4 15.5 32Z" fill="#f3e2bb" stroke="#2a160a" stroke-width="2.6" stroke-linejoin="round"/><circle cx="32" cy="32" r="7.6" fill="#2a160a"/><circle cx="34.6" cy="29.2" r="2.3" fill="#fff6dc"/>` : '';
   return `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30.5" fill="#15110d"/><circle cx="32" cy="32" r="28.6" fill="url(#${g}f)"/><circle cx="32" cy="32" r="25" fill="url(#${g}b)"/>
     <g fill="none" stroke="#2f190c" opacity=".5"><circle cx="32" cy="32" r="19" stroke-dasharray="38 9 20 6"/><circle cx="32" cy="32" r="13" stroke-dasharray="22 7"/><circle cx="32" cy="32" r="7" stroke-dasharray="14 5"/></g>
+    ${dessin}
     <path d="M11.5 26A21.5 21.5 0 0 1 52.5 26C44 19 20 19 11.5 26Z" fill="#fff" opacity=".22"/>
     <linearGradient id="${g}f" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#d5dce2"/><stop offset=".5" stop-color="#6b737d"/><stop offset="1" stop-color="#2d3138"/></linearGradient>
     <radialGradient id="${g}b" cx=".42" cy=".3" r=".8"><stop stop-color="#c08b57"/><stop offset=".55" stop-color="#85532d"/><stop offset="1" stop-color="#4a2914"/></radialGradient></svg>`;

@@ -236,7 +236,8 @@ export function revive(state) {
 /**
  * Avance le jeu de dt secondes.
  * @param {object} state
- * @param {{avance: number, tourne: number}} input avance : 1 en avant, −1 en arrière ; tourne : 1 à droite, −1 à gauche
+ * @param {{avance?: number, cote?: number, tourne?: number}} input de −1 à 1. avance : 1 devant, −1 derrière ;
+ *   cote : pas de côté, 1 à droite ; tourne : il pivote, 1 à droite
  * @param {number} dt
  * @returns {Array<object>} événements survenus (voir docs/SPEC.md)
  */
@@ -292,32 +293,44 @@ function stepHero(state, input, dt) {
   else if (!h.charge) stepBlow(state, dt);
 }
 
+/** Un pouce n'est jamais parfaitement droit : près d'un axe, le petit écart `a` ne compte pas. */
+const redresse = (a, longueur, marge) => (Math.abs(a) <= marge * longueur ? 0 : (a - Math.sign(a) * marge * longueur) / (1 - marge));
+
 /**
- * Joystick → commandes. En haut il avance, en bas il recule, sur les côtés il tourne ; en diagonale, les deux.
- * Un pouce n'est jamais parfaitement droit : un petit écart de côté ne fait pas tourner, et inversement.
- * @param {number} x vers la droite @param {number} y vers le haut (longueur 0 à 1)
+ * Les deux joysticks → commandes. À gauche on se déplace sans se tourner : devant, derrière, pas de côté.
+ * À droite on regarde : le soldat pivote avec la caméra (tourne) et on lève ou baisse les yeux (incline, 1 = vers le ciel).
+ * @param {{x:number, y:number}} gauche @param {{x:number, y:number}} droite x vers la droite, y vers le haut, longueur 0 à 1
  */
-export function commandes(x, y, out = {}) {
-  const cote = clamp((Math.abs(x) - 0.17) / 0.8, 0, 1);
-  out.tourne = cote && Math.sign(x) * cote ** 1.3;
-  out.avance = y > 0 ? clamp((y - 0.2) / 0.5, 0, 1) : 0 - clamp((-y - 0.32) / 0.4, 0, 1);
+export function commandes(gauche, droite, out = {}) {
+  const l = Math.hypot(gauche.x, gauche.y), c = redresse(gauche.x, l, 0.16), a = redresse(gauche.y, l, 0.16);
+  const k = l ? Math.min(1, l / 0.8) / Math.hypot(a, c) : 0;   // plein élan un peu avant le bord
+  out.avance = a * k; out.cote = c * k;
+  const m = Math.hypot(droite.x, droite.y);
+  const t = redresse(droite.x, m, 0.12);
+  out.tourne = t && Math.sign(t) * Math.min(1, Math.abs(t) / 0.95) ** 1.3;
+  out.incline = redresse(droite.y, m, 0.32);   // plus de marge : en tournant, le regard ne monte ni ne descend tout seul
   return out;
 }
 
 function moveHero(state, input, dt) {
   const h = state.hero, t = getTarget(state), k = 1 - Math.exp(-dt * 14);
-  const av = clamp(input?.avance || 0, -1, 1), to = clamp(input?.tourne || 0, -1, 1);
+  let av = clamp(input?.avance || 0, -1, 1), co = clamp(input?.cote || 0, -1, 1);
+  const to = clamp(input?.tourne || 0, -1, 1), force = Math.hypot(av, co);
   h.tourneV += (-to * SOLDAT.rotation - h.tourneV) * k;
   h.yaw += h.tourneV * dt;
-  const v = av * SOLDAT.vitesse * (av < 0 ? SOLDAT.vitesseRecul : 1);
-  let ix = Math.sin(h.yaw) * v, iz = Math.cos(h.yaw) * v;
+  if (force > 1) { av /= force; co /= force; }
+  // en diagonale, la vitesse passe en douceur de celle d'un sens à celle de l'autre
+  const part = force ? Math.abs(co) / Math.hypot(av, co) : 0;
+  const v = SOLDAT.vitesse * (part * part * SOLDAT.vitesseCote + (1 - part * part) * (av < 0 ? SOLDAT.vitesseRecul : 1));
+  const s = Math.sin(h.yaw), c = Math.cos(h.yaw);
+  let ix = (s * av - c * co) * v, iz = (c * av + s * co) * v;   // sa droite est (−cos, sin)
   if (t && !h.whirl) {
     // Au contact, s'il avance à peu près vers la cible, il s'arrête contre elle sans la pousser ni glisser à côté.
     // Au-delà d'environ 60° d'écart il veut passer : seule la part qui pousserait le loup est retirée.
     const d = dist(h, t) || 1, ux = (t.x - h.x) / d, uz = (t.z - h.z) / d, droit = ix * ux + iz * uz;
     const arret = clamp((SOLDAT.contact + 0.55 - d) / 0.4, 0, 1);
     if (droit > 0 && arret > 0) {
-      const vise = clamp((droit / Math.abs(v) - 0.35) / 0.2, 0, 1);
+      const vise = clamp((droit / Math.hypot(ix, iz) - 0.35) / 0.2, 0, 1);
       ix = (ix - ux * droit * arret) * (1 - vise * arret); iz = (iz - uz * droit * arret) * (1 - vise * arret);
     }
   }
@@ -352,6 +365,7 @@ function stepCharge(state, dt) {
   collide(state.map, h, SOLDAT.rayon);
   h.speed = s.vitesse;
   h.yaw = turn(h.yaw, Math.atan2(dir.x, dir.z), 25 * dt);
+  h.tourneV = 0;
   fight(state);
 }
 

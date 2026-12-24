@@ -131,11 +131,10 @@ export function createWorld({ wolves = [], dark = false, quality = 'belle', aspe
     state, scene, camera, cam, fx, refs, overlay, W, size: [w, h], joy: { x: 0, y: 0 }, log: [],
     act(events) { for (const e of events) { world.log.push(e.type); H.onEvent(e, state); if (e.id || e.target) W.get(e.id ?? e.target)?.onEvent?.(e); fx.onEvent(e, state, refs); } },
     step(dt) {
-      const dir = cam.toWorld(world.joy.x, world.joy.y, {});
-      world.act(update(state, dir, dt));
+      world.act(update(state, { avance: world.joy.y, cote: world.joy.x }, dt));
       H.update(dt, state);
       for (const o of state.wolves) W.get(o.id).update(dt, o, state);
-      cam.update(dt, state, world.joy, {});
+      cam.update(dt, state);
       custom?.after?.(dt, state, world);
       fx.update(dt, state, refs, camera);
       shared.uTime.value += dt; shared.uHero.value.set(state.hero.x, state.map.height(state.hero.x, state.hero.z) + 1, state.hero.z);

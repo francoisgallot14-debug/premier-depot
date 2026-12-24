@@ -1,37 +1,41 @@
-// Les doigts : chacun a UN rôle du toucher au lever (joystick, caméra, pincement), et un toucher bref vise un loup.
+// Les doigts : chacun a UN rôle du toucher au lever (joystick gauche, joystick droit, regarder autour, pincement),
+// et un toucher bref vise un loup.
 // Les boutons (sorts, menu) sont des éléments à part : ils marchent pendant que d'autres doigts sont posés.
 // Aussi : clavier et souris pour essayer sur ordinateur.
 
 /** Réglages du toucher. Distances en pixels, durées en millisecondes. */
 export const TOUCHER = {
-  course: 56,          // distance du pouce pour courir à fond
+  course: 56,          // distance du pouce pour pousser à fond
+  courseMin: 20,       // au ras de l'écran, la course raccourcit, mais pas plus que ça
   zoneMorte: 0.12,     // part de la course sans effet
   plein: 0.94,         // vitesse max atteinte un peu avant le bord
   courbe: 1.25,        // 1 = linéaire ; plus grand = plus fin au centre
   suite: 1.4,          // au-delà de course × suite, la base suit le pouce
   tapMs: 300,
   tapPx: 12,
-  glissePx: 7,         // avant ça, le doigt n'a pas encore fait tourner la caméra
+  glissePx: 7,         // hors des joysticks : avant ça, le doigt n'a pas encore fait tourner la caméra
   pincePx: 14,         // écart à partir duquel deux doigts deviennent un pincement
 };
 
+// Au clavier : ZQSD pour le joystick gauche, les flèches pour le droit. [joystick, x, y]
 const TOUCHES = {
-  KeyW: 'haut', ArrowUp: 'haut', KeyS: 'bas', ArrowDown: 'bas',
-  KeyA: 'gauche', ArrowLeft: 'gauche', KeyD: 'droite', ArrowRight: 'droite',
+  KeyW: ['gauche', 0, 1], KeyS: ['gauche', 0, -1], KeyA: ['gauche', -1, 0], KeyD: ['gauche', 1, 0],
+  ArrowUp: ['droite', 0, 1], ArrowDown: ['droite', 0, -1], ArrowLeft: ['droite', -1, 0], ArrowRight: ['droite', 1, 0],
 };
 
 /**
  * @param {HTMLElement} surface élément plein écran sous l'interface (le canvas)
  * @param {{
- *   inStickZone?: (x:number, y:number, pointerType:string) => boolean,
- *   onStick?: (s: {active:boolean, x0:number, y0:number, x:number, y:number}) => void,
- *   onMove?: (x:number, y:number) => void,
+ *   stickZone?: (x:number, y:number, pointerType:string) => 'gauche'|'droite'|null,
+ *   onStick?: (cote:'gauche'|'droite', s: {active:boolean, x0:number, y0:number, x:number, y:number}) => void,
+ *   onMove?: (x:number, y:number) => void, onLook?: (x:number, y:number) => void,
  *   onDrag?: (dx:number, dy:number) => void, onDragEnd?: () => void,
  *   onPinch?: (factor:number) => void, onPress?: (x:number, y:number) => any, onTap?: (x:number, y:number, press:any) => void,
  *   onSpellKey?: (index:number) => void, onNextTarget?: () => void, onMenu?: () => void,
  * }} on
- *   onMove : joystick ou clavier, x vers la droite, y vers le HAUT, longueur 0 à 1.
+ *   onMove : joystick gauche (ou ZQSD), onLook : joystick droit (ou flèches) ; x vers la droite, y vers le HAUT, longueur 0 à 1.
  *   onStick : pour le dessin (base x0,y0 et bouton x,y, en pixels écran). Le même objet est réutilisé.
+ *   onDrag : un doigt glisse ailleurs que sur un joystick.
  *   onPress : un doigt se pose ; ce qu'il renvoie est rendu à onTap si le toucher est bref. On sait ainsi ce qui
  *     était sous le doigt quand il s'est posé, même si la caméra a tourné depuis.
  *   onPinch : facteur > 1 quand les doigts s'écartent (ou molette vers l'avant).
@@ -40,75 +44,80 @@ export function createTouch(surface, on = {}) {
   const T = TOUCHER;
   const doigts = new Map();            // pointerId → {id, type, role, x, y, sx, sy, t0, loin, glisse}
   const cams = [];                     // doigts « caméra », dans l'ordre d'arrivée
-  const manche = { active: false, x0: 0, y0: 0, x: 0, y: 0 };
-  const axes = { x: 0, y: 0 };
+  const manche = (cote, dit) => ({ cote, dit, doigt: null, axes: { x: 0, y: 0 }, vue: { active: false, x0: 0, y0: 0, x: 0, y: 0 }, place: [0, 0, 0, 0] });
+  const manches = { gauche: manche('gauche', (x, y) => on.onMove?.(x, y)), droite: manche('droite', (x, y) => on.onLook?.(x, y)) };
   const clavier = new Set();
+  const attentes = new Map();          // pouces restés sur un joystick pendant un menu : pointerId → {cote, type, x0, y0}
   const stop = new AbortController();
-  let doigtManche = null, pince = 0, ecart0 = 0, actif = true;
-  let attente = null;                  // pouce resté sur le joystick pendant un menu : {id, type, x0, y0}
+  let pince = 0, ecart0 = 0, actif = true;
 
   const ecoute = (el, type, f, opts) => el.addEventListener(type, f, { signal: stop.signal, ...opts });
   const bloque = (e) => { if (e.cancelable) e.preventDefault(); };
 
-  function bouge(x, y) {
-    if (x === axes.x && y === axes.y) return;
-    axes.x = x; axes.y = y;
-    on.onMove?.(x, y);
+  function bouge(m, x, y) {
+    if (x === m.axes.x && y === m.axes.y) return;
+    m.axes.x = x; m.axes.y = y;
+    m.dit(x, y);
   }
   function lisClavier() {
-    let x = 0, y = 0;
-    for (const c of clavier) {
-      const s = TOUCHES[c];
-      if (s === 'haut') y = 1; else if (s === 'bas') y = -1;
+    for (const cote in manches) {
+      if (manches[cote].doigt) continue;                    // le doigt passe avant
+      let x = 0, y = 0;
+      for (const c of clavier) if (TOUCHES[c][0] === cote) { x += TOUCHES[c][1]; y += TOUCHES[c][2]; }
+      const l = Math.hypot(x, y) || 1;
+      bouge(manches[cote], x / l, y / l);
     }
-    for (const c of clavier) {
-      const s = TOUCHES[c];
-      if (s === 'droite') x += 1; else if (s === 'gauche') x -= 1;
-    }
-    x = Math.max(-1, Math.min(1, x));
-    const l = Math.hypot(x, y) || 1;
-    bouge(x / l, y / l);
   }
 
-  // ───────── joystick ─────────
-  function lisManche() {
-    let dx = manche.x - manche.x0, dy = manche.y - manche.y0;
-    let d = Math.hypot(dx, dy);
-    const max = T.course * T.suite;
-    if (d > max) {                     // le pouce s'éloigne beaucoup : la base le suit
-      manche.x0 = manche.x - (dx / d) * max;
-      manche.y0 = manche.y - (dy / d) * max;
-      dx = manche.x - manche.x0; dy = manche.y - manche.y0; d = max;
-    }
-    const k = Math.min(1, Math.max(0, (d / T.course - T.zoneMorte) / (T.plein - T.zoneMorte)));
-    const v = Math.pow(k, T.courbe);
-    bouge(d ? (dx / d) * v : 0, d ? (-dy / d) * v : 0);
-    on.onStick?.(manche);
+  // ───────── joysticks ─────────
+  /** Place libre autour de la base : près d'un bord de l'écran, la course est plus courte de ce côté-là. */
+  function mesurePlace(m) {
+    const { x0, y0 } = m.vue, c = (v) => Math.max(T.courseMin, Math.min(T.course, v - 4));
+    m.place = [c(x0), c(innerWidth - x0), c(y0), c(innerHeight - y0)];   // gauche, droite, haut, bas
   }
-  function prendsManche(p, x0, y0) {
-    p.role = 'manche';
-    doigtManche = p;
-    manche.active = true;
-    manche.x0 = x0; manche.y0 = y0; manche.x = p.x; manche.y = p.y;
-    on.onStick?.(manche);
+  function lisManche(m) {
+    const s = m.vue;
+    /** Poussée du pouce : 1 = à fond. */
+    const lis = () => { const dx = s.x - s.x0, dy = s.y - s.y0; return [dx / m.place[dx < 0 ? 0 : 1], dy / m.place[dy < 0 ? 2 : 3]]; };
+    let [px, py] = lis(), d = Math.hypot(px, py);
+    if (d > T.suite) {                 // le pouce s'éloigne beaucoup : la base le suit
+      const k = T.suite / d;
+      s.x0 = s.x - (s.x - s.x0) * k; s.y0 = s.y - (s.y - s.y0) * k;
+      mesurePlace(m);
+      [px, py] = lis(); d = Math.hypot(px, py);
+    }
+    const k = Math.min(1, Math.max(0, (d - T.zoneMorte) / (T.plein - T.zoneMorte)));
+    const v = Math.pow(k, T.courbe);
+    bouge(m, d ? (px / d) * v : 0, d ? (-py / d) * v : 0);
+    on.onStick?.(m.cote, s);
+  }
+  function prendsManche(p, cote, x0, y0) {
+    const m = manches[cote];
+    p.role = cote;
+    m.doigt = p;
+    Object.assign(m.vue, { active: true, x0, y0, x: p.x, y: p.y });
+    mesurePlace(m);
+    on.onStick?.(cote, m.vue);
   }
   /** Le menu se ferme (ou le soldat se relève) et le pouce n'a pas quitté le joystick : il le reprend. */
   function reprends(e) {
-    if (!attente || !actif || e.pointerId !== attente.id || doigtManche) return;
-    const p = { id: e.pointerId, type: attente.type, x: e.clientX, y: e.clientY, sx: 0, sy: 0, t0: -1e9, loin: Infinity, glisse: false };
+    const a = attentes.get(e.pointerId);
+    if (!a || !actif || manches[a.cote].doigt) return;
+    const p = { id: e.pointerId, type: a.type, x: e.clientX, y: e.clientY, sx: 0, sy: 0, t0: -1e9, loin: Infinity, glisse: false };
     doigts.set(p.id, p);
-    prendsManche(p, attente.x0, attente.y0);
-    attente = null;
-    lisManche();
+    prendsManche(p, a.cote, a.x0, a.y0);
+    attentes.delete(p.id);
+    lisManche(manches[a.cote]);
   }
-  function lacheManche() {
-    doigtManche = null;
-    manche.active = false;
-    on.onStick?.(manche);
+  function lacheManche(cote) {
+    const m = manches[cote];
+    m.doigt = null;
+    m.vue.active = false;
+    on.onStick?.(cote, m.vue);
     lisClavier();                      // retour à zéro, ou aux touches encore enfoncées
   }
 
-  // ───────── caméra ─────────
+  // ───────── regarder autour ─────────
   const ecart = () => Math.hypot(cams[0].x - cams[1].x, cams[0].y - cams[1].y);
   function retireCam(p) {
     const i = cams.indexOf(p);
@@ -125,9 +134,9 @@ export function createTouch(surface, on = {}) {
     if (!document.hasFocus()) window.focus();     // dans un cadre : sans ça, le clavier ne revient pas
     const p = { id: e.pointerId, type: e.pointerType, role: 'cam', x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: e.timeStamp, loin: 0, glisse: false };
     p.vu = on.onPress?.(p.x, p.y);
-    if (!doigtManche && e.button !== 2 && on.inStickZone?.(p.x, p.y, p.type)) {
-      prendsManche(p, p.x, p.y);
-    } else {
+    const cote = e.button === 2 ? null : on.stickZone?.(p.x, p.y, p.type);
+    if (cote && !manches[cote].doigt) prendsManche(p, cote, p.x, p.y);
+    else {
       cams.push(p);
       if (cams.length === 2) { ecart0 = ecart(); pince = 0; }
     }
@@ -142,7 +151,7 @@ export function createTouch(surface, on = {}) {
     if (!dx && !dy) return;
     p.x = e.clientX; p.y = e.clientY;
     p.loin = Math.max(p.loin, Math.hypot(p.x - p.sx, p.y - p.sy));
-    if (p.role === 'manche') { manche.x = p.x; manche.y = p.y; lisManche(); return; }
+    if (p.role !== 'cam') { const m = manches[p.role]; m.vue.x = p.x; m.vue.y = p.y; lisManche(m); return; }
     const rang = cams.indexOf(p);
     if (cams.length > 1 && rang < 2) {
       const d = ecart();
@@ -170,25 +179,24 @@ export function createTouch(surface, on = {}) {
     const p = doigts.get(id);
     if (!p) return;
     doigts.delete(id);
-    if (p.role === 'manche') lacheManche(); else retireCam(p);
+    if (p.role === 'cam') retireCam(p); else lacheManche(p.role);
     if (net && t - p.t0 < T.tapMs && p.loin < T.tapPx) on.onTap?.(p.x, p.y, p.vu);
   }
   function lacheTout() {
-    attente = null;
+    attentes.clear();
     for (const id of [...doigts.keys()]) leve(id, false, 0);
     if (clavier.size) { clavier.clear(); lisClavier(); }
   }
 
   ecoute(surface, 'pointerdown', pose);
   ecoute(window, 'pointermove', suit);
-  const oublie = (e) => { if (attente?.id === e.pointerId) attente = null; };
-  ecoute(window, 'pointerup', (e) => { oublie(e); suit(e); leve(e.pointerId, true, e.timeStamp); });
-  ecoute(window, 'pointercancel', (e) => { oublie(e); leve(e.pointerId, false, 0); });
+  ecoute(window, 'pointerup', (e) => { attentes.delete(e.pointerId); suit(e); leve(e.pointerId, true, e.timeStamp); });
+  ecoute(window, 'pointercancel', (e) => { attentes.delete(e.pointerId); leve(e.pointerId, false, 0); });
   ecoute(surface, 'lostpointercapture', (e) => leve(e.pointerId, false, 0));
   // Un premier doigt « principal » veut dire qu'aucun autre n'est posé : on oublie ceux qu'on aurait ratés
   ecoute(window, 'pointerdown', (e) => {
     if (!e.isPrimary || e.pointerType === 'mouse') return;
-    attente = null;
+    attentes.clear();
     for (const p of [...doigts.values()]) if (p.type === e.pointerType && p.id !== e.pointerId) leve(p.id, false, 0);
   }, { capture: true });
 
@@ -217,25 +225,26 @@ export function createTouch(surface, on = {}) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape') { if (!e.repeat) on.onMenu?.(); return; }
     if (!actif) return;
-    if (TOUCHES[e.code]) { bloque(e); clavier.add(e.code); if (!doigtManche) lisClavier(); return; }
+    if (TOUCHES[e.code]) { bloque(e); clavier.add(e.code); lisClavier(); return; }
     const n = /^(?:Digit|Numpad)([1-5])$/.exec(e.code);
     if (n) { bloque(e); if (!e.repeat) on.onSpellKey?.(Number(n[1]) - 1); return; }
     if (e.code === 'Tab' && !e.shiftKey) { bloque(e); if (!e.repeat) on.onNextTarget?.(); }
   });
-  ecoute(window, 'keyup', (e) => { if (clavier.delete(e.code) && !doigtManche) lisClavier(); });
+  ecoute(window, 'keyup', (e) => { if (clavier.delete(e.code)) lisClavier(); });
 
   return {
-    /** Direction demandée en ce moment (x à droite, y en haut). */
-    axes,
+    /** Ce que demandent les deux joysticks en ce moment (x à droite, y en haut). */
+    gauche: manches.gauche.axes, droite: manches.droite.axes,
     /** Rôle de chaque doigt posé, pour les essais. */
     roles: () => [...doigts.values()].map((p) => p.role),
     releaseAll: lacheTout,
-    /** Coupe ou rend la main (titre, menu, mort). Couper lâche tout, mais on se souvient du pouce posé sur le joystick. */
+    /** Coupe ou rend la main (titre, menu, mort). Couper lâche tout, mais on se souvient des pouces posés sur les joysticks. */
     setEnabled(v) {
       if (!v && actif) {
-        const p = doigtManche, garde = p && p.type !== 'mouse' ? { id: p.id, type: p.type, x0: manche.x0, y0: manche.y0 } : null;
+        const garde = Object.values(manches).filter((m) => m.doigt && m.doigt.type !== 'mouse')
+          .map((m) => [m.doigt.id, { cote: m.cote, type: m.doigt.type, x0: m.vue.x0, y0: m.vue.y0 }]);
         lacheTout();
-        attente = garde;
+        for (const [id, a] of garde) attentes.set(id, a);
       }
       actif = !!v;
     },

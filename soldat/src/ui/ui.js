@@ -1,4 +1,4 @@
-// L'interface : cadres, barre de sorts, joystick dessiné, aides, titre, menu, mort.
+// L'interface : cadres, barre de sorts, les deux joysticks dessinés, aides, titre, menu, mort.
 // Elle lit l'état du jeu et n'écrit dans la page que quand une valeur affichée change.
 import { SOLDAT, SORTS, ORDRE_SORTS, RAISONS } from '../core/data.js';
 import { spellStatus, getTarget, targetDistance, faitFace } from '../core/game.js';
@@ -80,11 +80,15 @@ export function createUi(root, on = {}) {
   const jeu = el('div', 'jeu');
   root.append(overlay, vignette, jeu);
 
-  // ───────────────────────── Joystick ─────────────────────────
-  const manche = el('div', 'manche', { 'aria-hidden': 'true' }, `<div class="manche-base">${icones.mancheBase()}</div><div class="manche-bouton">${icones.mancheBouton()}</div>`);
-  const [mancheBase, mancheBouton] = manche.children;
-  const zone = { x1: 0, y0: 0, y1: 0, cx: 0, cy: 0 };   // calculée au redimensionnement
-  jeu.append(manche);
+  // ───────────────────────── Joysticks ─────────────────────────
+  /** cx, cy : où il est dessiné au repos (calculé au redimensionnement). */
+  function creeManche(cote) {
+    const e = el('div', `manche ${cote}`, { 'aria-hidden': 'true' }, `<div class="manche-base">${icones.mancheBase()}</div><div class="manche-bouton">${icones.mancheBouton(cote === 'droite')}</div>`);
+    jeu.append(e);
+    return { e, base: e.children[0], bouton: e.children[1], cx: 0, cy: 0 };
+  }
+  const manches = { gauche: creeManche('gauche'), droite: creeManche('droite') };
+  const zone = { gauche: 0, droite: 0, haut: 0, bas: 0 };   // où le pouce prend un joystick (calculé au redimensionnement)
 
   // ───────────────────────── Cadre du soldat ─────────────────────────
   const cadre = el('div', 'cadre soldat', { role: 'group', 'aria-label': 'Le soldat' }, `
@@ -281,30 +285,31 @@ export function createUi(root, on = {}) {
 
   // ───────────────────────── Aides de la première fois ─────────────────────────
   const aides = {
-    marcher: el('div', 'aide aide-marcher', {}, '<span>Pousse pour avancer, de côté pour tourner</span>'),
+    marcher: el('div', 'aide aide-marcher', {}, '<span>Joystick gauche\u00a0: avance, recule, pas de côté</span>'),
+    tourner: el('div', 'aide aide-tourner', {}, '<span>Joystick droit\u00a0: tourne et regarde</span>'),
     loup: el('div', 'aide aide-loup', {}, `${icones.iconeMain()}<span>Touche un loup pour l’attaquer</span>`),
     approche: el('div', 'aide aide-approche', {}, '<span>Approche et fais-lui face\u00a0: tu frappes tout seul</span>'),
-    camera: el('div', 'aide aide-loup', {}, '<span>Glisse à droite pour regarder autour</span>'),
     sort: el('div', 'aide aide-sort', {}, '<span>Touche un sort pour le lancer</span>'),
   };
   const faites = new Set();          // ne reviennent jamais pendant la session
-  let aide = null, marche = 0, vueCamera = 0;
-  jeu.append(aides.marcher, aides.loup, aides.approche, aides.camera);
+  let aide = null, marche = 0, vire = 0;
+  jeu.append(aides.marcher, aides.tourner, aides.loup, aides.approche);
   barre.append(aides.sort);
   const montre = memo((nom) => {
     for (const k in aides) aides[k].classList.toggle('visible', k === nom);
-    manche.classList.toggle('invite', nom === 'marcher');
+    manches.gauche.e.classList.toggle('invite', nom === 'marcher');
+    manches.droite.e.classList.toggle('invite', nom === 'tourner');
     barre.classList.toggle('invite', nom === 'sort');
   });
   function aideFaite(nom) { faites.add(nom); }
   function choisisAide(state, loup, dist, loupVu) {
-    const h = state.hero, regarde = h.inCombat || faites.has('camera') ? null : 'camera';
+    const h = state.hero;
     if (loup) { faites.add('loup'); if (dist <= SOLDAT.portee && faitFace(state)) faites.add('approche'); }
     if (!faites.has('marcher')) aide = 'marcher';
-    else if (!faites.has('loup')) aide = loupVu ? 'loup' : regarde;
+    else if (!faites.has('tourner')) aide = 'tourner';
+    else if (!faites.has('loup')) aide = loupVu ? 'loup' : null;
     else if (!faites.has('approche')) aide = loup ? 'approche' : null;
-    else if (!faites.has('sort')) aide = h.inCombat ? 'sort' : regarde;
-    else aide = regarde;
+    else aide = !faites.has('sort') && h.inCombat ? 'sort' : null;
     montre(ecran === 'jeu' && h.alive ? aide : null);
   }
 
@@ -347,7 +352,7 @@ export function createUi(root, on = {}) {
   const colonne = el('div', 'colonne');
   colonne.append(reprendre, reglage, rangee);
   const rappel = el('ul', 'rappel', { 'aria-label': 'Tes sorts' }, ORDRE_SORTS.map((id) => `<li><i>${icones.medaillonSort(id)}</i><span><b>${SORTS[id].nom}</b>${insecable(SORTS[id].texte)}</span></li>`).join('')
-    + `<li class="gestes"><span>Joystick${nb}: avancer, reculer, tourner. Glisse à droite${nb}: regarder autour. Pince${nb}: zoomer.</span></li>`);
+    + `<li class="gestes"><span>Joystick gauche${nb}: avancer, reculer, pas de côté. Joystick droit${nb}: tourner et regarder. En haut de l’écran${nb}: glisse pour regarder autour de toi sans te tourner, pince pour zoomer.</span></li>`);
   planche.append(colonne, rappel);
   menu.append(planche);
   // voile sombre qui s'ouvre (le soldat se relève, nouvelle partie) et message quand l'image ne peut pas s'afficher
@@ -438,16 +443,17 @@ export function createUi(root, on = {}) {
     const W = root.clientWidth, H = root.clientHeight, debout = H >= W;
     root.classList.toggle('debout', debout);       // d'abord la mise en page, ensuite les mesures
     repos();
-    const rb = barre.getBoundingClientRect(), rm = manche.getBoundingClientRect();
-    zone.cx = rm.left + rm.width / 2; zone.cy = rm.top + rm.height / 2;
-    zone.x1 = debout ? W * 0.6 : Math.min(W * 0.44, rb.left - 8);
-    zone.y0 = debout ? H * 0.55 : H * 0.36;
-    zone.y1 = debout ? rb.top : H;
+    for (const m of Object.values(manches)) { const r = m.e.getBoundingClientRect(); m.cx = r.left + r.width / 2; m.cy = r.top + r.height / 2; }
+    zone.gauche = W * (debout ? 0.5 : 0.44); zone.droite = W * (debout ? 0.5 : 0.56);
+    zone.haut = H * (debout ? 0.55 : 0.34);
+    zone.bas = debout ? barre.getBoundingClientRect().top : H;
     for (const s of sorts) { const r = s.b.getBoundingClientRect(); s.cx = r.left + r.width / 2; }
   }
-  function repos() {
-    manche.classList.remove('tenu');
-    mancheBase.style.transform = mancheBouton.style.transform = '';
+  function repos(seul) {
+    for (const m of seul ? [seul] : Object.values(manches)) {
+      m.e.classList.remove('tenu');
+      m.base.style.transform = m.bouton.style.transform = '';
+    }
   }
   const ro = new ResizeObserver(mesure);
   ro.observe(root);
@@ -455,19 +461,21 @@ export function createUi(root, on = {}) {
   addEventListener('orientationchange', () => setTimeout(mesure, 250), { signal: stop.signal });
 
   const stick = {
-    /** Le doigt posé ici prend-il le joystick ? À la souris, seulement sur le joystick lui-même. */
+    /** Le doigt posé ici prend-il un joystick, et lequel ? À la souris, seulement sur le joystick lui-même. */
     zone(x, y, type) {
-      if (ecran !== 'jeu') return false;
-      if (type === 'mouse') return Math.hypot(x - zone.cx, y - zone.cy) < 70;
-      return x <= zone.x1 && y >= zone.y0 && y <= zone.y1;
+      if (ecran !== 'jeu') return null;
+      if (type === 'mouse') return Object.keys(manches).find((c) => Math.hypot(x - manches[c].cx, y - manches[c].cy) < 70) || null;
+      if (y < zone.haut || y > zone.bas) return null;
+      return x <= zone.gauche ? 'gauche' : x >= zone.droite ? 'droite' : null;
     },
-    /** Dessine le joystick (à brancher sur onStick de createTouch). */
-    draw(m) {
-      if (!m.active) { repos(); return; }
-      manche.classList.add('tenu');
-      const dx = m.x - m.x0, dy = m.y - m.y0, d = Math.hypot(dx, dy), k = d > 56 ? 56 / d : 1;
-      mancheBase.style.transform = `translate(${m.x0 - zone.cx}px,${m.y0 - zone.cy}px)`;
-      mancheBouton.style.transform = `translate(${m.x0 - zone.cx + dx * k}px,${m.y0 - zone.cy + dy * k}px)`;
+    /** Dessine un joystick (à brancher sur onStick de createTouch). */
+    draw(cote, p) {
+      const m = manches[cote];
+      if (!p.active) { repos(m); return; }
+      m.e.classList.add('tenu');
+      const dx = p.x - p.x0, dy = p.y - p.y0, d = Math.hypot(dx, dy), k = d > 56 ? 56 / d : 1;
+      m.base.style.transform = `translate(${p.x0 - m.cx}px,${p.y0 - m.cy}px)`;
+      m.bouton.style.transform = `translate(${p.x0 - m.cx + dx * k}px,${p.y0 - m.cy + dy * k}px)`;
     },
   };
 
@@ -477,7 +485,8 @@ export function createUi(root, on = {}) {
 
   /**
    * À appeler à chaque image, après update() du jeu.
-   * @param {object} state @param {{move?: {x:number,y:number}, wolfSeen?: boolean}} [extra] move : joystick (pour l'aide « marcher »)
+   * @param {object} state @param {{move?: {x:number,y:number}, look?: {x:number,y:number}, wolfSeen?: boolean}} [extra]
+   *   move, look : joysticks gauche et droit (pour les deux premières aides)
    *   wolfSeen : un loup proche est à l'écran (pour l'aide « touche un loup »)
    */
   function update(state, extra) {
@@ -489,7 +498,8 @@ export function createUi(root, on = {}) {
     if (extra?.move && ecran === 'jeu') {
       if (Math.hypot(extra.move.x, extra.move.y) > 0.3) marche += Math.min(dt, 0.1);
       if (marche > 0.7) aideFaite('marcher');
-      if (aide === 'camera' && (vueCamera += Math.min(dt, 0.1)) > 7) aideFaite('camera');   // assez vue
+      if (extra.look && Math.hypot(extra.look.x, extra.look.y) > 0.3) vire += Math.min(dt, 0.1);
+      if (vire > 0.5) aideFaite('tourner');
     }
     if (!force && avance && Math.abs(state.time - vu) < PAS) return;
     if (!force && !avance && immobile > 3) return;
@@ -571,9 +581,9 @@ export function createUi(root, on = {}) {
     update,
     /** Lance un sort comme si on touchait son bouton (index 0-4 ou nom). */
     pressSpell,
-    /** Joystick : `stick.zone` et `stick.draw` se branchent sur createTouch. */
+    /** Joysticks : `stick.zone` et `stick.draw` se branchent sur createTouch. */
     stick,
-    /** Une aide a servi, elle ne reviendra pas : 'marcher' | 'loup' | 'approche' | 'camera' | 'sort'. */
+    /** Une aide a servi, elle ne reviendra pas : 'marcher' | 'tourner' | 'loup' | 'approche' | 'sort'. */
     helpDone: aideFaite,
     /** Petite phrase au-dessus de la barre. */
     say: dit,

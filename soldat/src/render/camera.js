@@ -1,7 +1,7 @@
-// Caméra à la 3e personne, dans le dos du soldat : quand il tourne, elle tourne avec lui. Un doigt qui glisse
-// permet de regarder autour, même derrière, tant qu'il reste posé ; une fois levé, la caméra revient dans le dos
-// dès que le soldat bouge. Elle ne se tourne jamais vers la cible : c'est le joueur qui s'oriente. Au corps à
-// corps elle monte un peu, pour voir le loup par-dessus le soldat.
+// Caméra à la 3e personne, dans le dos du soldat. Le joystick droit les tourne ensemble, et lève ou baisse le regard.
+// Un doigt qui glisse au-dessus des joysticks permet de regarder autour, même derrière, sans tourner le soldat, tant
+// qu'il reste posé ; une fois levé, la caméra revient dans le dos dès que le soldat bouge. Elle ne se tourne jamais
+// vers la cible : c'est le joueur qui s'oriente. Au corps à corps elle monte un peu, pour voir le loup par-dessus le soldat.
 import { Vector3 } from 'three';
 import { getTarget, angleDiff } from '../core/game.js';
 
@@ -10,7 +10,8 @@ const RAD = Math.PI / 180;
 /** Tous les réglages de la caméra. Distances en mètres, angles en degrés. */
 export const CAMERA = {
   // dist : recul ; fov : ouverture ; haut/avant : point regardé, par rapport aux pieds du soldat
-  paysage: { dist: 6.2, fov: 43, haut: 1.25, avant: 1.1 },
+  // monte : décale toute l'image vers le haut (part de sa hauteur), pour que la barre de sorts ne cache pas le soldat
+  paysage: { dist: 6.2, fov: 43, haut: 1.25, avant: 1.1, monte: 0.1 },
   portrait: { dist: 7.7, fov: 62, haut: 1.25, avant: 1.9 },
   // écran titre : plus près, plus bas ; cote : décale le soldat vers la droite de l'image
   titrePaysage: { dist: 5, fov: 40, haut: 1.05, avant: 0, cote: 1.05, angle: 7 },
@@ -23,6 +24,7 @@ export const CAMERA = {
   duelPortrait: { angle: 16, meute: 0.55 },
   recul: 0.08,            // recule d'autant par loup en plus autour du soldat (0,08 = 8 %)
   glisse: 0.0058,         // rad par pixel de doigt
+  incline: 0.7,           // rad/s : joystick droit à fond vers le haut ou le bas
   suivi: 13,              // rapidité pour suivre le soldat
   dos: 13,                // rapidité pour rester dans son dos quand il tourne
   inertie: 17,            // plus petit = plus de glisse après le doigt
@@ -76,8 +78,9 @@ export function createCameraRig(camera, map, opts = {}) {
   let wide = 0, back = 0;             // élan : ouverture et recul pendant Charge et Tourbillon
   let trauma = 0, shakeT = 0, terre = 0, corpsX = 0, corpsZ = 0;             // terre : 0 → 1 quand il est tombé ; corps : milieu du corps couché
   let lastHp = null, lastKills = null, lastCharge = false;
-  const cur = { dist: 0, fov: 0, haut: 0, avant: 0, cote: 0 };
-  const goal = { dist: 0, fov: 0, haut: 0, avant: 0, cote: 0 };
+  const cur = { dist: 0, fov: 0, haut: 0, avant: 0, cote: 0, monte: 0 };
+  const goal = { dist: 0, fov: 0, haut: 0, avant: 0, cote: 0, monte: 0 };
+  const cadre = camera.view = { enabled: true, fullWidth: 1, fullHeight: 1, offsetX: 0, offsetY: 0, width: 1, height: 1 };
   const foc = { x: 0, y: 0, z: 0 }, prev = { x: 0, y: 0, z: 0 };
   const _look = new Vector3(), _t = new Vector3();
 
@@ -91,6 +94,7 @@ export function createCameraRig(camera, map, opts = {}) {
     goal.fov = lerp(a.fov, b.fov, p);
     goal.haut = lerp(a.haut, b.haut, p);
     goal.cote = lerp(a.cote || 0, b.cote || 0, p);
+    goal.monte = lerp(a.monte || 0, b.monte || 0, p);
     const base = lerp(a.dist, b.dist, p);
     goal.dist = orbiting ? base : clamp(base * userZoom, CAMERA.distMin, CAMERA.distMax);
     goal.avant = lerp(a.avant, b.avant, p) * (goal.dist / base);
@@ -130,6 +134,12 @@ export function createCameraRig(camera, map, opts = {}) {
 
     /** Le doigt se lève : la caméra reviendra dans le dos dès que le soldat bougera. */
     release() { tenu = false; },
+
+    /** Joystick droit, vers le haut (1) ou le bas (−1) : lève ou baisse le regard. Il reste où on le laisse. */
+    incline(v, dt) {
+      if (orbiting || !v) return;
+      pitchGoal = clamp(pitchGoal - v * CAMERA.incline * dt, CAMERA.angleMin * RAD, CAMERA.angleMax * RAD);
+    },
 
     /** Pincement : facteur > 1 (doigts qui s'écartent) = on se rapproche. */
     zoom(factor) {
@@ -270,7 +280,7 @@ export function createCameraRig(camera, map, opts = {}) {
       camera.rotateZ(force * 0.035 * Math.sin(s * 0.77 + 2));
     }
     const fov = cur.fov + wide * 9;
-    if (Math.abs(camera.fov - fov) > 0.005) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    if (Math.abs(camera.fov - fov) > 0.005 || Math.abs(cadre.offsetY - cur.monte) > 1e-5) { camera.fov = fov; cadre.offsetY = cur.monte; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld(true);                      // met aussi à jour matrixWorldInverse
   }
 

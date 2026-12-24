@@ -6,7 +6,8 @@ export const SOLDAT = {
   pv: 160,
   vitesse: 5.4,
   vitesseRecul: 0.6,        // il recule moins vite qu'il n'avance (part de `vitesse`)
-  rotation: 3,              // joystick à fond sur le côté : 3 radians par seconde, un demi-tour en une seconde
+  vitesseCote: 0.9,         // et le pas de côté est presque aussi rapide que la course
+  rotation: 3,              // joystick droit à fond sur le côté : 3 radians par seconde, un demi-tour en une seconde
   rayon: 0.45,              // place qu'il occupe (collisions)
   portee: 2.6,              // distance max pour frapper à l'épée
   face: 1.22,               // il frappe ce qui est devant lui, jusqu'à 70° (1,22 radian) de chaque côté

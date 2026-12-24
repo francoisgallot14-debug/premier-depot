@@ -7,7 +7,7 @@ import { peint } from './interface-decor.js';
 const canvas = document.getElementById('c'), root = document.getElementById('ui');
 if (/encoche/.test(location.hash)) { root.style.cssText = innerWidth > innerHeight ? '--sg:47px;--sd:47px;--sb:21px' : '--sh:47px;--sb:34px'; }
 let state = createGame({ seed: 7 });
-const move = { x: 0, y: 0 };
+const move = { x: 0, y: 0 }, look = { x: 0, y: 0 };
 const journal = [];                 // ce que chaque doigt a déclenché (lu par tests/touch.test.mjs)
 let touch = null;
 const ui = createUi(root, {
@@ -18,9 +18,10 @@ const ui = createUi(root, {
   onReleaseTarget: () => selectTarget(state, null),
 });
 touch = createTouch(canvas, {
-  inStickZone: ui.stick.zone,
+  stickZone: ui.stick.zone,
   onStick: ui.stick.draw,
   onMove: (x, y) => { move.x = x; move.y = y; },
+  onLook: (x, y) => { look.x = x; look.y = y; },
   onDrag: (dx, dy) => journal.push({ t: 'camera', dx, dy }),
   onDragEnd: () => journal.push({ t: 'camera_fin' }),
   onPinch: (f) => journal.push({ t: 'zoom', f }),
@@ -36,9 +37,9 @@ const attends = (ms) => new Promise((r) => setTimeout(r, ms));
 const W = innerWidth, H = innerHeight;
 const LOUP_LOIN = [W * 0.62, H * 0.47, 46], LOUP_PRES = [W * 0.62 + 20, H * 0.66, 120];
 /** Avance le jeu de `s` secondes, image par image. */
-function avance(s, input = { x: 0, z: 0 }) { for (let t = 0; t < s; t += 1 / 60) { update(state, input, 1 / 60); ui.update(state, { move }); } }
+function avance(s, input = {}) { for (let t = 0; t < s; t += 1 / 60) { update(state, input, 1 / 60); ui.update(state, { move, look }); } }
 /** Fige l'image : les horloges s'arrêtent, les transitions finissent. */
-async function fige(ms = 420) { for (let i = 0; i < 4; i++) ui.update(state, { move }); await attends(ms); }
+async function fige(ms = 420) { for (let i = 0; i < 4; i++) ui.update(state, { move, look }); await attends(ms); }
 /** Nouvelle partie, un loup posé à `d` mètres devant. */
 function partie(d = 12, opts = {}) {
   state = createGame({ seed: 7 });
@@ -49,14 +50,15 @@ function partie(d = 12, opts = {}) {
   return w;
 }
 const gestes = () => { // fait disparaître les aides, comme après la première minute de jeu
-  partie(2, { doux: true }); move.x = 1; avance(1); move.x = 0; selectTarget(state, state.wolves[0].id); avance(0.5); ui.pressSpell('bouclier'); avance(0.1);
+  partie(2, { doux: true }); move.x = look.x = 1; avance(1); move.x = look.x = 0; selectTarget(state, state.wolves[0].id); avance(0.5); ui.pressSpell('bouclier'); avance(0.1);
 };
 
-Object.assign(window, { __ui: ui, __touch: touch, __move: move, __journal: journal, __partie: partie, __avance: avance, __etat: () => state });
+Object.assign(window, { __ui: ui, __touch: touch, __move: move, __look: look, __journal: journal, __partie: partie, __avance: avance, __etat: () => state });
 window.__shots = [
   { name: '01-titre', run: async () => { peint(canvas); ui.showTitle(); await fige(700); } },
   { name: '02-aide-marcher', run: async () => { partie(14); peint(canvas, { loup: LOUP_LOIN }); avance(0.2); await fige(700); } },
-  { name: '03-aide-loup', run: async () => { partie(14); move.y = 1; avance(1.2); move.y = 0; avance(0.1); await fige(600); } },
+  { name: '03-aide-tourner', run: async () => { partie(14); move.y = 1; avance(1.2); move.y = 0; avance(0.1); await fige(600); } },
+  { name: '03-aide-loup', run: async () => { look.x = 1; avance(1); look.x = 0; avance(0.1); await fige(600); } },
   { name: '04-aide-approche', run: async () => { selectTarget(state, state.wolves[0].id); avance(0.2); await fige(600); } },
   { name: '05-aide-sort', run: async () => { const w = partie(6.5, { doux: true }); selectTarget(state, w.id); castSpell(state, 'charge'); avance(2.5); peint(canvas, { loup: LOUP_PRES }); await fige(600); } },
   { name: '06-calme', run: async () => { gestes(); state = createGame({ seed: 7 }); peint(canvas); avance(0.3); await fige(600); } },
@@ -69,8 +71,8 @@ window.__shots = [
   { name: '12-refus', run: async () => { ui.pressSpell('charge'); await attends(240); } },
   { name: '13-joystick', run: async () => {
     const m = { active: true, x0: 120, y0: H - (H > W ? 210 : 120), x: 0, y: 0 }; m.x = m.x0 + 40; m.y = m.y0 - 50;
-    ui.stick.draw(m); await attends(1500); await fige(100); } },
-  { name: '14-pv-bas', run: async () => { ui.stick.draw({ active: false }); state.hero.hp = 38; avance(0.1); await fige(900); } },
+    ui.stick.draw('gauche', m); ui.stick.draw('droite', { ...m, x0: W - m.x0, x: W - m.x0 + 50, y: m.y0 }); await attends(1500); await fige(100); } },
+  { name: '14-pv-bas', run: async () => { for (const c of ['gauche', 'droite']) ui.stick.draw(c, { active: false }); state.hero.hp = 38; avance(0.1); await fige(900); } },
   { name: '15-vaincu', run: async () => { state.hero.hp = 90; const w = state.wolves[0]; w.hp = 1; w.bleed = null; avance(1.5); await fige(500); } },
   { name: '16-menu', run: async () => { ui.openMenu(); await fige(600); } },
   { name: '17-mort', run: async () => { ui.closeMenu(); const w = partie(2); selectTarget(state, w.id); avance(0.5); state.hero.hp = 1; state.hero.shield = null; avance(5); await fige(1100); } },

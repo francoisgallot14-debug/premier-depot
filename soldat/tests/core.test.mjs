@@ -77,7 +77,42 @@ describe('déplacement', () => {
     assert.ok(z - s.hero.z > 5 && z - s.hero.z < SOLDAT.vitesse * SOLDAT.vitesseRecul * 2);
     assert.deepEqual([s.hero.yaw, Math.abs(s.hero.x) < 1e-9], [0, true]);
   });
-  test('sur le côté il tourne sur place : un demi-tour en une seconde environ', () => {
+  test('pas de côté : à droite de l’image ou à gauche, sans se tourner, presque aussi vite', () => {
+    for (const yaw of [0, 0.8, -2.4]) for (const cote of [1, -1]) {
+      const s = arena(), h = s.hero;
+      h.yaw = yaw;
+      run(s, 2, { cote });
+      const droite = -Math.cos(yaw) * h.x + Math.sin(yaw) * h.z, devant = Math.sin(yaw) * h.x + Math.cos(yaw) * h.z;
+      assert.ok(droite * cote > SOLDAT.vitesse * SOLDAT.vitesseCote * 1.85 && droite * cote <= SOLDAT.vitesse * SOLDAT.vitesseCote * 2, `${droite}`);
+      assert.ok(Math.abs(devant) < 1e-6);
+      assert.equal(h.yaw, yaw);
+    }
+  });
+  test('en diagonale, il ne va jamais plus vite que tout droit, ni par à-coups d’une direction à l’autre', () => {
+    let avant = null;
+    for (let deg = 0; deg <= 360; deg += 3) {
+      const a = (deg * Math.PI) / 180, s = arena();
+      run(s, 1.5, { avance: Math.cos(a) * 1.2, cote: Math.sin(a) * 1.2 });
+      const v = s.hero.speed;
+      assert.ok(v <= SOLDAT.vitesse + 1e-6 && v >= SOLDAT.vitesse * SOLDAT.vitesseRecul - 0.01, `${deg}° : ${v}`);
+      if (avant != null) assert.ok(Math.abs(v - avant) < 0.6, `saut à ${deg}° : ${avant} → ${v}`);
+      avant = v;
+    }
+  });
+  test('il tourne autour d’un loup avec les deux joysticks, en le frappant', () => {
+    const s = arena([{ x: 0, z: 2 }]), w = s.wolves[0];
+    selectTarget(s, w.id);
+    let tour = 0, a = Math.atan2(s.hero.x - w.x, s.hero.z - w.z);
+    const ev = run(s, 6, (g) => {
+      const h = g.hero, b = Math.atan2(h.x - w.x, h.z - w.z), d = Math.hypot(h.x - w.x, h.z - w.z);
+      tour += Math.atan2(Math.sin(b - a), Math.cos(b - a)); a = b;
+      const e = Math.atan2(w.x - h.x, w.z - h.z) - h.yaw, ecart = Math.atan2(Math.sin(e), Math.cos(e));
+      return { cote: 0.7, avance: Math.max(-1, Math.min(1, (d - 2) * 2)), tourne: -Math.max(-1, Math.min(1, ecart * 4)) };
+    });
+    assert.ok(Math.abs(tour) > 5, `tour de ${tour.toFixed(1)} rad`);
+    assert.ok(hits(ev, 'auto').length >= 4);
+  });
+  test('joystick droit sur le côté, il tourne sur place : un demi-tour en une seconde environ', () => {
     for (const [tourne, signe] of [[1, -1], [-1, 1]]) {
       const s = arena();
       run(s, 1, { avance: 0, tourne });
@@ -85,15 +120,25 @@ describe('déplacement', () => {
       assert.ok(Math.hypot(s.hero.x, s.hero.z) < 1e-6);
     }
   });
-  test('joystick : droit devant malgré un pouce un peu de travers, tourne et avance en diagonale', () => {
-    assert.deepEqual({ ...commandes(0.12, 0.98) }, { tourne: 0, avance: 1 });
-    assert.equal(commandes(1, 0.1).avance, 0);
-    assert.equal(commandes(-1, -0.2).avance, 0);
-    assert.ok(commandes(1, 0).tourne > 0.99 && commandes(-1, 0).tourne < -0.99);
-    const d = commandes(0.707, 0.707);
-    assert.ok(d.avance === 1 && d.tourne > 0.4 && d.tourne < 0.8, JSON.stringify(d));
-    assert.ok(commandes(0, -1).avance === -1 && commandes(0, 0.45).avance > 0.3 && commandes(0, 0.45).avance < 0.7);
-    assert.deepEqual({ ...commandes(0, 0) }, { tourne: 0, avance: 0 });
+  const ZERO = { x: 0, y: 0 }, gauche = (x, y) => commandes({ x, y }, ZERO), droite = (x, y) => commandes(ZERO, { x, y });
+  const pres = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} ≠ ${b}`);
+  test('joystick gauche : devant, derrière, pas de côté, et jamais de rotation', () => {
+    for (const [x, y, avance, cote] of [[0, 1, 1, 0], [0, -1, -1, 0], [1, 0, 0, 1], [-1, 0, 0, -1], [0.707, 0.707, 0.707, 0.707], [-0.707, -0.707, -0.707, -0.707]]) {
+      const c = gauche(x, y);
+      pres(c.avance, avance, 2e-3); pres(c.cote, cote, 2e-3);
+      assert.deepEqual([c.tourne, c.incline], [0, 0]);
+    }
+    assert.deepEqual([gauche(0.12, 0.98).cote, gauche(1, 0.1).avance, gauche(-1, -0.12).avance], [0, 0, 0], 'un pouce un peu de travers va tout droit');
+    const lent = gauche(0, 0.4);
+    assert.ok(lent.avance > 0.3 && lent.avance < 0.7, 'poussé à moitié, il marche');
+    assert.deepEqual({ ...commandes(ZERO, ZERO) }, { avance: 0, cote: 0, tourne: 0, incline: 0 });
+  });
+  test('joystick droit : tourne et lève les yeux, sans déplacer, et finement près du centre', () => {
+    pres(droite(1, 0).tourne, 1, 0.01); pres(droite(-1, 0).tourne, -1, 0.01);
+    pres(droite(0, 1).incline, 1); pres(droite(0, -1).incline, -1);
+    assert.deepEqual([droite(1, 0.3).incline, droite(-0.95, -0.28).incline, droite(0.1, 1).tourne], [0, 0, 0], 'tourner ne fait pas lever les yeux');
+    assert.ok(droite(0.3, 0).tourne < 0.25 && droite(0.3, 0).tourne > 0.08);
+    for (const [x, y] of [[1, 0], [0.5, -0.8]]) assert.deepEqual([droite(x, y).avance, droite(x, y).cote], [0, 0]);
   });
   test('relâché, il s’arrête', () => {
     const s = arena();

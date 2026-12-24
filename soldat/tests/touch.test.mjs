@@ -56,17 +56,56 @@ const glisse = async (id, x, y, pas = 4) => {
   for (let i = 1; i <= pas; i++) { poses.set(id, [x0 + ((x - x0) * i) / pas, y0 + ((y - y0) * i) / pas]); await envoie('touchMove'); }
 };
 const leve = (id) => { const [x, y] = poses.get(id); poses.delete(id); return cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ id, x, y }] }); };
-const lis = () => page.evaluate(() => ({ move: { ...__move }, journal: __journal.slice(), roles: __touch.roles(), ecran: __ui.screen }));
+const lis = () => page.evaluate(() => ({ move: { ...__move }, look: { ...__look }, journal: __journal.slice(), roles: __touch.roles(), ecran: __ui.screen }));
 const centre = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+const near = (a, b, e, msg) => assert.ok(Math.abs(a - b) <= e, `${msg || ''} ${a} ≠ ${b}`);
 const total = (j, t, k) => j.filter((e) => e.t === t).reduce((a, e) => a + e[k], 0);
 
-test('trois doigts en même temps : joystick, caméra et sort', { skip }, async () => {
+test('deux pouces, deux joysticks, et un sort par-dessus', { skip }, async () => {
+  await pose(1, 100, 290); await pose(2, 740, 290);
+  await glisse(1, 40, 290); await glisse(2, 740, 230);          // pas de côté à gauche ; le regard monte
+  let s = await lis();
+  assert.deepEqual(s.roles, ['gauche', 'droite']);
+  assert.ok(s.move.x < -0.99 && Math.abs(s.move.y) < 0.01, JSON.stringify(s.move));
+  assert.ok(s.look.y > 0.99 && Math.abs(s.look.x) < 0.01, JSON.stringify(s.look));
+  await pose(3, ...(await centre('.sort[data-sort="bouclier"]'))); await leve(3);
+  await glisse(2, 800, 290);                                    // le droit continue, le gauche n'a pas bougé
+  s = await lis();
+  assert.ok(s.look.x > 0.7 && s.move.x < -0.99, JSON.stringify([s.move, s.look]));
+  assert.equal(s.journal.filter((e) => e.t === 'sort').length, 1);
+  await leve(1);
+  s = await lis();
+  assert.deepEqual([s.move.x, s.move.y, s.roles], [0, 0, ['droite']], 'lever le gauche ne lâche pas le droit');
+  assert.ok(s.look.x > 0.7);
+  await pose(1, 120, 300); await glisse(1, 120, 240); await leve(2);
+  s = await lis();
+  assert.deepEqual([s.look.x, s.look.y, s.roles], [0, 0, ['gauche']]);
+  assert.ok(s.move.y > 0.99);
+  await leve(1);
+  assert.ok(!s.journal.some((e) => e.t === 'tap' || e.t === 'zoom' || e.t === 'camera'), 'aucun autre geste');
+});
+
+test('au ras de l’écran, on pousse quand même à fond vers le bord', { skip }, async () => {
+  for (const [id, x, bord, axe] of [[1, 34, 4, 'move'], [2, 810, 840, 'look']]) {
+    await pose(id, x, 290);
+    assert.deepEqual((await lis())[axe], { x: 0, y: 0 }, 'poser le pouce ne pousse pas');
+    await glisse(id, bord, 290);
+    const s = (await lis())[axe];
+    assert.ok(Math.abs(s.x) > 0.99, `${axe} ${JSON.stringify(s)}`);
+    await glisse(id, x, 230);
+    assert.ok((await lis())[axe].y > 0.99, 'et normalement dans les autres sens');
+    await leve(id);
+  }
+});
+
+test('trois doigts en même temps : joystick, regarder autour et sort', { skip }, async () => {
   await pose(1, 100, 290);
   await glisse(1, 100, 230);                                   // pouce gauche : tout droit, à fond
-  await pose(2, 620, 160);
-  await glisse(2, 560, 190);                                   // index droit : la caméra tourne
+  await pose(2, 620, 90);
+  await glisse(2, 560, 120);                                   // index droit, au-dessus des joysticks : la caméra tourne
   let s = await lis();
-  assert.deepEqual(s.roles, ['manche', 'cam']);
+  assert.deepEqual(s.roles, ['gauche', 'cam']);
+  assert.deepEqual(s.look, { x: 0, y: 0 });
   assert.ok(Math.abs(s.move.y - 1) < 0.01 && Math.abs(s.move.x) < 0.01, JSON.stringify(s.move));
   const cam1 = total(s.journal, 'camera', 'dx');
   assert.ok(cam1 < -30, `caméra : ${cam1}`);
@@ -78,7 +117,7 @@ test('trois doigts en même temps : joystick, caméra et sort', { skip }, async 
   assert.ok(await page.evaluate(() => document.querySelector('.sort[data-sort="tourbillon"]').classList.contains('appui')));
 
   await glisse(1, 160, 290);                                   // les deux autres continuent, chacun son rôle
-  await glisse(2, 700, 190);
+  await glisse(2, 700, 120);
   s = await lis();
   assert.ok(s.move.x > 0.98 && Math.abs(s.move.y) < 0.05, `joystick vers la droite : ${JSON.stringify(s.move)}`);
   assert.ok(total(s.journal, 'camera', 'dx') - cam1 > 130, 'la caméra suit toujours');
@@ -88,7 +127,7 @@ test('trois doigts en même temps : joystick, caméra et sort', { skip }, async 
   assert.ok(!(await page.evaluate(() => document.querySelector('.appui'))));
   await leve(2);
   s = await lis();
-  assert.deepEqual(s.roles, ['manche']);
+  assert.deepEqual(s.roles, ['gauche']);
   assert.ok(s.move.x > 0.98, 'lever la caméra ne lâche pas le joystick');
   await leve(1);
   s = await lis();
@@ -110,6 +149,9 @@ test('toucher bref : vise un loup, même dans la zone du joystick ou pendant la 
   let s = await lis();
   assert.deepEqual(s.journal, [{ t: 'tap', x: 120, y: 250, pose: '120,250' }]);
   assert.deepEqual([s.move.x, s.move.y], [0, 0]);
+  await pose(2, 700, 250); await leve(2);
+  s = await lis();
+  assert.deepEqual([s.journal.at(-1), s.look], [{ t: 'tap', x: 700, y: 250, pose: '700,250' }, { x: 0, y: 0 }]);
   await pose(1, 100, 290); await glisse(1, 130, 250);
   await pose(2, 520, 150); await leve(2);
   s = await lis();
@@ -122,21 +164,21 @@ test('toucher bref : vise un loup, même dans la zone du joystick ou pendant la 
   // un appui long n'est pas un toucher
   await leve(1);
   const n = (await lis()).journal.length;
-  await pose(1, 500, 150); await page.waitForTimeout(380); await leve(1);
+  await pose(1, 420, 150); await page.waitForTimeout(380); await leve(1);
   assert.equal((await lis()).journal.length, n);
 });
 
 test('pincer zoome sans tourner ni viser, le joystick continue', { skip }, async () => {
   await pose(1, 100, 290); await glisse(1, 100, 230);
-  await pose(2, 500, 160); await pose(3, 600, 160);
-  await glisse(3, 700, 160, 10);
+  await pose(2, 500, 90); await pose(3, 600, 90);
+  await glisse(3, 700, 90, 10);
   let s = await lis();
   const zoom = s.journal.filter((e) => e.t === 'zoom').reduce((a, e) => a * e.f, 1);
   assert.ok(zoom > 1.5 && zoom < 2, `zoom ${zoom}`);
   assert.ok(!s.journal.some((e) => e.t === 'camera'));
   assert.ok(s.move.y > 0.99);
   await leve(2);                                               // il reste un doigt : il tourne la caméra, sans saut
-  await glisse(3, 720, 160, 4);
+  await glisse(3, 720, 90, 4);
   s = await lis();
   const pas = s.journal.filter((e) => e.t === 'camera').map((e) => Math.abs(e.dx));
   assert.ok(pas.length && Math.max(...pas) < 12, `pas de saut : ${pas}`);
@@ -159,23 +201,47 @@ test('joystick : zone morte, course, et la base suit le pouce', { skip }, async 
 });
 
 test('rien ne reste coincé : annulation, perte de focus, rotation de l’écran, menu', { skip }, async () => {
-  const cours = async () => { await pose(1, 100, 290); await glisse(1, 100, 230); assert.ok((await lis()).move.y > 0.99); };
+  const cours = async () => {
+    await pose(1, 100, 290); await glisse(1, 100, 230); await pose(2, 740, 290); await glisse(2, 680, 290);
+    const s = await lis();
+    assert.ok(s.move.y > 0.99 && s.look.x < -0.99);
+  };
+  const lache = async () => { await leve(1); await leve(2); };
   const zero = async (quoi) => {
     const s = await lis();
-    assert.deepEqual([s.move.x, s.move.y, s.roles.length], [0, 0, 0], quoi);
-    assert.ok(!(await page.evaluate(() => document.querySelector('.manche').classList.contains('tenu'))), quoi);
+    assert.deepEqual([s.move.x, s.move.y, s.look.x, s.look.y, s.roles.length], [0, 0, 0, 0, 0], quoi);
+    assert.ok(!(await page.evaluate(() => document.querySelector('.manche.tenu'))), quoi);
   };
   await cours(); poses.clear(); await envoie('touchCancel'); await zero('touchCancel');
-  await cours(); await page.evaluate(() => window.dispatchEvent(new Event('blur'))); await zero('blur'); await leve(1);
-  await cours(); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); await zero('onglet caché'); await leve(1);
-  await cours(); await page.evaluate(() => __ui.openMenu()); await zero('menu ouvert'); await leve(1);
+  await cours(); await page.evaluate(() => window.dispatchEvent(new Event('blur'))); await zero('blur'); await lache();
+  await cours(); await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); delete document.hidden; }); await zero('onglet caché'); await lache();
+  await cours(); await page.evaluate(() => __ui.openMenu()); await zero('menu ouvert'); await lache();
   await page.evaluate(() => __ui.closeMenu());
   await cours(); await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(250); await zero('rotation');
-  await leve(1);
+  await lache();
   await pose(1, 110, 600); await page.waitForTimeout(100);       // après rotation, le joystick apparaît bien sous le pouce
   const [cx, cy] = await centre('.manche-base');
   assert.ok(Math.hypot(cx - 110, cy - 600) < 1.5, `base du joystick en ${cx},${cy}`);
+  await pose(2, 290, 620); await page.waitForTimeout(100);
+  const [dx, dy] = await centre('.manche.droite .manche-base');
+  assert.ok(Math.hypot(dx - 290, dy - 620) < 1.5, `base du joystick droit en ${dx},${dy}`);
+  await leve(2);
   await leve(1);
+});
+
+test('les deux pouces restés sur les joysticks pendant le menu les reprennent, chacun le sien', { skip }, async () => {
+  await pose(1, 100, 290); await glisse(1, 100, 230); await pose(2, 740, 290); await glisse(2, 680, 290);
+  await page.evaluate(() => __ui.openMenu()); await page.evaluate(() => __ui.closeMenu());
+  await glisse(2, 681, 291, 1);
+  let s = await lis();
+  assert.deepEqual([s.roles, s.move.y], [['droite'], 0]);
+  assert.ok(s.look.x < -0.9);
+  await glisse(1, 101, 231, 1);
+  s = await lis();
+  assert.ok(s.move.y > 0.9 && s.look.x < -0.9, JSON.stringify([s.move, s.look]));
+  await leve(1); await leve(2);
+  s = await lis();
+  assert.deepEqual([s.move, s.look, s.roles], [{ x: 0, y: 0 }, { x: 0, y: 0 }, []]);
 });
 
 test('le pouce resté sur le joystick pendant le menu ou la mort le reprend dès qu’il bouge', { skip }, async () => {
@@ -189,7 +255,7 @@ test('le pouce resté sur le joystick pendant le menu ou la mort le reprend dès
   await glisse(1, 101, 231, 1);
   s = await lis();
   assert.ok(s.move.y > 0.9, JSON.stringify(s.move));
-  assert.deepEqual(s.roles, ['manche']);
+  assert.deepEqual(s.roles, ['gauche']);
   await leve(1);
   s = await lis();
   assert.deepEqual([s.move.x, s.move.y, s.roles.length], [0, 0, 0]);
@@ -197,7 +263,7 @@ test('le pouce resté sur le joystick pendant le menu ou la mort le reprend dès
   // levé pendant le menu : il est oublié
   await pose(1, 100, 290); await glisse(1, 100, 230);
   await page.evaluate(() => __ui.openMenu()); await leve(1); await page.evaluate(() => __ui.closeMenu());
-  await pose(1, 600, 150); await glisse(1, 640, 150); await leve(1);
+  await pose(1, 600, 90); await glisse(1, 640, 90); await leve(1);
   assert.deepEqual((await lis()).move, { x: 0, y: 0 });
 });
 
@@ -217,26 +283,30 @@ test('un toucher ne traverse jamais l’écran qui se ferme', { skip }, async ()
   assert.deepEqual(await sorts(), []);
 });
 
-test('boutons : taille, écart, tout tient à l’écran, dans les 5 formats', { skip }, async () => {
-  for (const [w, h] of [[390, 844], [360, 640], [844, 390], [667, 375], [915, 412]]) {
+test('boutons : taille, écart, tout tient à l’écran, dans les 8 formats', { skip }, async () => {
+  for (const [w, h] of [[390, 844], [360, 640], [360, 800], [844, 390], [667, 375], [915, 412], [800, 360], [780, 320]]) {
     await ouvre(w, h);
     await page.evaluate(() => { const w0 = __partie(6.5, { doux: true }); __etat().hero.targetId = w0.id; __avance(0.2); });
     await page.waitForTimeout(400);
     const g = await page.evaluate(() => {
       const r = (s) => [...document.querySelectorAll(s)].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; });
-      return { sorts: r('.sort'), ronds: r('.rond'), cadres: r('.cadre'), manche: r('.manche') };
+      return { sorts: r('.sort'), ronds: r('.rond'), cadres: r('.cadre'), manches: r('.manche'), echange: r('.echange')[0] };
     });
     const nom = `${w}x${h}`;
-    for (const [l, t, r, b] of [...g.sorts, ...g.ronds, ...g.cadres, ...g.manche]) assert.ok(l >= 0 && t >= 0 && r <= w && b <= h, `${nom} dépasse ${[l, t, r, b]}`);
-    for (const [l, t, r, b] of g.sorts) assert.ok(r - l >= 60 && b - t >= 60, `${nom} sort trop petit ${r - l}`);
-    for (let i = 1; i < 4; i++) assert.ok(g.sorts[i][0] - g.sorts[i - 1][2] >= 8, `${nom} écart ${g.sorts[i][0] - g.sorts[i - 1][2]}`);
+    for (const [l, t, r, b] of [...g.sorts, ...g.ronds, ...g.cadres, ...g.manches, g.echange]) assert.ok(l >= 0 && t >= 0 && r <= w && b <= h, `${nom} dépasse ${[l, t, r, b]}`);
+    for (const [l, t, r, b] of g.sorts) assert.ok(r - l >= 54 && b - t >= 54, `${nom} sort trop petit ${r - l}`);
+    for (let i = 1; i < 5; i++) assert.ok(g.sorts[i][0] - g.sorts[i - 1][2] >= 8, `${nom} écart ${g.sorts[i][0] - g.sorts[i - 1][2]}`);
     for (const [l, t, r, b] of g.ronds) assert.ok(r - l >= 44 && b - t >= 44, `${nom} petit bouton`);
     const croise = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     assert.ok(!croise(g.cadres[0], g.cadres[1]), `${nom} cadres superposés`);
-    assert.ok(!croise(g.manche[0], g.sorts[0]), `${nom} joystick sur les sorts`);
+    assert.equal(g.manches.length, 2);
+    for (const m of g.manches) for (const b of [...g.sorts, ...g.ronds, ...g.cadres, g.echange]) assert.ok(!croise(m, b), `${nom} : un joystick touche ${b}`);
+    assert.ok(!croise(g.manches[0], g.manches[1]), `${nom} joysticks superposés`);
+    for (const b of [...g.ronds, ...g.cadres]) assert.ok(!croise(g.echange, b), `${nom} bouton de cible sur ${b}`);
+    near(g.manches[0][0], w - g.manches[1][2], 1, `${nom} symétriques`);
     // le soldat, autour du centre, reste dégagé
     const soldat = [w / 2 - 45, h * 0.3, w / 2 + 45, h * 0.66];
-    for (const b of [...g.sorts, ...g.cadres, ...g.ronds]) assert.ok(!croise(b, soldat), `${nom} cache le soldat ${b}`);
+    for (const b of [...g.sorts, ...g.cadres, ...g.ronds, g.echange, ...g.manches]) assert.ok(!croise(b, soldat), `${nom} cache le soldat ${b}`);
   }
 });
 
@@ -266,10 +336,13 @@ test('écrans : Jouer, menu pendant la course, Recommencer en deux fois, Se rele
   assert.ok(await page.evaluate(() => __etat().hero.alive));
 });
 
-test('clavier : ZQSD, flèches, 1 à 4, Tab, Échap, Entrée', { skip }, async () => {
-  await page.keyboard.down('KeyW'); await page.keyboard.down('KeyD');
+test('clavier : ZQSD pour bouger, flèches pour regarder, 1 à 5, Tab, Échap, Entrée', { skip }, async () => {
+  await page.keyboard.down('KeyW'); await page.keyboard.down('KeyD'); await page.keyboard.down('ArrowLeft');
   let s = await lis();
   assert.ok(s.move.x > 0.7 && s.move.y > 0.7 && Math.hypot(s.move.x, s.move.y) < 1.001);
+  assert.deepEqual([s.look.x, Math.abs(s.look.y)], [-1, 0]);
+  await page.keyboard.up('ArrowLeft');
+  assert.deepEqual([(await lis()).look.x, (await lis()).move.x > 0.7], [0, true]);
   await page.keyboard.up('KeyW'); await page.keyboard.up('KeyD');
   await page.keyboard.press('Digit2'); await page.keyboard.press('Tab'); await page.keyboard.press('Escape');
   s = await lis();

@@ -79,7 +79,7 @@ async function scenario(browser, nom) {
     window.__lis = () => {
       const { hero: h, wolves, time, kills } = __jeu.state, t = wolves.find((w) => w.id === h.targetId);
       return { time, x: h.x, z: h.z, yaw: h.yaw, dos: Math.abs(Math.atan2(Math.sin(__jeu.cam.yaw - h.yaw), Math.cos(__jeu.cam.yaw - h.yaw))), hp: h.hp, alive: h.alive, cible: h.targetId, combat: h.inCombat, kills, cam: __jeu.cam.yaw,
-        d: t ? Math.hypot(t.x - h.x, t.z - h.z) : null, pvCible: t?.hp, bouclier: h.shield?.amount ?? null, whirl: !!h.whirl, charge: !!h.charge, ecran: __jeu.ui.screen, axes: { ...__jeu.touch.axes } };
+        d: t ? Math.hypot(t.x - h.x, t.z - h.z) : null, pvCible: t?.hp, bouclier: h.shield?.amount ?? null, whirl: !!h.whirl, charge: !!h.charge, ecran: __jeu.ui.screen, axes: { ...__jeu.touch.gauche }, vue: { ...__jeu.touch.droite }, haut: __jeu.cam.pitch };
     };
   });
   let e = await avance(1.5);
@@ -97,8 +97,8 @@ async function scenario(browser, nom) {
   await capture('depart');
   dit('Jouer : ok');
 
-  // ───── marcher et tourner la caméra en même temps ─────
-  const manche = await centre('.manche');
+  // ───── marcher et regarder autour en même temps ─────
+  const manche = await centre('.manche.gauche'), droit = await centre('.manche.droite');
   await pose(1, ...manche);
   await glisse(1, manche[0], manche[1] - 60);
   const avantMarche = await avance(0.5);
@@ -107,8 +107,8 @@ async function scenario(browser, nom) {
   assert.ok(Math.hypot(e.x, e.z) > 3, `il marche (${e.x.toFixed(1)}, ${e.z.toFixed(1)})`);
   const { width: W, height: H } = ECRANS[nom];
   const cam0 = e.cam;
-  await pose(2, W * 0.75, H * 0.4);
-  await glisse(2, W * 0.75 - 70, H * 0.4 + 6);
+  await pose(2, W * 0.75, H * 0.25);                       // au-dessus des joysticks
+  await glisse(2, W * 0.75 - 70, H * 0.25 + 6);
   const p0 = { x: e.x, z: e.z };
   e = await avance(0.4);
   assert.ok(Math.abs(e.cam - cam0) > 0.25, `la caméra tourne (${(e.cam - cam0).toFixed(2)} rad)`);
@@ -118,12 +118,38 @@ async function scenario(browser, nom) {
   assert.ok((await avance(1)).dos > 0.25, 'doigt posé : la caméra ne revient pas');
   await leve(2);
   assert.ok((await avance(1.6)).dos < 0.05, 'doigt levé et il avance : elle revient dans son dos');
-  await glisse(1, manche[0] + 60, manche[1]);              // à droite : il tourne sur place, vers la droite de l'image
+  const clairiere = () => page.evaluate(() => { const h = __jeu.state.hero; h.x = 0; h.z = 0; h.vx = h.vz = 0; });   // rien autour de lui
+  /** Déplacement entre deux relevés, vu du soldat : [vers sa droite, devant lui]. */
+  const pas = (a, b) => { const dx = b.x - a.x, dz = b.z - a.z; return [-Math.cos(a.yaw) * dx + Math.sin(a.yaw) * dz, Math.sin(a.yaw) * dx + Math.cos(a.yaw) * dz]; };
+  for (const sens of [1, -1]) {                            // joystick gauche sur le côté : pas de côté, sans se tourner
+    await clairiere();
+    await glisse(1, manche[0] + 60 * sens, manche[1]);
+    await avance(0.3);
+    const a = await avance(0.01), b = await avance(0.5), [cote, devant] = pas(a, b);
+    assert.ok(cote * sens > 2 && Math.abs(devant) < 0.15 && Math.abs(b.yaw - a.yaw) < 1e-6 && b.dos < 0.02, `pas de côté : ${cote.toFixed(2)} m, ${devant.toFixed(2)} m devant`);
+    if (sens > 0) await capture('pas-de-cote');
+  }
+  await leve(1);
+  await avance(0.4);
+  await clairiere();
+  await pose(2, ...droit);                                 // joystick droit sur le côté : il tourne sur place, et la caméra avec lui
+  await glisse(2, droit[0] + 60, droit[1]);
   await avance(0.3);
   const q0 = await avance(0.01), q1 = await avance(0.5);
   assert.ok(q0.yaw - q1.yaw > 1.2 && Math.hypot(q1.x - q0.x, q1.z - q0.z) < 0.1, `il tourne à droite sur place (${(q1.yaw - q0.yaw).toFixed(2)} rad)`);
   assert.ok(q1.dos < 0.35, 'la caméra tourne avec lui');
-  await page.evaluate(() => { const h = __jeu.state.hero; h.x = 0; h.z = 0; h.vx = h.vz = 0; });   // clairière : rien derrière lui
+  await pose(1, ...manche);                                // les deux pouces ensemble : il court de côté en tournant
+  await glisse(1, manche[0] + 45, manche[1] - 40);
+  const d0 = await avance(0.3), d1 = await avance(0.4);
+  assert.ok(Math.hypot(d1.x - d0.x, d1.z - d0.z) > 1.4 && d0.yaw - d1.yaw > 0.9, 'il court et tourne en même temps');
+  await capture('deux-joysticks');
+  await glisse(2, droit[0], droit[1] - 60);                // vers le haut : on lève les yeux, sans tourner
+  const h0 = await avance(0.15), h1 = await avance(0.3);
+  assert.ok(h1.haut < h0.haut - 0.1 && Math.abs(h1.yaw - h0.yaw) < 0.05, `regard levé (${h0.haut.toFixed(2)} → ${h1.haut.toFixed(2)})`);
+  await glisse(2, droit[0], droit[1] + 60);
+  await avance(0.45);
+  await leve(2);
+  await clairiere();
   await glisse(1, manche[0], manche[1] + 60);              // en bas : il recule sans se retourner
   await avance(0.3);
   const r0 = await avance(0.01), r1 = await avance(0.5);
@@ -133,12 +159,13 @@ async function scenario(browser, nom) {
   assert.deepEqual([e.axes.x, e.axes.y], [0, 0]);
   const arret = await avance(0.3);
   assert.ok(Math.hypot(arret.x - e.x, arret.z - e.z) < 0.05, 'doigt levé : il s’arrête');
-  dit('avancer, reculer, tourner, regarder autour à deux doigts : ok');
+  dit('avancer, reculer, pas de côté, tourner, regarder autour à deux doigts : ok');
 
   // ───── toucher un loup trop loin : cible, garde, mais aucun coup ─────
   await page.evaluate(() => {   // premier loup, au bout du sentier : on se place à 11 m, face à lui
     const { hero: h, wolves } = __jeu.state, w = wolves[0];
-    w.x = w.homeX; w.z = w.homeZ; w.mode = 'idle'; w.modeT = 30;
+    Object.assign(w, { x: w.homeX, z: w.homeZ, mode: 'idle', modeT: 30, hp: w.maxHp, bite: null });   // il a pu nous croiser pendant la marche
+    h.targetId = null; h.hp = h.maxHp; h.lastFight = -99;
     h.x = w.x - 1; h.z = w.z - 11; h.yaw = Math.atan2(w.x - h.x, w.z - h.z); h.vx = h.vz = 0;
     __jeu.cam.snap(__jeu.state);
   });
@@ -202,8 +229,8 @@ async function scenario(browser, nom) {
   await pose(1, ...manche);
   await glisse(1, manche[0], manche[1] - 60);
   await avance(1);
-  await pose(2, W * 0.8, H * 0.4);
-  await glisse(2, W * 0.8 - Math.min(W * 0.75, 540), H * 0.4, 8);   // regarder derrière lui en courant
+  await pose(2, W * 0.8, H * 0.25);
+  await glisse(2, W * 0.8 - Math.min(W * 0.75, 540), H * 0.25, 8);   // regarder derrière lui en courant
   e = await avance(1);
   assert.ok(e.dos > 1.4 && e.d > 6, `il s'éloigne en regardant derrière (${e.d.toFixed(1)} m, ${e.dos.toFixed(1)} rad)`);
   await page.waitForTimeout(200);
@@ -248,8 +275,8 @@ async function scenario(browser, nom) {
   await sort('tourbillon');
   const w0 = await avance(0.2);
   assert.ok(w0.whirl, 'le Tourbillon tourne');
-  await pose(2, W * 0.7, H * 0.35);
-  await glisse(2, W * 0.7 + 40, H * 0.35);
+  await pose(2, ...droit);
+  await glisse(2, droit[0] - 30, droit[1]);
   e = await avance(0.8);
   assert.ok(Math.hypot(e.x - w0.x, e.z - w0.z) > 2, `il bouge en tournant (${Math.hypot(e.x - w0.x, e.z - w0.z).toFixed(1)} m)`);
   await capture('tourbillon');
@@ -317,7 +344,7 @@ async function scenario(browser, nom) {
   assert.deepEqual([e.axes.x, e.axes.y], [0, 0], 'le joystick est relâché');
   doigts.clear();
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-  const m2 = await centre('.manche');
+  const m2 = await centre('.manche.gauche');
   await pose(1, ...m2);
   await glisse(1, m2[0], m2[1] - 50);
   e = await avance(0.4);

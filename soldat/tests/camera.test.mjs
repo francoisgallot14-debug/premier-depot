@@ -154,6 +154,24 @@ describe('regarder autour avec le doigt', () => {
   });
 });
 
+describe('joystick droit, haut et bas', () => {
+  test('vers le haut on voit le ciel, vers le bas on voit d’en haut ; pareil à 20 et 120 images par seconde, et ça reste', () => {
+    for (const v of [1, -1]) {
+      const fin = [20, 120].map((fps) => {
+        const { rig } = setup(), s = fake();
+        rig.snap(s);
+        const p = rig.pitch;
+        run(rig, s, 0.2, fps, undefined, (t, dt) => rig.incline(v, dt));
+        run(rig, s, 3, fps);
+        near(rig.pitch - p, -v * 0.2 * CAMERA.incline, 1e-3, 'exactement ce qu’on demande');
+        near(rig.yaw, 0, 1e-9);
+        return rig.pitch;
+      });
+      near(fin[0], fin[1], 1e-6);
+    }
+  });
+});
+
 describe('limites', () => {
   test('hauteur, zoom, et jamais sous le sol', () => {
     for (const size of [PAYSAGE, PORTRAIT]) {
@@ -163,6 +181,7 @@ describe('limites', () => {
       for (let i = 0; i < 4000; i++) {
         if (i % 10 === 0) rig.drag(rng.range(-300, 300), rng.range(-300, 260));
         if (i % 25 === 0) rig.zoom(rng.range(0.4, 2.2));
+        rig.incline(rng.range(-1, 1), 1 / 60);
         s.hero.x = 40 * Math.sin(i * 0.004); s.hero.z = 40 * Math.cos(i * 0.0031);
         rig.update(1 / 60, s, { x: rng.range(-1, 1), y: rng.range(-1, 1) }, {});
         const c = camera.position;

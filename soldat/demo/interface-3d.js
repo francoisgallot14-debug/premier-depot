@@ -1,5 +1,5 @@
 // L'interface par-dessus la vraie 3D (forêt, soldat, loups) : pour juger la lisibilité et ce qu'elle cache.
-import { createGame, update, selectTarget, castSpell } from '../src/core/index.js';
+import { createGame, update, selectTarget, castSpell, commandes } from '../src/core/index.js';
 import { createStage } from '../src/render/scene.js';
 import { createForest } from '../src/render/forest.js';
 import { createHero } from '../src/render/hero.js';
@@ -24,15 +24,14 @@ function creeLoups() {
   loups = new Map(state.wolves.map((w) => { const l = createWolf({ coat: w.coat, size: w.size, id: w.id }); stage.scene.add(l.group); return [w.id, l]; }));
 }
 creeLoups();
-const move = { x: 0, y: 0 }, dir = { x: 0, z: 0 };
+const move = { x: 0, y: 0 }, look = { x: 0, y: 0 }, ordres = {};
 function avance(s, rendu = true) {
   for (let t = 0; t < s; t += 1 / 30) {
-    cam.toWorld(move.x, move.y, dir);
-    const ev = update(state, dir, 1 / 30);
+    const ev = update(state, commandes(move, look, ordres), 1 / 30);
     heros.update(1 / 30, state);
     for (const w of state.wolves) loups.get(w.id).update(1 / 30, w, state);
     for (const e of ev) { heros.onEvent(e, state); for (const l of loups.values()) l.onEvent(e); fx.onEvent(e, state, refs); }
-    cam.update(1 / 30, state, move, {});
+    cam.update(1 / 30, state);
     fx.update(1 / 30, state, refs, stage.camera);
     ui.update(state, { move });
   }
