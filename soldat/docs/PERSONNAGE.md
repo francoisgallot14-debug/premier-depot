@@ -16,6 +16,21 @@ Rien ne doit être écrit en dur pour « l'humain à l'épée » là où une fic
 - Les animations sont rangées par **famille d'arme** (`epee` + bouclier aujourd'hui) : poses et gestes dans une table, le moteur (jambes, cape, regard, chocs) est commun à toutes.
 - Les longueurs du corps viennent toujours des mesures du squelette (`M`), jamais d'un nombre recopié : une race plus petite ou plus large doit marcher et courir juste.
 
+## Ajustement : l'armure s'adapte au corps, le corps s'adapte à l'arme
+Exigence du joueur : « s'assurer que chaque arme et armure s'adapte à la morphologie de chaque corps, ou que chaque corps s'adapte pour tenir les armes de manière logique ».
+
+**Armures et habits.** Une pièce est décrite une seule fois, par rapport au corps (épaisseur, région, ourlet), puis **recalculée pour chaque corps** (race, genre) : jamais une pièce d'homme étirée sur une femme.
+La carrure (fine, moyenne, large) déforme d'un même mouvement le corps, tout ce qu'il porte et les points d'attache : rien ne se décolle, rien ne traverse. Une cape, une jupe ou une épaulière garde sa place par rapport aux épaules et aux hanches de ce corps-là.
+
+**Armes et boucliers.** Un objet tenu garde sa vraie taille, la même pour tous (une race très petite ou très grande pourra avoir un facteur dans sa fiche). C'est le corps qui s'arrange :
+- chaque arme a une fiche de **prise** : `{ famille, mains: 1|2, prise: [x,y,z], axe, epaisseur, longueur, pointe, base }` ; chaque bouclier : poignée, sangle d'avant-bras, rayon ;
+- les doigts se ferment sur l'épaisseur réelle de la poignée, le poignet et le coude suivent (cinématique inverse) ; le bouclier tient à la main **et** à l'avant-bras ;
+- les poses sont écrites en longueurs de bras et de jambe, jamais en mètres : la garde, les coups et la course restent justes pour un bras plus court ;
+- la lame ne traverse ni le sol, ni la jambe, ni la cape au repos et en marche, quelle que soit la taille du corps.
+
+**Contrôle automatique** (`tests/ajustement.test.mjs`) : tous les corps (race × genre × carrure) × toutes les pièces, dans les poses clés (repos, course, garde, coup, tourbillon, charge, mort) : le corps ne perce pas l'habit de plus de quelques millimètres, l'habit du dessous ne perce pas celui du dessus,
+la paume reste sur la poignée (≤ 1 cm), la lame reste hors du sol. Une nouvelle race, une nouvelle armure ou une nouvelle arme passe par ce contrôle sans une ligne de plus.
+
 ## Dossiers
 - `atelier/` : sculpture, dans Node seulement. **Rien de l'atelier n'entre dans la page.** `atelier/humain/atelier.mjs` fabrique les pièces et range la banque. Les pièces déjà calculées sont dans `test-output/atelier/humain/reserve/`.
 - `src/render/races/` : ce que la page utilise (squelette, lecture de la banque, assemblage, couleurs, matière).
@@ -27,7 +42,8 @@ await chargeRace('humain')                    // décompresse la banque ; une fo
 createCorps({ perso, equipement }) → corps    // synchrone ensuite
 corps = { group, rig, M, race, genre, porte, triangles,
           rig: { bones, rest, mesh, material, outline, setFlash(k), setDissolve(k) },
-          arme: { famille, base: [x,y,z], pointe: [x,y,z], modele },   // dans le repère de l'os sword
+          arme: { famille, mains, prise, axe, epaisseur, longueur, base, pointe, modele },   // fiche de prise, dans le repère de l'os sword ; null si la main est vide
+          bouclier: { poignee, sangle, rayon, modele },                  // dans le repère de l'os shield ; null sinon
           habille({ perso, equipement }),     // refait le maillage sur place ; même group et mêmes os tant que race et genre ne changent pas ; false s'il faut recréer
           exprime(nom, force = 1),            // visage : calme, sourire, effort, colere, douleur, surprise, ferme
           dispose() }
