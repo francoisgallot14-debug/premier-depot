@@ -1876,11 +1876,12 @@ function ranger(p) {
   const masques = p.masques && Object.fromEntries(Object.entries(p.masques).map(([n, q]) => [n, Uint8Array.from(ordre, (t) => q[t])]));
   return filtrer({ ...p, tri, masques }, new Uint8Array(nt).fill(1));
 }
-/** Pièce → octets. pas : précision des positions en mètres. */
-export function serialiser(piece, pas = 1e-4) {
-  const p = ranger(piece), nv = p.pos.length / 3, nt = p.tri.length / 3, o = [Infinity, Infinity, Infinity];
+/** Pièce → octets. pas : précision des positions en mètres. range : false garde l'ordre des sommets et des triangles (deux pièces faites pareil restent comparables). */
+export function serialiser(piece, pas = 1e-4, { range = true } = {}) {
+  const p = range ? ranger(piece) : filtrer(piece, new Uint8Array(piece.tri.length / 3).fill(1)), nv = p.pos.length / 3, nt = p.tri.length / 3, o = [Infinity, Infinity, Infinity];
   if (nv > 65535) erreur('serialiser : plus de 65 535 sommets');
   for (let i = 0; i < nv * 3; i++) o[i % 3] = min(o[i % 3], p.pos[i]);
+  for (let k = 0; k < 3; k++) o[k] = floor(o[k] / pas) * pas;   // grille commune à toutes les pièces : gauche et droite restent des reflets exacts
   const plans = [], plan8 = (n, f) => { const a = new Uint8Array(n); for (let i = 0; i < n; i++) a[i] = f(i); plans.push(a); };
   const plan16 = (n, f) => { const v = new Uint16Array(n); for (let i = 0; i < n; i++) v[i] = f(i); plan8(n, (i) => v[i] & 255); plan8(n, (i) => v[i] >> 8); };
   for (let k = 0; k < 3; k++) { let av = 0; plan16(nv, (i) => { const q = round((p.pos[i * 3 + k] - o[k]) / pas), d = q - av; av = q; return zig(d); }); }

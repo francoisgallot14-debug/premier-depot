@@ -1,8 +1,10 @@
-// Style B « Aventure » : planches de présentation et mise en situation dans la vraie forêt.
-//   planches (1800×1100) : node scripts/shot.mjs demo/proto-b.js --out test-output/proto/b --size 1800x1100
+// Le personnage humain : planches de présentation, carrures, et mise en situation dans la vraie forêt.
+//   planches (1800×1100) : node scripts/shot.mjs demo/humain.js --out test-output/chantier/socle/planches --size 1800x1100
 //   en jeu, téléphone     : --size 390x844 --dpr 2   puis   --size 844x390 --dpr 2
 import * as THREE from 'three';
-import { createPerso } from '../atelier/humain/perso.js';
+import { chargeRace, createCorps } from '../src/render/races/index.js';
+import { equipementDe } from '../src/render/races/garde-robe.js';
+import { appliquer } from '../src/render/races/poses.js';
 import { createStage } from '../src/render/scene.js';
 import { shared } from '../src/render/materials.js';
 import { createGame, update, selectTarget } from '../src/core/index.js';
@@ -34,29 +36,34 @@ function studio() {
   return { cadre };
 }
 
+// [apparence, ensemble porté, exceptions, pose, humeur, angle, casque sous le bras]
 const QUATRE = [
-  [{ genre: 'homme', tenue: 'depart', visage: 'franc', peau: 'clair', cheveux: 'courte', couleurCheveux: 'chatain', couleurYeux: 'bleu', equipement: { tete: null } }, 'marcheur', 'sourire', 0.42],
-  [{ genre: 'femme', tenue: 'cuir', visage: 'anguleux', peau: 'dore', cheveux: 'attachee', couleurCheveux: 'noir', couleurYeux: 'vert' }, 'epaule', 'decide', -0.42],
-  [{ genre: 'homme', tenue: 'plaques', visage: 'carre', peau: 'brun', cheveux: 'courte', couleurCheveux: 'noir', barbe: 'courte', couleurYeux: 'ambre', coiffe: 'bras', equipement: { bouclier: null } }, 'heaume', 'calme', 0.36],
-  [{ genre: 'femme', tenue: 'linge', visage: 'doux', peau: 'clair', cheveux: 'tresses', couleurCheveux: 'roux', couleurYeux: 'vert' }, 'detendue', 'sourire', -0.4],
+  [{ genre: 'homme', visage: 'ovale', peau: 'clair', cheveux: 'courts', couleurCheveux: 'chatain_clair', couleurYeux: 'bleu' }, 'depart', { tete: null }, 'marcheur', 'sourire', 0.42],
+  [{ genre: 'femme', visage: 'anguleux', peau: 'dore', cheveux: 'queue', couleurCheveux: 'noir', couleurYeux: 'vert' }, 'cuir', {}, 'epaule', 'decide', -0.42],
+  [{ genre: 'homme', visage: 'carre', peau: 'brun', cheveux: 'courts', couleurCheveux: 'noir', barbe: 'courte', couleurYeux: 'miel' }, 'plaques', { bouclier: null }, 'heaume', 'calme', 0.36, 'bras'],
+  [{ genre: 'femme', visage: 'rond', peau: 'clair', cheveux: 'tresse', couleurCheveux: 'roux', couleurYeux: 'vert' }, 'linge', {}, 'detendue', 'sourire', -0.4],
 ];
+const NUE = { bouclier: null, arme: null, tete: null };
 const PORTRAITS = [
-  [{ genre: 'homme', tenue: 'depart', visage: 'franc', peau: 'clair', cheveux: 'courte', couleurCheveux: 'blond', couleurYeux: 'bleu', equipement: { bouclier: null, arme: null } }, 'sourire', 0.5],
-  [{ genre: 'femme', tenue: 'cuir', visage: 'anguleux', peau: 'brun', cheveux: 'libre', couleurCheveux: 'noir', couleurYeux: 'ambre', equipement: { bouclier: null, arme: null, tete: null } }, 'farouche', -0.55],
-  [{ genre: 'homme', tenue: 'plaques', visage: 'anguleux', peau: 'dore', cheveux: 'attachee', couleurCheveux: 'gris', barbe: 'longue', couleurYeux: 'gris', yeux: 'plisses', equipement: { bouclier: null, arme: null, tete: null } }, 'sage', 0.3],
-  [{ genre: 'femme', tenue: 'linge', visage: 'doux', peau: 'clair', cheveux: 'tresses', couleurCheveux: 'roux', couleurYeux: 'vert' }, 'malice', -0.35],
-  [{ genre: 'homme', tenue: 'cuir', visage: 'carre', peau: 'ebene', cheveux: 'rasee', couleurCheveux: 'noir', barbe: 'courte', couleurYeux: 'brun', equipement: { bouclier: null, arme: null, tete: null } }, 'decide', 0.55],
-  [{ genre: 'femme', tenue: 'depart', visage: 'franc', peau: 'brun', cheveux: 'crepue', couleurCheveux: 'brun', couleurYeux: 'brun', equipement: { bouclier: null, arme: null, tete: null } }, 'calme', -0.25],
+  [{ genre: 'homme', visage: 'ovale', peau: 'clair', cheveux: 'courts', couleurCheveux: 'blond', couleurYeux: 'bleu' }, 'depart', { bouclier: null, arme: null }, 'sourire', 0.5],
+  [{ genre: 'femme', visage: 'anguleux', peau: 'brun', cheveux: 'longs', couleurCheveux: 'noir', couleurYeux: 'miel' }, 'cuir', NUE, 'farouche', -0.55],
+  [{ genre: 'homme', visage: 'anguleux', peau: 'dore', cheveux: 'queue', couleurCheveux: 'gris', barbe: 'longue', couleurYeux: 'gris', yeux: 'plisses' }, 'plaques', NUE, 'sage', 0.3],
+  [{ genre: 'femme', visage: 'rond', peau: 'clair', cheveux: 'tresse', couleurCheveux: 'roux', couleurYeux: 'vert' }, 'linge', {}, 'malice', -0.35],
+  [{ genre: 'homme', visage: 'carre', peau: 'ebene', cheveux: 'rase', couleurCheveux: 'noir', barbe: 'courte', couleurYeux: 'brun' }, 'cuir', NUE, 'decide', 0.55],
+  [{ genre: 'femme', visage: 'ovale', peau: 'brun', cheveux: 'boucles', couleurCheveux: 'brun', couleurYeux: 'brun' }, 'depart', NUE, 'calme', -0.25],
 ];
-
 let S = null;
 const faits = new Map();
-const perso = (o) => { const k = JSON.stringify(o); if (!faits.has(k)) { const t = performance.now(), p = createPerso(o); console.info(o.genre, o.tenue, `${p.triangles} triangles, ${Math.round(performance.now() - t)} ms`); faits.set(k, p); scene.add(p.group); } return faits.get(k); };
+const perso = (qui, tenue, sauf = {}, casque = 'tete') => {
+  const k = JSON.stringify([qui, tenue, sauf, casque]);
+  if (!faits.has(k)) { const t = performance.now(), p = createCorps({ perso: { nez: 'droit', ...qui }, equipement: equipementDe(tenue, sauf), casque }); console.info(qui.genre, tenue, `${p.triangles} triangles, ${Math.round(performance.now() - t)} ms`); faits.set(k, p); scene.add(p.group); }
+  return faits.get(k);
+};
 const cacher = () => faits.forEach((p) => (p.group.visible = false));
 const ensemble = (dos) => () => {
   S ||= studio(); cacher();
-  QUATRE.forEach(([o, pose, humeur, angle], i) => {
-    const p = perso(o).poser(pose).exprimer(humeur); p.group.visible = true;
+  QUATRE.forEach(([o, tenue, sauf, pose, humeur, angle, casque], i) => {
+    const p = perso(o, tenue, sauf, casque); appliquer(p, pose); p.exprime(humeur); p.group.visible = true;
     p.group.position.set((dos ? [-1.38, -0.3, 0.7, 1.47] : [-1.32, -0.4, 0.55, 1.49])[i], 0, [0.05, -0.05, -0.05, 0.05][i]); p.group.rotation.y = angle * (dos ? 0.75 : 1) + (dos ? Math.PI : 0);
   });
   S.cadre(0, 0, innerWidth, innerHeight, [0, 0.94, 0], 9, 14.9, 0.07);
@@ -64,11 +71,21 @@ const ensemble = (dos) => () => {
 const visages = () => {
   S ||= studio();
   const w = Math.round(innerWidth / 3), h = innerHeight / 2;
-  PORTRAITS.forEach(([o, humeur, angle], i) => {
-    cacher(); const p = perso(o).poser('repos').exprimer(humeur); p.group.visible = true; p.group.position.set(0, 0, 0); p.group.rotation.y = angle;
+  PORTRAITS.forEach(([o, tenue, sauf, humeur, angle], i) => {
+    cacher(); const p = perso(o, tenue, sauf); appliquer(p, 'repos'); p.exprime(humeur); p.group.visible = true; p.group.position.set(0, 0, 0); p.group.rotation.y = angle;
     p.rig.bones.head.rotation.y -= angle * 0.45; p.rig.bones.neck.rotation.y -= angle * 0.2; p.group.updateMatrixWorld(true);
     S.cadre((i % 3) * w, i < 3 ? h : 0, w, h, [0, o.genre === 'homme' ? 1.61 : 1.545, 0], 4.2, 8.2, 0.03);
   });
+};
+
+/** Les trois carrures, homme puis femme : à gauche en linge, à droite habillés. */
+const carrures = (tenue, dos) => () => {
+  S ||= studio(); cacher();
+  ['homme', 'femme'].forEach((genre, g) => ['fine', 'moyenne', 'large'].forEach((carrure, i) => {
+    const p = perso({ genre, carrure, cheveux: genre === 'homme' ? 'courts' : 'queue', couleurCheveux: genre === 'homme' ? 'chatain' : 'auburn', bouche: 'pleine' }, tenue, tenue === 'linge' ? {} : { tete: null }); appliquer(p, tenue === 'linge' ? 'repos' : 'armes'); p.group.visible = true;
+    p.group.position.set((g * 3 + i - 2.5) * (tenue === 'linge' ? 0.74 : 0.9) * (dos ? -1 : 1), 0, 0); p.group.rotation.y = dos ? Math.PI : 0;
+  }));
+  S.cadre(0, 0, innerWidth, innerHeight, [tenue === 'linge' ? 0 : dos ? 0.08 : -0.08, 0.94, 0], 14, tenue === 'linge' ? 11.6 : 15.2, 0.05);
 };
 
 // ───────── En jeu : les vraies règles, la vraie forêt et la vraie caméra ; seul le dessin du soldat change ─────────
@@ -77,7 +94,7 @@ function enJeu() {
   const DT = 1 / 60, state = createGame({ seed: 7 }), map = state.map, h = state.hero, foret = createForest(map, { quality: 'belle' });
   scene.add(foret.group);
   const loups = state.wolves.map((w) => { const l = createWolf(w); scene.add(l.group); return l; }), camera = createCameraRig(stage.camera, map);
-  const p = perso({ genre: 'homme', tenue: 'cuir', visage: 'anguleux', cheveux: 'courte', couleurCheveux: 'brun', barbe: 'courte' }).poser('garde').exprimer('farouche');
+  const p = perso({ genre: 'homme', visage: 'anguleux', cheveux: 'courts', couleurCheveux: 'brun', barbe: 'courte' }, 'cuir'); appliquer(p, 'garde'); p.exprime('farouche');
   const w = state.wolves[0], loin = () => Math.hypot(w.x - h.x, w.z - h.z), vise = () => { h.yaw = Math.atan2(w.x - h.x, w.z - h.z) - ECART; };
   const pas = () => { update(state, {}, DT); loups.forEach((l, i) => { const o = state.wolves[i]; l.group.visible = Math.hypot(o.x - h.x, o.z - h.z) < 45; l.update(DT, o, state); }); vise(); camera.update(DT, state); };
   // placé d'un coup à quelques pas d'un loup isolé, il l'attend de pied ferme
@@ -89,5 +106,8 @@ function enJeu() {
   shared.uTime.value = state.time; shared.uHero.value.set(h.x, y + 1, h.z); shared.uEye.value.copy(stage.camera.position);
   stage.follow(h.x, y, h.z); foret.update(DT, h.x, h.z, stage.camera); stage.render();
 }
-window.__shots = format < 1 || format > 2 ? [{ name: format < 1 ? 'jeu' : 'jeu-paysage', run: enJeu }]
-  : [{ name: 'planche', run: ensemble(false) }, { name: 'dos', run: ensemble(true) }, { name: 'visages', run: visages }];
+chargeRace('humain').then(() => {
+  window.__shots = format < 1 || format > 2 ? [{ name: format < 1 ? 'jeu' : 'jeu-paysage', run: enJeu }]
+    : [{ name: 'planche', run: ensemble(false) }, { name: 'dos', run: ensemble(true) }, { name: 'visages', run: visages },
+      ...['linge', 'cuir', 'plaques'].flatMap((t) => [{ name: `carrures-${t}`, run: carrures(t, false) }, { name: `carrures-${t}-dos`, run: carrures(t, true) }])];
+});

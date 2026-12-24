@@ -1,9 +1,10 @@
-// Poses fixes du personnage : pieds et mains visés par leur position (cinématique inverse), le reste par des angles.
-// Repère du modèle : +z devant, sa gauche en +x. Angles en degrés. Les longueurs des mains sont en « longueurs de bras »
-// depuis l'épaule, pour que la même pose aille à l'homme et à la femme.
+// Poses fixes d'un personnage (planches, vitrine) : pieds et mains visés par leur position (cinématique inverse), le reste par des angles.
+// Repère du modèle : +z devant, sa gauche en +x. Angles en degrés. Les mains sont en « longueurs de bras » depuis l'épaule,
+// les pieds et le bassin pour une jambe de 83 cm puis remis à l'échelle : la même pose va à tous les corps.
 import * as THREE from 'three';
+import { fermeMain, plieDoigts } from './prises.js';
 
-const _p = new THREE.Quaternion(), R = Math.PI / 180, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
+const JAMBE = 0.833, R = Math.PI / 180, V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const UN = new THREE.Vector3(1, 1, 1), _m = new THREE.Matrix4();
 const base = (x, y, z) => Q().setFromRotationMatrix(_m.makeBasis(x, y, z));
 
@@ -12,7 +13,7 @@ const base = (x, y, z) => Q().setFromRotationMatrix(_m.makeBasis(x, y, z));
  *   bassin [x,y,z] déplacement, rBassin / rTorse / rCou / rTete [x,y,z] rotations (y : tourne vers sa gauche)
  *   piedD, piedG { p: [x, z], yaw, y, pointe }        genou : ouverture du genou en degrés
  *   mainD, mainG { p: [x,y,z] depuis l'épaule, ou h: [x,y,z] en mètres depuis les hanches ; coude: direction du coude ;
- *                  doigts, dos : directions des doigts et du dos de la main ; serre: 0 (ouverte) à 1 (poing) }
+ *                  doigts, dos : directions des doigts (ou 'droit' : dans l'axe de l'avant-bras) et du dos de la main ; serre: 0 (ouverte) à 1 (poing) }
  *   epee { dir } , bouclier { n, haut }
  */
 export const POSES = {
@@ -30,8 +31,8 @@ export const POSES = {
   armes: {   // arme et bouclier présentés : pose de contrôle
     piedD: { p: [-0.15, -0.05], yaw: -20 }, piedG: { p: [0.15, 0.08], yaw: 15 },
     mainD: { p: [-0.5, -0.55, 0.55], coude: [-0.6, -0.5, -0.8], doigts: [0.1, -0.2, 1], dos: [-1, 0.2, 0.1], serre: 1 },
-    mainG: { p: [0.35, -0.45, 0.6], coude: [0.8, -0.5, -0.4], doigts: [-0.9, 0.0, 0.3], dos: [0.3, 0.1, 1], serre: 1 },
-    epee: { dir: [-0.25, 1, 0.25], haut: [1, 0, 0] }, bouclier: { n: [0.25, 0.05, 1] },
+    mainG: { p: [0.02, -0.42, 0.5], coude: [1, -0.35, 0.1], doigts: 'droit', dos: [0.3, 0.05, 1], serre: 1 },   // avant-bras le long du bouclier, dans la sangle
+    epee: { dir: [-0.25, 1, 0.25], haut: [1, 0, 0] },
   },
   marcheur: {   // jeune aventurier : épée basse, bouclier au côté, appui sur la jambe droite
     bassin: [-0.035, -0.014, 0], rBassin: [0, 10, -5], rTorse: [-3, -8, 8], rCou: [0, 3, 1], rTete: [1, 4, -4],
@@ -61,18 +62,18 @@ export const POSES = {
     bassin: [0, -0.075, 0.0], rBassin: [5, -30, 0], rTorse: [9, 6, 3], rCou: [0, 10, 0], rTete: [-8, 14, 0],
     piedG: { p: [0.25, 0.25], yaw: 14, genou: 10 }, piedD: { p: [-0.2, -0.3], yaw: -52, genou: 8, pointe: 10 },
     mainD: { p: [-0.72, -0.12, -0.05], coude: [-0.5, -0.9, -0.6], doigts: [-0.1, 0.7, 0.55], dos: [-0.9, 0.0, -0.35], serre: 1 }, epee: { dir: [-0.3, 0.86, -0.35], haut: [1, 0.2, 0] },
-    mainG: { p: [0.42, -0.3, 0.72], coude: [0.95, -0.5, -0.1], doigts: [-0.85, 0.05, 0.5], dos: [0.45, 0.05, 0.85], serre: 1 }, bouclier: { n: [0.3, 0.02, 0.95], haut: [0.05, 1, 0] },
+    mainG: { p: [0.12, -0.3, 0.56], coude: [1, -0.35, 0.15], doigts: 'droit', dos: [0.4, 0.02, 0.92], serre: 1 },
     cape: { tout: [14, 0, 0] },
   },
 };
 const VIDE = { bassin: [0, 0, 0], rBassin: [0, 0, 0], rTorse: [0, 0, 0], rCou: [0, 0, 0], rTete: [0, 0, 0] };
 
-/** Applique une pose à un squelette { bones, rest }, M : mesures du corps. */
-export function appliquer(rig, M, nom, monde = POSES) {
-  const P = { ...VIDE, ...(typeof nom === 'string' ? monde[nom] || erreur(nom) : nom) }, b = rig.bones;
+/** Met un corps (createCorps) dans une pose : son nom, ou une description. */
+export function appliquer(corps, nom, monde = POSES) {
+  const { rig, M } = corps, P = { ...VIDE, ...(typeof nom === 'string' ? monde[nom] || erreur(nom) : nom) }, b = rig.bones, J = (M.hanche[1] - M.cheville[1]) / JAMBE;
   for (const n in rig.rest) { b[n].position.copy(rig.rest[n].pos); b[n].quaternion.copy(rig.rest[n].quat); b[n].scale.copy(UN); }
   const tourne = (n, r, k = 1) => b[n].quaternion.setFromEuler(new THREE.Euler(r[0] * R * k, r[1] * R * k, r[2] * R * k, 'YXZ'));
-  b.hips.position.add(V().fromArray(P.bassin));
+  b.hips.position.addScaledVector(V().fromArray(P.bassin), J);
   tourne('hips', P.rBassin); tourne('spine', P.rTorse, 0.5); tourne('chest', P.rTorse, 0.5); tourne('neck', P.rCou); tourne('head', P.rTete);
   b.root.updateMatrixWorld(true);
   const inv = _mInv(rig), pos = (n) => V().setFromMatrixPosition(b[n].matrixWorld).applyMatrix4(inv);
@@ -93,7 +94,7 @@ export function appliquer(rig, M, nom, monde = POSES) {
   for (const c of ['R', 'L']) {
     const F = c === 'R' ? P.piedD : P.piedG, k = c === 'R' ? -1 : 1, yaw = (F.yaw || 0) * R, pt = (F.pointe || 0) * R;
     const qf = Q().setFromEuler(new THREE.Euler(pt, yaw, (F.roule || 0) * R, 'YXZ'));
-    const av = 0.115 * Math.sin(pt), cible = V().set(F.p[0], chev + (F.y || 0) + Math.max(av, 0), F.p[1]);   // talon levé : l'avant du pied reste au sol
+    const av = 0.115 * Math.sin(pt), cible = V().set(F.p[0] * J, chev + (F.y || 0) * J + Math.max(av, 0), F.p[1] * J);   // talon levé : l'avant du pied reste au sol
     const ou = (yaw + (F.genou || 0) * R * k);
     plie(`thigh${c}`, `shin${c}`, cible, V().set(Math.sin(ou), 0.05, Math.cos(ou)), tibia, jambier, 1);
     pose(`foot${c}`, qf);
@@ -103,16 +104,14 @@ export function appliquer(rig, M, nom, monde = POSES) {
     const F = c === 'R' ? P.mainD : P.mainG, k = c === 'R' ? -1 : 1, o = pos(`arm${c}`);
     const cible = F.h ? pos('hips').add(V().fromArray(F.h).applyQuaternion(quat('hips'))) : F.a ? V().fromArray(F.a) : o.clone().addScaledVector(V().fromArray(F.p), L);
     plie(`arm${c}`, `fore${c}`, cible, V().fromArray(F.coude || [0.5 * k, 0, -1]), M.bras, M.avant, -1);
-    const y = V().fromArray(F.doigts).normalize().negate(), x = V().fromArray(F.dos).multiplyScalar(k); x.addScaledVector(y, -x.dot(y)).normalize();
+    const y = F.doigts === 'droit' ? pos(`fore${c}`).sub(pos(`hand${c}`)).normalize() : V().fromArray(F.doigts).normalize().negate(), x = V().fromArray(F.dos).multiplyScalar(k); x.addScaledVector(y, -x.dot(y)).normalize();
     const qm = base(x, y, V().crossVectors(x, y));
     // l'avant-bras prend la moitié de la torsion du poignet
     const rel = quat(`fore${c}`).invert().multiply(qm), tw = 2 * Math.atan2(rel.y, rel.w), t = Math.atan2(Math.sin(tw), Math.cos(tw));
     b[`fore${c}`].quaternion.multiply(Q().setFromAxisAngle(V().set(0, 1, 0), t * 0.5)); b[`fore${c}`].updateMatrixWorld(true);
     pose(`hand${c}`, qm);
-    const s = F.serre ?? 0.2;
-    b[`fing${c}`].quaternion.setFromEuler(new THREE.Euler(0, 0, -k * (0.1 + 1.25 * s)));
-    b[`fing2${c}`].quaternion.setFromEuler(new THREE.Euler(0, 0, -k * (0.1 + 1.5 * s)));
-    b[`thumb${c}`].quaternion.identity().slerp(_p.setFromUnitVectors(V().set(-0.018 * k, -0.062, 0.027).normalize(), V().set(-0.046 * k, -0.044, 0.004).normalize()), s);   // il se referme sur l'index
+    const s = F.serre ?? 0.2, tenu = c === 'R' ? corps.arme && corps.arme.epaisseur : corps.bouclier && corps.bouclier.poignee.epaisseur;
+    if (s === 1 && tenu) fermeMain(rig, c, tenu); else plieDoigts(rig, c, s);
     // épaulière : suit le bras aux deux tiers
     b[`pad${c}`].quaternion.copy(rig.rest[`pad${c}`].quat).slerp(b[`arm${c}`].quaternion, 0.6);
   }
@@ -137,27 +136,3 @@ export function appliquer(rig, M, nom, monde = POSES) {
 }
 const _mInv = (rig) => { rig.mesh.updateMatrixWorld(true); return rig.mesh.matrixWorld.clone().invert(); };
 const erreur = (n) => { throw new Error(`pose « ${n} » inconnue`); };
-
-// ───────── Expressions ─────────
-// sourcil [hauteur en mm, angle en degrés (positif : froncé)], paupiere : degrés de fermeture, bouche [écart, hauteur] des coins en mm.
-// Suffixe D ou G : un seul côté.
-export const EXPRESSIONS = {
-  calme: {},
-  decide: { sourcil: [-2.2, 9], paupiere: 5, bouche: [0, -0.8] },
-  farouche: { sourcil: [-3.6, 15], paupiere: 6, bouche: [-0.5, -2.2] },
-  sourire: { sourcil: [1.6, -3], paupiere: 5, bouche: [2.6, 3.4] },
-  malice: { sourcilD: [2.6, -4], sourcilG: [-1.6, 6], paupiere: 7, boucheG: [2.4, 3.6], boucheD: [0.6, 0.4] },
-  sage: { sourcil: [0.6, -4], paupiere: 3, bouche: [1, 1.2] },
-  inquiet: { sourcil: [2.6, -13], paupiere: -2, bouche: [-0.6, -1.8] },
-};
-const YEUX_FORMES = { calmes: 0, grands: -5, plisses: 5, fatigues: 4 };
-/** Pose l'expression et la forme des yeux (n'ajoute rien à la précédente). */
-export function exprimer(rig, nom, yeux = 'calmes') {
-  const e = EXPRESSIONS[nom] || EXPRESSIONS.calme, b = rig.bones, r = rig.rest;
-  for (const [c, k, C] of [['R', -1, 'D'], ['L', 1, 'G']]) {
-    const so = e[`sourcil${C}`] || e.sourcil || [0, 0], bo = e[`bouche${C}`] || e.bouche || [0, 0], pa = (e.paupiere || 0) + YEUX_FORMES[yeux];
-    b[`brow${c}`].position.copy(r[`brow${c}`].pos); b[`brow${c}`].position.y += (so[0] + (yeux === 'grands' ? 0.8 : 0)) / 1000; b[`brow${c}`].rotation.set(0, 0, k * so[1] * R);
-    b[`lid${c}`].rotation.set(pa * R, 0, yeux === 'fatigues' ? -k * 7 * R : yeux === 'plisses' ? k * 3 * R : 0);
-    b[`mouth${c}`].position.copy(r[`mouth${c}`].pos); b[`mouth${c}`].position.x += (k * bo[0]) / 1000; b[`mouth${c}`].position.y += bo[1] / 1000;
-  }
-}

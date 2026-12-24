@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(RACINE, 'dist');
-const LIMITE = 1.2 * 1024 * 1024;   // taille visée, polices comprises
+const LIMITE = 3 * 1024 * 1024;   // taille visée, polices et banques de personnages (src/render/races/) comprises
 const RESUME = 'Petit Soldat est un jeu d’action en 3D pour téléphone, jouable hors ligne. '
   + 'On dirige un petit soldat avec un joystick dans une forêt peuplée de loups, on touche un loup pour l’attaquer '
   + 'et on lance quatre sorts : Tourbillon, Bouclier, Charge et Entaille. '

@@ -1,6 +1,6 @@
-// Rendu « dessin animé » du style Aventure, par-dessus characterMaterial : deux tons nets (soleil, ombre), sans taches.
+// Rendu « dessin animé » commun à toutes les races, par-dessus characterMaterial : deux tons nets (soleil, ombre), sans taches.
 // - L'ombre de forme et l'ombre portée ont la même valeur : une jambe à moitié dans l'ombre reste d'un seul bloc.
-// - Le visage ne reçoit pas l'ombre des mèches et du casque qui le touchent (ombre) : il reste lisible.
+// - Le visage ne reçoit pas l'ombre des mèches et du casque qui le touchent (recul) : il reste lisible.
 // - Le trait n'est pas noir : c'est la couleur de la matière, très foncée.
 // Deux nombres par sommet (aMatiere) : x = matière (0 tissu et cuir, 0,4 emblème, 1 peau, 2 métal, 3 cheveux, 4 œil), y = recul de l'ombre en mètres.
 import * as THREE from 'three';
@@ -14,10 +14,14 @@ const ECLAIRER = `#include <lights_toon_pars_fragment>
   vec3 eclairerPerso(float jour, vec3 n, vec3 l) { gJour = min(jour, smoothstep(0.03, 0.2, dot(n, l))); return vec3(gJour); }
   #define eclairer eclairerPerso`;
 
-export function habillerMatiere(rig, { recul = null } = {}) {
-  const p = rig.piece, a = new Float32Array(p.zone.length * 2);
-  for (let i = 0; i < p.zone.length; i++) { a[i * 2] = GENRES[p.zones[p.zone[i]]] ?? 0; a[i * 2 + 1] = recul ? recul(i) : 0; }
-  rig.mesh.geometry.setAttribute('aMatiere', new THREE.BufferAttribute(a, 2));
+/** Matière de chaque zone, dans l'ordre des noms donnés. */
+export const matieresDe = (zones) => Float32Array.from(zones, (n) => GENRES[n] ?? 0);
+
+/**
+ * Change la matière et le trait d'un personnage ({ material, outline }) ou d'une pièce seule.
+ * La géométrie doit avoir l'attribut aMatiere (2 nombres par sommet : matieresDe, recul de l'ombre).
+ */
+export function habillerMatiere(rig) {
   const m = rig.material, avant = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     avant.call(m, s, r);
