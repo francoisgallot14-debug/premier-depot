@@ -6,7 +6,7 @@ import { createStage } from './render/scene.js';
 import { createForest } from './render/forest.js';
 import { createHero } from './render/hero.js';
 import { createWolf } from './render/wolf.js';
-import { createCameraRig } from './render/camera.js';
+import { createCameraRig, loupEnFace } from './render/camera.js';
 import { createFx } from './render/fx.js';
 import { pickWolf } from './render/picking.js';
 import { createUi } from './ui/ui.js';
@@ -15,7 +15,10 @@ import { createAutoQuality, NIVEAUX } from './quality.js';
 
 const LOIN = 45;            // au-delà, un loup est perdu dans la brume : ni dessiné, ni animé
 const LOIN_OMBRE = 17;      // son ombre n'est calculée que près du soldat
+const DEGAGE = 9;           // le décor s'efface aussi devant le loup qu'on combat, jusqu'à cette distance
 const LOIN_CONTOUR = 22;    // et son contour sombre ne se voit plus dans la brume
+const RETARD_DOIGT = 0.12;  // temps entre l'image que l'œil a vue et le doigt qui se pose
+const MS_MIN = 10.5;        // écran à 120 images/s : on en dessine une sur deux, le téléphone chauffe moins
 const PAS_MAX = 0.1;        // si une image a pris trop longtemps, le jeu ralentit au lieu de sauter
 const ARRET = 0.05;         // sur le coup qui tue, tout ralentit un instant (secondes)
 const ARRET_VITESSE = 0.2;
@@ -103,25 +106,41 @@ function anime(dt, dtCam = dt) {
   hero.update(dt, state);
   champ.setFromProjectionMatrix(_vp.multiplyMatrices(stage.camera.projectionMatrix, stage.camera.matrixWorldInverse));
   const h = state.hero;
+  extra.wolfSeen = false;
   for (let i = 0; i < wolves.length; i++) {
     const w = state.wolves[i], vue = wolves[i], d = Math.hypot(w.x - h.x, w.z - h.z);
     _boule.center.set(w.x, state.map.height(w.x, w.z) + 0.6, w.z);
     vue.group.visible = d < LOIN && champ.intersectsSphere(_boule);
+    if (vue.group.visible && d < 20 && w.mode !== 'dead') extra.wolfSeen = true;
     vue.rig.mesh.castShadow = d < LOIN_OMBRE;
     vue.rig.outline.visible = d < LOIN_CONTOUR;
     vue.update(dt, w, state);
   }
   cam.update(dtCam, state, touch.axes);
+  stage.camera.updateMatrixWorld();
+  const vue = film[++image % film.length];
+  vue.t = horloge += dtCam;
+  vue.matrixWorld.copy(stage.camera.matrixWorld);
   fx.update(dt, state, refs, stage.camera);
   ui.update(state, extra);
 }
-const extra = { move: null };
+// Où était la caméra aux dernières images (voir loupSous)
+const film = Array.from({ length: 16 }, () => ({ t: 0, matrixWorld: new Matrix4(), matrixWorldInverse: new Matrix4() }));
+let image = 0, horloge = 0;
+const extra = { move: null, wolfSeen: false };     // ce que l'interface doit savoir en plus de l'état
+
+const face = { x: 0, z: 0, combat: 0 };            // le loup en face, par rapport au soldat (en douceur)
 
 function dessine(dt) {
   const h = state.hero, y = state.map.height(h.x, h.z);
   shared.uTime.value += dt;
   shared.uHero.value.set(h.x, y + 1, h.z);
   shared.uEye.value.copy(stage.camera.position);
+  // le décor s'efface aussi devant le loup qu'on combat ; hors combat, ce point rejoint le soldat
+  const v = h.alive ? loupEnFace(state) : null, w = v && Math.hypot(v.x - h.x, v.z - h.z) < DEGAGE ? v : null, k = 1 - Math.exp(-7 * dt);
+  face.x += ((w ? w.x - h.x : 0) - face.x) * k; face.z += ((w ? w.z - h.z : 0) - face.z) * k;
+  face.combat += ((w ? 1 : 0) - face.combat) * k;
+  shared.uCible.value.set(h.x + face.x, y + 1 - 0.3 * face.combat, h.z + face.z, face.combat);
   stage.follow(h.x, y, h.z);
   forest.update(dt, h.x, h.z, stage.camera);
   stage.render();
@@ -132,6 +151,7 @@ let avant = 0;
 function boucle(t) {
   requestAnimationFrame(boucle);
   const ms = t - avant;
+  if (ms >= 0 && ms < MS_MIN && !redessine && !taille) return;
   avant = t;
   if (!pret || perdu || !auto || document.hidden || ms <= 0) return;
   if (taille) { taille = false; stage.resize(); cam.update(1e-4, state, touch.axes); redessine = true; autoQ.skip(); }
@@ -142,16 +162,28 @@ function boucle(t) {
     autoQ.skip();
     return;
   }
+  // avant de dessiner : changer la taille de l'image l'efface
+  if (options.qualite === 'auto') autoQ.frame(ms, !state.hero.inCombat);
   redessine = false;
   avance(dt);
   dessine(dt);
-  if (options.qualite === 'auto') autoQ.frame(ms, !state.hero.inCombat);
 }
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) ui.openMenu(); else { avant = performance.now(); autoQ.skip(); }
 });
 addEventListener('pagehide', () => ui.openMenu());
+
+/**
+ * Le loup sous le doigt, ou null. Quand la caméra tourne vite, le doigt vise l'image d'il y a un instant :
+ * s'il n'y a personne dessous maintenant, on regarde qui était là à ce moment-là.
+ */
+function loupSous(x, y) {
+  const r = canvas.getBoundingClientRect(), qui = (c) => pickWolf(state, c, x - r.left, y - r.top, r.width, r.height, state.hero.targetId);
+  const avant = film.reduce((a, f) => (Math.abs(horloge - f.t - RETARD_DOIGT) < Math.abs(horloge - a.t - RETARD_DOIGT) ? f : a));
+  avant.projectionMatrix = stage.camera.projectionMatrix;
+  return qui(stage.camera) ?? qui(avant);
+}
 
 /** Tab au clavier : le loup suivant, du plus proche au plus loin. */
 function cibleSuivante() {
@@ -186,6 +218,21 @@ async function chauffe() {
   }
 }
 
+/** Le téléphone peut reprendre la mémoire de l'image à tout moment, même pendant le chargement. */
+function ecoutePerte() {
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    perdu = true;
+    ui.openMenu();
+    ui.message('L’image s’est arrêtée', 'Le téléphone a repris de la mémoire. Le jeu revient tout seul dans un instant.', 4);
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    if (!pret) { location.reload(); return; }   // en plein chargement : on reprend tout
+    perdu = false; taille = true;      // la taille est remise à la prochaine image, qui redessine tout
+    ui.message(null);
+  });
+}
+
 async function demarre() {
   const temps = {}, t0 = performance.now();
   let t1 = t0;
@@ -200,6 +247,7 @@ async function demarre() {
     ui.message('Pas d’image 3D', 'Ce navigateur ne peut pas afficher la 3D (WebGL est absent ou coupé). Essaie avec une version récente de Chrome, Firefox ou Safari.');
     return;
   }
+  ecoutePerte();
   stage.setPixelRatioScale(niveau.pixels);
   await etape('scene', 0.15);
   forest = createForest(state.map, { quality: niveau.qualite });
@@ -213,13 +261,11 @@ async function demarre() {
   cam = createCameraRig(stage.camera, state.map);
   touch = createTouch(canvas, {
     inStickZone: ui.stick.zone, onStick: ui.stick.draw,
-    onDrag: (dx, dy) => cam.drag(dx, dy),
+    onDrag: (dx, dy) => { ui.helpDone('camera'); cam.drag(dx, dy); },
     onPinch: (f) => cam.zoom(f),
-    onTap: (x, y) => {
-      const r = canvas.getBoundingClientRect();
-      const id = pickWolf(state, stage.camera, x - r.left, y - r.top, r.width, r.height);
-      if (id != null) selectTarget(state, id);
-    },
+    // le loup est cherché quand le doigt se pose : quand il se lève, la caméra a pu tourner
+    onPress: loupSous,
+    onTap: (x, y, vu) => { const id = vu ?? loupSous(x, y); if (id != null) selectTarget(state, id); },
     onSpellKey: ui.pressSpell, onMenu: ui.toggleMenu, onNextTarget: cibleSuivante,
   });
   touch.setEnabled(false);
@@ -230,21 +276,12 @@ async function demarre() {
   anime(1 / 60);
   dessine(0);
   await etape('image', 0.9);
-  await chauffe();
+  // les deux qualités, celle du téléphone en dernier : passer de l'une à l'autre en plein combat ne doit rien bloquer
+  for (const q of [niveau.qualite === 'belle' ? 'economie' : 'belle', niveau.qualite]) { metNiveau(q, niveau.pixels); dessine(0); await chauffe(); }
   await etape('prechauffe', 1);
   temps.total = Math.round(performance.now() - t0);
   __jeu.temps = temps;
 
-  canvas.addEventListener('webglcontextlost', (e) => {
-    e.preventDefault();
-    perdu = true;
-    ui.openMenu();
-    ui.message('L’image s’est arrêtée', 'Le téléphone a repris de la mémoire. Le jeu revient tout seul dans un instant.');
-  });
-  canvas.addEventListener('webglcontextrestored', () => {
-    perdu = false; taille = true;      // la taille est remise à la prochaine image, qui redessine tout
-    ui.message(null);
-  });
   new ResizeObserver(() => { taille = true; }).observe(canvas);
 
   taille = true;
@@ -270,5 +307,5 @@ const __jeu = window.__jeu = {
 requestAnimationFrame(boucle);
 demarre().catch((e) => {
   console.error(e);
-  ui.message('Le jeu n’a pas pu démarrer', 'Recharge la page. Si ça recommence, essaie avec un autre navigateur.');
+  ui.message('Le jeu n’a pas pu démarrer', 'Recharge la page. Si ça recommence, essaie avec un autre navigateur.', 0);
 });

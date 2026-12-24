@@ -1,6 +1,6 @@
 // Qualité automatique : on regarde le temps entre deux images par petites fenêtres. Si ça rame, on dessine
 // avec moins de pixels, puis on passe en « Économie ». Si ça va bien longtemps, on remonte d'un cran, et on
-// attend de plus en plus avant de réessayer un cran qui a échoué : jamais d'aller-retour permanent.
+// attend de plus en plus avant de réessayer un cran d'où on est redescendu : jamais d'aller-retour permanent.
 
 /** Du plus beau au plus léger. `pixels` : part de la densité de pixels normale. */
 export const NIVEAUX = [
@@ -19,7 +19,9 @@ const TRES_LENT = 27;      // en dessous de 37 images/s : on allège tout de sui
 const FLUIDE = 17.7;
 const REPOS = 14;          // images ignorées après un changement (le changement lui-même coûte un peu)
 const ATTENTE = 10000;     // temps fluide demandé avant de remonter d'un cran
-const RECHUTE = 12000;     // si ça rame de nouveau dans ce délai, le cran du dessus était trop lourd
+const RECHUTE = 12000;     // si ça rame de nouveau dans ce délai, le cran du dessus était trop lourd : on attend 3 fois plus
+const ATTENTE_MAX = 900000;
+const BRIDE = 120000;      // temps pendant lequel on laisse la belle image à un téléphone qui se limite tout seul
 
 /**
  * @param {(niveau: {qualite:string, pixels:number}, index: number) => void} applique
@@ -30,11 +32,14 @@ export function createAutoQuality(applique, depart = 0) {
   const attente = NIVEAUX.map(() => ATTENTE);
   let cran = Math.max(0, Math.min(NIVEAUX.length - 1, depart | 0));
   let n = 0, somme = 0, repos = REPOS, lents = 0, fluide = 0, depuisMontee = Infinity;
+  let pire = cran;         // le cran le plus bas où il a fallu descendre
   let serie = null;        // descente en cours : {cran, moyenne} au départ
   let bride = 0;           // le téléphone limite lui-même le nombre d'images : inutile d'enlaidir
+  let essaisBride = 0;     // et on le revérifie de plus en plus rarement
 
   function va(k) {
     cran = Math.max(0, Math.min(NIVEAUX.length - 1, k));
+    pire = Math.max(pire, cran);
     repos = REPOS; lents = 0; fluide = 0;
     applique(NIVEAUX[cran], cran);
   }
@@ -47,10 +52,11 @@ export function createAutoQuality(applique, depart = 0) {
       if (moyenne < TRES_LENT && lents < 2) return;
       if (cran === NIVEAUX.length - 1) {
         // tout en bas et rien n'a changé (économie d'énergie à 30 images/s) : on rend la belle image
-        if (serie && moyenne > serie.moyenne * 0.88) { bride = 120000; const c = serie.cran; serie = null; va(c); }
+        if (serie && moyenne > serie.moyenne * 0.88) { bride = BRIDE * 4 ** essaisBride++; const c = serie.cran; serie = null; va(c); }
         return;
       }
-      if (depuisMontee < RECHUTE) attente[cran] = Math.min(attente[cran] * 3, 900000);
+      // quitter de nouveau un cran retrouvé, même bien plus tard (un combat plus lourd que la marche), rend plus patient
+      if (cran < pire) attente[cran] = Math.min(attente[cran] * (depuisMontee < RECHUTE ? 3 : 2), ATTENTE_MAX);
       if (!serie) serie = { cran, moyenne };
       depuisMontee = Infinity;
       va(cran + (moyenne > 42 ? 2 : 1));

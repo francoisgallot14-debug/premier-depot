@@ -48,6 +48,18 @@ test('téléphone bridé à 30 images/s : on garde la belle image', () => {
 test('écran 120 images/s : pas de réglage inutile', () => {
   assert.deepEqual(joue(() => 6, 60, { ecran: 1000 / 120 }).suite, []);
 });
+test('fluide en marchant, lent en combat, pendant 30 min : pas d’aller-retour permanent', () => {
+  // 25 s de marche puis 35 s de combat, en boucle ; le cran 1 suffit même en combat
+  for (const combat of [21, 24, 30]) {
+    const { suite } = joue((k, t) => (t % 60 < 25 ? 11 : combat * NIVEAUX[k].pixels ** 1.5 * (NIVEAUX[k].qualite === 'belle' ? 1 : 0.45)), 1800, { calme: (t) => t % 60 < 25 });
+    assert.ok(suite.length <= 24, `${combat} ms : ${suite.length} changements`);
+  }
+});
+test('téléphone bridé pendant 30 min : revérifié de moins en moins souvent', () => {
+  const { q, suite } = joue(() => 8, 1800, { ecran: 1000 / 30 });
+  assert.equal(q.level, 0);
+  assert.ok(suite.length <= 20, `${suite.length} changements`);
+});
 test('téléphone très lent (3 images/s) : descend quand même', () => {
   const { q } = joue((k) => 330 * NIVEAUX[k].pixels, 60);
   assert.ok(NIVEAUX[q.level].qualite === 'economie', `cran ${q.level}`);

@@ -234,7 +234,7 @@ function buildSoldier() {
   const profil = [[0.176, 0.128], [0.2, 0.15], [0.232, 0.12], [0.252, 0.06], [0.258, -0.01], [0.245, -0.085], [0.21, -0.155], [0.14, -0.21], [0, -0.24]], rangs = profil.length - 1;
   const capuche = warp(lathe([...profil].reverse(), 22).rotateX(Math.PI / 2), (v) => { v.y = v.y * 0.95 + 1.375 - (v.y < -0.1 ? (v.y + 0.1) * 0.15 : 0); });
   // rangs d'écailles en dents de scie, une teinte par facette : de loin on lit des mailles
-  add('head', capuche, ACIER, { facette: (n, y) => mix((n + (Math.floor(n / 2) % rangs)) % 2 ? 0x5d687a : 0x7d8a9b, 0x3c4654, 0.6 * (1 - smooth(y, 1.16, 1.32))) });
+  add('head', capuche, ACIER, { facette: (n, y) => mix((n + (Math.floor(n / 2) % rangs)) % 2 ? 0x657082 : 0x758293, 0x3c4654, 0.6 * (1 - smooth(y, 1.16, 1.32))) });
   // casque : calotte, bord roulé qui descend sur la nuque, nasal, bandeau, rivets, arête, gland
   const bord = (v) => { const k = smooth(-v.z, -0.12, 0.24); return k; };
   // reflets peints : ciel en haut, bande sombre au milieu, éclat sur le côté gauche
@@ -505,17 +505,18 @@ function addRange(p, s, a, b, w) { for (let k = a; k < b; k++) p[k] += s[k] * w;
 // — Au repos, épée basse / en garde ; à l'arrêt puis en course —
 const REPOS = pose({
   hanches: [0.012, -0.012, 0], torse: [0.02, 0.1, 0], tete: [0, 0, 0], bassin: [0, 0.08, 0],
-  epee: [[-0.4, 0.655, 0.02], [-0.42, -0.6, -0.55], [0.55, -0.6, 0.0]], bouclier: [[0.43, 0.74, 0.04], [0.92, 0.12, -0.3]],
+  epee: [[-0.4, 0.655, 0.02], [-0.42, -0.6, -0.55], [0.55, -0.6, 0.0]], bouclier: [[0.505, 0.7, 0.04], [0.92, 0.12, -0.3]],
   piedD: [-0.15, 0, -0.03, 0, -0.34], piedG: [0.14, 0, 0.05, 0, 0.24],
 });
+// lame levée vers l'arrière, prête à partir : penchée en avant, elle passerait devant la tête du loup
 const GARDE = pose({
   hanches: [0, -0.075, 0], bassin: [0.05, -0.28, 0], torse: [0.1, -0.12, 0.02], tete: [0.06, 0, 0],
-  epee: [[-0.46, 1.08, 0.1], [-0.2, 0.86, 0.36], [-0.8, -0.1, 0.55]], bouclier: [[0.2, 0.93, 0.42], [0.16, 0.06, 1]],
+  epee: [[-0.46, 1.1, 0.04], [-0.42, 0.82, -0.32], [-0.5, 0.1, 0.8]], bouclier: [[0.2, 0.93, 0.42], [0.16, 0.06, 1]],
   piedD: [-0.19, 0, -0.17, 0, -0.62], piedG: [0.16, 0, 0.19, 0, 0.1],
 });
 const COURSE = pose({
   racine: [0, 0, 0, 0.07, 0], hanches: [0, -0.035, 0], bassin: [0.08, 0, 0], torse: [0.3, 0, 0], tete: [0.0, 0, 0],
-  epee: [[-0.43, 0.74, -0.04], [-0.5, -0.3, -0.8], [0.45, -0.65, -0.05]], bouclier: [[0.42, 0.82, 0.1], [0.9, 0.12, -0.25]],
+  epee: [[-0.43, 0.74, -0.04], [-0.5, -0.3, -0.8], [0.45, -0.65, -0.05]], bouclier: [[0.5, 0.775, 0.1], [0.9, 0.12, -0.25]],
 });
 const COURSE_GARDE = pose({
   racine: [0, 0, 0, 0.05, 0], hanches: [0, -0.05, 0], bassin: [0.08, 0, 0], torse: [0.27, -0.1, 0], tete: [0.0, 0, 0],

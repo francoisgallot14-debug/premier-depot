@@ -6,6 +6,7 @@ export const shared = {
   uTime: { value: 0 },
   uHero: { value: new THREE.Vector3() },   // centre du soldat (à ~1 m du sol)
   uEye: { value: new THREE.Vector3() },    // position de la caméra
+  uCible: { value: new THREE.Vector4() },  // le loup visé (le soldat s'il n'y en a pas) ; w : 1 en combat
   uFade: { value: 1 },                     // 1 = le décor s'efface entre la caméra et le soldat
   uWind: { value: 1 },
 };
@@ -81,7 +82,11 @@ export function outlineMaterial({ color = 0x1c1a22, width = 0.02 } = {}) {
       .replace('#include <begin_vertex>', `
         vec3 transformed = position;
         float viewZ = -(modelViewMatrix * vec4(position, 1.0)).z;
-        transformed += aSmooth * uWidth * clamp(viewZ / 8.0, 0.6, 2.2);`);
+        float loin = smoothstep(12.0, 22.0, viewZ);   // au loin il noircirait tout : il s'amincit
+        transformed += aSmooth * uWidth * clamp(viewZ / 8.0, 0.6, 2.2) * (1.0 - loin);`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 recul = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - 0.25 * loin, 1.0);   // et passe derrière le corps
+        gl_Position.z = recul.z / recul.w * gl_Position.w;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform float uDissolve;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -98,7 +103,7 @@ export function outlineMaterial({ color = 0x1c1a22, width = 0.02 } = {}) {
  * @param {{wind?: number, fade?: boolean}} o
  *   wind : amplitude du balancement en mètres, multipliée par l'attribut de sommet `aSway` (0 à 1)
  *          si `sway:true`, sinon par la hauteur locale.
- *   fade : s'efface en pointillés quand il cache le soldat (entre la caméra et lui).
+ *   fade : s'efface en pointillés quand il cache le soldat ou le loup visé (entre la caméra et eux).
  */
 export function sceneryMaterial({ wind = 0, fade = true, sway = false, ...rest } = {}) {
   const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), ...rest });
@@ -127,16 +132,16 @@ export function sceneryMaterial({ wind = 0, fade = true, sway = false, ...rest }
         vWorldP = (modelMatrix * wp).xyz;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform vec3 uHero, uEye; uniform float uFade; varying vec3 vWorldP;`)
+        uniform vec3 uHero, uEye; uniform vec4 uCible; uniform float uFade; varying vec3 vWorldP;
+        ${fade ? `float cone(vec3 but, float marge) {   // 1 = entre l'œil et ce point (en s'arrêtant marge mètres avant)
+          vec3 ray = but - uEye; float len = length(ray); ray /= len;
+          vec3 rel = vWorldP - uEye; float along = dot(rel, ray), c = 0.55 + 1.15 * clamp(along / len, 0.0, 1.0);
+          return (1.0 - smoothstep(c * 0.65, c, length(rel - ray * along))) * step(along, len - marge);
+        }` : ''}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         ${DITHER}
         ${fade ? `{
-          vec3 ray = uHero - uEye; float len = length(ray); ray /= len;
-          vec3 rel = vWorldP - uEye; float along = dot(rel, ray);
-          float off = length(rel - ray * along);
-          float cone = 0.55 + 1.15 * clamp(along / len, 0.0, 1.0);
-          float hide = (1.0 - smoothstep(cone * 0.65, cone, off)) * step(along, len - 0.7);
-          hide = max(hide, 1.0 - smoothstep(0.6, 1.8, length(rel)));
+          float hide = max(max(cone(uHero, 0.7), cone(uCible.xyz, mix(0.7, 0.2, uCible.w))), 1.0 - smoothstep(0.6, 1.8, distance(vWorldP, uEye)));
           if (hide * uFade * 0.97 > dither4(gl_FragCoord.xy)) discard;
         }` : ''}`);
     hoistDither(s);

@@ -128,8 +128,8 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .voile .g u { border-radius: 999px 0 0 999px; transform-origin: 100% 50%; }
 .voile em { position: absolute; inset: 0; }
 .voile em::before { content: ''; position: absolute; left: calc(50% - 1px); top: 0; width: 2px; height: 50%; background: linear-gradient(#fff6dc, rgba(255, 246, 220, .15)); }
-.compte { inset: 0; display: grid; place-items: center; font: 700 calc(var(--b) * .46)/1 var(--titre); color: #fff; text-shadow: 0 2px 0 #120d09, 0 0 5px #120d09, 0 0 2px #120d09; z-index: 1; }
-.fin .compte { font-size: calc(var(--b) * .36); }
+.compte { inset: 0; display: grid; place-items: center; font: 800 calc(var(--b) * .42)/1 var(--corps); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: #fff; text-shadow: 2px 0 #120d09, -2px 0 #120d09, 0 2px #120d09, 0 -2px #120d09, 1.5px 1.5px #120d09, -1.5px 1.5px #120d09, 1.5px -1.5px #120d09, -1.5px -1.5px #120d09, 0 0 6px #120d09; z-index: 1; }
+.fin .compte { font-size: calc(var(--b) * .34); }
 .mot { left: 50%; top: -5px; transform: translateX(-50%); padding: 2px 6px 3px; border-radius: 8px; background: #2a1a10; box-shadow: 0 0 0 1.5px #c9a26b; color: #ffe7bd; font-size: 10.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; opacity: 0; z-index: 2; }
 .mot:empty { display: none; }
 
@@ -178,6 +178,7 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .rideau { position: absolute; inset: 0; background: #0d1a15; opacity: 0; pointer-events: none; }
 .panne { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: rgba(9, 20, 16, .88); pointer-events: auto; }
 .panne h2 { margin: 0 0 10px; font: 700 32px/1.05 var(--titre); color: #f8e9c4; }
+.panne button { margin-top: 20px; }
 .panne p { margin: 0 auto; max-width: 330px; font-size: 16px; font-weight: 500; line-height: 1.4; color: #e6d3aa; text-wrap: balance; }
 
 .titre { flex-direction: column; align-items: center; justify-content: space-between; background: linear-gradient(rgba(9, 26, 20, .72), rgba(9, 26, 20, 0) 40%, rgba(9, 26, 20, 0) 68%, rgba(9, 26, 20, .66)); }

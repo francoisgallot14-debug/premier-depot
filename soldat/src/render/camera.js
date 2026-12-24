@@ -24,6 +24,9 @@ export const CAMERA = {
   // entre lui et la meute. En portrait, l'image est étroite : moins de côté, plus de hauteur.
   duelPaysage: { cote: 0.72, angle: 9, meute: 0.45 },
   duelPortrait: { cote: 0.5, angle: 15, meute: 0.55 },
+  // dès que la cible est à moins de `de` mètres, la caméra commence à se décaler : un peu de côté (angle, en radians)
+  // et par-dessus l'épaule (mètres). Au contact, c'est la vue de corps à corps qui prend le relais.
+  approche: { de: 14, cote: 0.17, epaule: 0.45, vitesse: 1.8 },
   recul: 0.08,            // recule d'autant par loup en plus autour du soldat (0,08 = 8 %)
   glisse: 0.0058,         // rad par pixel de doigt
   suivi: 13,              // rapidité pour suivre le soldat
@@ -42,6 +45,19 @@ const chase = (x, from, to, k, dt) => {
   return to - lag + (x - from + lag) * Math.exp(-k * dt);
 };
 
+/** Le loup qui compte : la cible, sinon le plus proche de ceux qui attaquent (ou null). */
+export function loupEnFace(state) {
+  const h = state.hero, t = getTarget(state);
+  if (t) return t;
+  let best = null, bd = 9;
+  for (const w of state.wolves) {
+    if (w.mode !== 'chase' && w.mode !== 'alert') continue;
+    const d = Math.hypot(w.x - h.x, w.z - h.z);
+    if (d < bd) { bd = d; best = w; }
+  }
+  return best;
+}
+
 /**
  * @param {import('three').PerspectiveCamera} camera
  * @param {{height(x:number,z:number):number}} map
@@ -54,12 +70,17 @@ export function createCameraRig(camera, map, opts = {}) {
   let userZoom = 1;
   let quiet = 99;                     // temps depuis le dernier glissement
   let turnRate = 0;                   // vitesse de rotation automatique, adoucie
+  // Quand la caméra se met de côté pour montrer le loup, la course ne doit pas dévier : tant que le pouce ne
+  // change pas de direction, le joystick garde son sens d'avant. aideYaw : part de `yaw` due à ces décalages ;
+  // appui : la valeur de aideYaw que le joystick connaît (il la rattrape dès que le pouce bouge ou se lève).
+  let aideYaw = 0, aideGoal = 0, aideRate = 0, appui = 0, pouce = null;
   let assist = false, assistDir = 0;
   let settle = 0;                     // 1 → 0 : retour doux derrière le soldat après l'écran titre
   let duelUp = 0;                     // 0 → 1 : vue un peu plus haute au corps à corps
   let packX = 0, packZ = 0, packN = 0, meleeX = 0, meleeZ = 0, crowd = 0;   // milieu des loups proches, vu du soldat
+  let epaule = 0;                     // décalage par-dessus l'épaule, pour voir la cible au loin (mètres, signé)
   let wide = 0, back = 0;             // élan : ouverture et recul pendant Charge et Tourbillon
-  let trauma = 0, shakeT = 0, terre = 0;                                     // terre : 0 → 1 quand il est tombé
+  let trauma = 0, shakeT = 0, terre = 0, corpsX = 0, corpsZ = 0;             // terre : 0 → 1 quand il est tombé ; corps : milieu du corps couché
   let lastHp = null, lastKills = null, lastCharge = false;
   const cur = { dist: 0, fov: 0, haut: 0, avant: 0, cote: 0 };
   const goal = { dist: 0, fov: 0, haut: 0, avant: 0, cote: 0 };
@@ -124,10 +145,21 @@ export function createCameraRig(camera, map, opts = {}) {
     let k = 1;
     if (!h.charge && n > 0.1) {
       // s'il court, on n'aide que s'il va vers la cible ; s'il fuit, on ne touche à rien
-      const a = yaw + Math.atan2(-move.x, move.y);
+      const a = rig.stickYaw(move);
       k = 1 - n * (1 - 0.45 * smooth(0.1, 0.9, Math.cos(angleDiff(a, bearing))));
     }
     return assistDir * Math.min(CAMERA.aide * (h.charge ? 1.6 : 1), 0.5 + Math.abs(d) * 2) * k;
+  }
+
+  /** Le joystick se recale sur l'image quand le pouce change de direction, et doucement quand il n'y a plus de cible. */
+  function suisPouce(state, m, n, dt) {
+    if (n < 0.05 || !state.hero.alive || orbiting) { appui = aideYaw; pouce = null; return; }
+    const a = Math.atan2(m.x, m.y);
+    if (pouce == null) pouce = a;
+    const ecart = angleDiff(pouce, a), t = getTarget(state);
+    pouce += ecart * (1 - Math.exp(-3 * dt));
+    const loin = !t || Math.hypot(t.x - state.hero.x, t.z - state.hero.z) > CAMERA.approche.de;
+    appui = ease(appui, aideYaw, Math.max(10 * smooth(0.12, 0.5, Math.abs(ecart)), loin ? 1.2 : 0), dt);
   }
 
   const rig = {
@@ -156,11 +188,14 @@ export function createCameraRig(camera, map, opts = {}) {
 
     /** Direction du joystick (haut = s'éloigner de la caméra) → direction dans le monde. */
     toWorld(joyX, joyY, out) {
-      const s = Math.sin(yaw), c = Math.cos(yaw);
+      const y = yaw - (aideYaw - appui), s = Math.sin(y), c = Math.cos(y);
       out.x = s * joyY - c * joyX;
       out.z = c * joyY + s * joyX;
       return out;
     },
+
+    /** Direction de la course (angle dans le monde) pour ce joystick. */
+    stickYaw(m) { return yaw - (aideYaw - appui) + Math.atan2(-m.x, m.y); },
 
     /** Écran titre : tour lent autour du soldat. orbit(false) revient en douceur derrière lui. */
     orbit(on) {
@@ -174,8 +209,9 @@ export function createCameraRig(camera, map, opts = {}) {
       const h = state.hero;
       yaw = yawGoal = h.yaw;
       pitch = pitchGoal = CAMERA.angle * RAD;
-      turnRate = trauma = wide = back = settle = terre = duelUp = meleeX = meleeZ = crowd = 0;
+      turnRate = trauma = wide = back = settle = terre = corpsX = corpsZ = epaule = duelUp = meleeX = meleeZ = crowd = 0;
       quiet = 99; assist = false;
+      aideYaw = aideGoal = aideRate = appui = 0; pouce = null;
       computeGoal();
       Object.assign(cur, goal);
       place(h);
@@ -217,44 +253,66 @@ export function createCameraRig(camera, map, opts = {}) {
       settle = Math.max(0, settle - dt / 1.6);
 
       // rotation automatique
-      let rate = 0, near = 0;
+      let rate = 0, aide = 0, near = 0, decale = 0;   // rate : tout ; aide : la part qui sert à montrer la cible
       if (orbiting) rate = lerp(CAMERA.tourTitre[0], CAMERA.tourTitre[1], 0.5 + 0.5 * Math.cos(yaw - h.yaw));
       else if (!h.alive) rate = quiet > CAMERA.calme ? 0.09 : 0;
       else if (quiet > CAMERA.calme && settle < 0.4) {
-        const t = h.inCombat ? getTarget(state) : null;
-        near = t && !h.charge ? 1 - smooth(3.6, 5.5, Math.hypot(t.x - h.x, t.z - h.z)) : 0;
+        const t = loupEnFace(state), d = t ? Math.hypot(t.x - h.x, t.z - h.z) : Infinity;
+        const A = CAMERA.approche, vers = t ? Math.atan2(t.x - h.x, t.z - h.z) : 0;
+        // 1 quand il court vers le loup : la caméra ne le fait pas dévier
+        const droit = t && d < A.de && n > 0.05 ? smooth(0.5, 0.9, Math.cos(angleDiff(rig.stickYaw(m), vers))) : 0;
+        near = t && h.inCombat && !h.charge ? 1 - smooth(3.6, 5.5, d) : 0;
         if (!h.charge && n > 0.05) {
           const toward = 1 - smooth(0.1, 0.72, -m.y / Math.hypot(m.x, m.y)); // vers la caméra : elle ne tourne pas
           // corps à corps : on tourne autour du loup, la caméra se calme
-          rate = -m.x * CAMERA.tour * toward * (1 - 0.6 * near) * smooth(CAMERA.calme, CAMERA.calme + 0.7, quiet);
+          // et s'il est arrêté contre lui, joystick tenu, elle ne tourne plus : le pouce garde le même sens
+          const bloque = near * (1 - smooth(0.4, 2.4, h.speed));
+          rate = -m.x * CAMERA.tour * toward * (1 - 0.6 * near) * (1 - 0.7 * droit) * (1 - bloque) * smooth(CAMERA.calme, CAMERA.calme + 0.7, quiet);
         }
-        if (near && !h.whirl) {
-          const off = angleDiff(yawGoal, Math.atan2(t.x - h.x, t.z - h.z)), side = off > 0.12 ? 1 : -1; // par défaut le loup passe côté épée
-          const miss = lerp(CAMERA.duelPaysage.cote, CAMERA.duelPortrait.cote, portraitness()) - off * side;
-          if (miss > 0) rate -= side * Math.min(0.8, miss * 2.5) * near * (1 - 0.7 * n);
+        // la cible ne reste jamais cachée derrière lui : plus elle est proche, plus on se met de côté
+        if (d < A.de && !h.whirl) {
+          const off = angleDiff(yawGoal, vers), side = off > 0.12 ? 1 : -1; // par défaut le loup passe côté épée
+          const plein = lerp(CAMERA.duelPaysage.cote, CAMERA.duelPortrait.cote, portraitness());
+          const miss = lerp(plein, A.cote, h.charge ? smooth(5, 20, d) : smooth(2.5, 8, d)) - off * side;  // en Charge elle s'y prend plus tôt
+          if (miss > 0) {
+            // s'il court vers elle on tourne presque aussi vite ; s'il fait autre chose, on le laisse conduire
+            const loin = 1 - smooth(A.de - 4, A.de, d);
+            aide = -side * Math.min(A.vitesse, miss * (h.charge ? 6 : 4.5)) * loin * (h.charge ? 1 : 1 - lerp(0.7, 0.15, droit) * n);
+            decale = side * loin * (1 - near) * clamp(miss * 6, 0, 1);
+          }
         }
         const help = assistRate(state, m, n);
-        if (help) rate = rate * 0.3 + help;
+        if (help) { rate *= 0.3; aide = aide * 0.3 + help; }
+        rate += aide;
       } else assist = false;
       const kr = orbiting ? 2 : 6, er = Math.exp(-kr * dt), y0 = yawGoal;
       yawGoal += rate * dt + ((turnRate - rate) * (1 - er)) / kr;
       turnRate = rate + (turnRate - rate) * er;
+      const a0 = aideGoal;                                 // mêmes lissages que yaw, pour la part « montrer la cible »
+      aideGoal += aide * dt + ((aideRate - aide) * (1 - er)) / kr;
+      aideRate = aide + (aideRate - aide) * er;
 
       const kYaw = lerp(CAMERA.inertie, 3.2, smooth(0, 0.7, settle));
       yaw = chase(yaw, y0, yawGoal, kYaw, dt);
+      aideYaw = chase(aideYaw, a0, aideGoal, kYaw, dt);
+      suisPouce(state, m, n, dt);
       pitch = clamp(ease(pitch, pitchGoal, kYaw, dt), CAMERA.angleMin * RAD, CAMERA.angleMax * RAD);
 
       // élan
       const w = reduced ? 0 : h.charge ? 1 : h.whirl ? 0.55 : 0;
       wide = ease(wide, w, w > wide ? 7 : 3, dt);
       duelUp = ease(duelUp, near, 2, dt);
+      epaule = ease(epaule, decale * CAMERA.approche.epaule, 3, dt);
       computePack(state);
       const kp = lerp(CAMERA.duelPaysage.meute, CAMERA.duelPortrait.meute, portraitness());
       meleeX = ease(meleeX, packX * kp, 3, dt);
       meleeZ = ease(meleeZ, packZ * kp, 3, dt);
       crowd = ease(crowd, clamp(packN - 1, 0, 2) * CAMERA.recul, 2, dt);
       terre = ease(terre, h.alive ? 0 : 1, 1.8, dt);
-      const b = h.charge ? 0.1 : h.whirl ? 0.16 : h.alive ? 0 : -0.2;
+      // il tombe sur le dos : le milieu du corps est derrière ses pieds
+      const recule = lerp(0.6, 0.75, portraitness()) * terre;
+      corpsX = -Math.sin(h.yaw) * recule; corpsZ = -Math.cos(h.yaw) * recule;
+      const b = h.charge ? 0.1 : h.whirl ? 0.16 : h.alive ? 0 : lerp(-0.2, -0.12, portraitness());
       back = ease(back, b, 4, dt);
 
       computeGoal();
@@ -278,11 +336,12 @@ export function createCameraRig(camera, map, opts = {}) {
     const d = clamp(cur.dist * (1 + back + crowd), CAMERA.distMin * 0.8, CAMERA.distMax * 1.15);
     const p = Math.min(pitch + terre * 12 * RAD + duelUp * lerp(CAMERA.duelPaysage.angle, CAMERA.duelPortrait.angle, portraitness()) * RAD, CAMERA.angleMax * RAD);
     const flat = Math.cos(p) * d;
-    const ox = foc.x + meleeX + fz * cur.cote, oz = foc.z + meleeZ - fx * cur.cote, oy = foc.y + lerp(cur.haut, 0.25, terre);
+    const cote = cur.cote + epaule;
+    const ox = foc.x + meleeX + corpsX + fz * cote, oz = foc.z + meleeZ + corpsZ - fx * cote, oy = foc.y + lerp(cur.haut, 0.25, terre);
     const x = ox - fx * flat, z = oz - fz * flat;
     const y = Math.max(oy + Math.sin(p) * d, map.height(x, z) + CAMERA.solMin);
     camera.position.set(x, y, z);
-    const av = cur.avant * (1 - 0.65 * duelUp) * (1 - terre) - lerp(1.7, 0.9, portraitness()) * terre;          // au corps à corps, le combat remonte vers le milieu de l'image
+    const av = cur.avant * (1 - 0.65 * duelUp) * (1 - terre) - lerp(1.15, 0.9, portraitness()) * terre;          // au corps à corps, le combat remonte vers le milieu de l'image
     _look.set(ox + fx * av, oy, oz + fz * av);
     camera.up.set(0, 1, 0);
     camera.lookAt(_look);

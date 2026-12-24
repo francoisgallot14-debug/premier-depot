@@ -872,15 +872,14 @@ function matiereDecor(detail, { wind = 0, fade = true } = {}) {
     base(s);
     s.uniforms.uDetail = { value: detail };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aUvk; varying vec3 vUvk; varying float vCache; uniform vec3 uHero, uEye;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 aUvk; varying vec3 vUvk; varying float vCache; uniform vec3 uHero, uEye; uniform vec4 uCible;\nfloat devant(vec2 p, vec2 but, float r) {   // 1 = tronc entre l\'œil et ce point\n  vec2 ab = but - uEye.xz; p -= uEye.xz; float l2 = dot(ab, ab), d = dot(p, ab);\n  return (1.0 - smoothstep(r, r + 0.5 + 0.8 * uCible.w, length(p - ab * clamp(d / l2, 0.0, 1.0)))) * (1.0 - smoothstep(-0.7, -0.2, (d - l2) / sqrt(l2)));\n}')
       .replace('#include <color_vertex>', `
         vUvk = aUvk; vColor = color; vCache = 0.0;
         ${fade ? `
         #ifdef USE_INSTANCING
-          if (aUvk.z > 0.5 && aUvk.z < 2.5) {   // tronc entre l'œil et le soldat : il devient un fantôme sur toute sa hauteur
-            vec2 a = uEye.xz, ab = uHero.xz - a, p = instanceMatrix[3].xz - a;
-            float l2 = dot(ab, ab), k = clamp(dot(p, ab) / l2, 0.0, 1.0), r = 0.5 * length(instanceMatrix[0].xyz);
-            vCache = (1.0 - smoothstep(r, r + 0.5, length(p - ab * k))) * (1.0 - smoothstep(-0.7, -0.2, (dot(p, ab) - l2) / sqrt(l2)));
+          if (aUvk.z > 0.5 && aUvk.z < 2.5) {   // tronc devant le soldat ou le loup visé : il devient un fantôme sur toute sa hauteur
+            vec2 p = instanceMatrix[3].xz; float r = 0.5 * length(instanceMatrix[0].xyz);
+            vCache = max(devant(p, uHero.xz, r), devant(p, uCible.xz, r));
           }
         #endif` : ''}
         #ifdef USE_INSTANCING_COLOR
@@ -1395,7 +1394,7 @@ function creerVolants(map) {
       vec3 c = aG.xyz + vec3(sin(t) * 1.7 + sin(t * 2.3) * 0.5, 0.35 * sin(t * 1.7) + 0.12 * sin(t * 6.0), cos(t * 0.8) * 1.6 + cos(t * 2.7) * 0.4);
       float a = atan(cos(t) * 1.7 + cos(t * 2.3) * 1.15, -sin(t * 0.8) * 1.28 - sin(t * 2.7) * 1.08);
       vec3 p = position; float s = abs(p.x); p = vec3(p.x * cos(bat), s * sin(bat), p.z);
-      p *= (1.0 - smoothstep(18.0, 26.0, distance(aG.xyz, cameraPosition))) * smoothstep(2.5, 4.5, distance(c, cameraPosition));
+      p *= (1.0 - smoothstep(18.0, 26.0, distance(aG.xyz, cameraPosition))) * smoothstep(2.5, 4.5, distance(c, cameraPosition)) * smoothstep(2.5, 4.5, distance(c, uHero)); // jamais sur le soldat
       w = c + vec3(p.x * cos(a) + p.z * sin(a), p.y, p.z * cos(a) - p.x * sin(a)); vCol = aT * (0.72 + 0.28 * smoothstep(0.0, 0.06, s));`);
   return [feuilles, papillons];
 }
@@ -1530,8 +1529,9 @@ export function createForest(map, { quality = 'belle' } = {}) {
   const ombres = [ombre(disqueFeuillu(), boules), ombre(new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0), troncs)];
 
   const rais = creerRais(lieux, map), volants = creerVolants(map);
-  let pollen = null;
-  group.add(rais, ...volants);
+  // toutes les poussières existent dès le départ : la qualité ne change que le nombre dessiné, sans rien recompiler
+  const pollen = creerPollen(Math.max(QUALITES.belle.lucioles, QUALITES.economie.lucioles));
+  group.add(rais, ...volants, pollen);
 
   let Q = QUALITES[quality] || QUALITES.belle;
   // ───── découpe selon la vue ─────
@@ -1603,9 +1603,7 @@ export function createForest(map, { quality = 'belle' } = {}) {
     uPortee.value = Q.sousBois;
     rais.visible = Q.rayons;
     for (const o of ombres) { o.im.castShadow = Q.ombres; if (!Q.ombres) o.im.visible = false; }
-    if (pollen) { group.remove(pollen); pollen.geometry.dispose(); pollen.material.dispose(); }
-    pollen = creerPollen(Q.lucioles);
-    group.add(pollen);
+    pollen.geometry.setDrawRange(0, Q.lucioles);
     oeil.set(1e9, 0, 0); ox0 = 1e9;
   }
 

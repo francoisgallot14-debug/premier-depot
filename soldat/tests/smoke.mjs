@@ -87,9 +87,12 @@ async function scenario(browser, nom) {
   assert.ok(await page.evaluate(() => document.fonts.check('700 20px Grenze') && document.fonts.check('700 14px Inter')), 'polices absentes');
   await page.waitForTimeout(800);
   await capture('titre');
-  await toucheEl('.jouer');
+  // le doigt tombe à gauche du centre : au même endroit que le Bouclier, qui apparaît dessous
+  const aGauche = async (sel) => { const [x, y] = await centre(sel); await touche(x - 45, y); await page.waitForTimeout(80); };
+  await aGauche('.jouer');
   e = await avance(1.8);
   assert.equal(e.ecran, 'jeu', 'le bouton Jouer lance la partie');
+  assert.deepEqual([e.bouclier, await compte('shield_start')], [null, 0], '« Jouer » ne lance pas de sort');
   await page.waitForTimeout(700);
   await capture('depart');
   dit('Jouer : ok');
@@ -295,9 +298,11 @@ async function scenario(browser, nom) {
   await avance(0.6);
   await page.waitForTimeout(1000);
   await capture('ecran-mort');
-  await toucheEl('.mort .gros');
+  await vide();
+  await aGauche('.mort .gros');
   e = await avance(0.1);
   assert.deepEqual([e.ecran, e.alive, e.hp], ['jeu', true, 160]);
+  assert.deepEqual([e.bouclier, await compte('shield_start')], [null, 0], '« Se relever » ne lance pas de sort');
   assert.ok(Math.hypot(e.x, e.z) < 1, 'de retour dans la clairière');
   await avance(0.9);
   await page.waitForTimeout(900);

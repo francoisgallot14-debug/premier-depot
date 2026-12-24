@@ -8,6 +8,7 @@ export const SOLDAT = {
   vitesseRecul: 0.8,        // multiplicateur quand il recule face à sa cible
   rayon: 0.45,              // place qu'il occupe (collisions)
   portee: 2.6,              // distance max pour frapper à l'épée
+  contact: 1.5,             // il ne s'approche pas plus de sa cible, même joystick poussé vers elle
   cadence: 1.4,             // une attaque automatique toutes les 1,4 s
   degats: [12, 17],         // dégâts d'une attaque automatique (min, max)
   impact: 0.2,              // délai entre le début du geste et le coup qui touche
@@ -70,6 +71,8 @@ export const LOUP = {
   alerte: 0.55,             // il grogne un instant avant de foncer
   aideMeute: 14,            // les loups du même groupe à moins de 14 m viennent aider
   portee: 1.95,
+  elan: [1, 3],             // vitesse à laquelle il se jette en avant pendant la morsure (au hasard)
+  arretElan: 1.5,           // sans aller plus près que ça
   margeMorsure: 0.65,       // si on s'écarte au-delà pendant le geste, il mord dans le vide
   cadence: [1.7, 2.3],      // une morsure toutes les 1,7 à 2,3 s
   degats: [6, 9],

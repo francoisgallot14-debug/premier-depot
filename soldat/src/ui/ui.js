@@ -65,6 +65,14 @@ export function createUi(root, on = {}) {
   const stop = new AbortController();
   root.classList.add('ui');
   root.replaceChildren();
+  // Après un doigt, le navigateur envoie encore un « click » au même endroit de l'écran. Tout répond déjà au
+  // doigt : ce clic-là toucherait ce qui vient d'apparaître dessous (« Jouer » lançait un sort). On le jette.
+  let doigt = -1e9;
+  const vuDoigt = (e) => { if (e.pointerType === 'touch') doigt = e.timeStamp; };
+  addEventListener('pointerup', vuDoigt, { signal: stop.signal, capture: true });
+  root.addEventListener('click', (e) => {
+    if (e.pointerType === 'touch' || (e.pointerType !== 'mouse' && e.detail > 0 && e.timeStamp - doigt < 700)) { e.stopPropagation(); e.preventDefault(); }
+  }, { signal: stop.signal, capture: true });
 
   const overlay = el('div', 'surcouche', { 'aria-hidden': 'true' });
   const vignette = el('div', 'vignette', { 'aria-hidden': 'true' });
@@ -262,11 +270,12 @@ export function createUi(root, on = {}) {
     marcher: el('div', 'aide aide-marcher', {}, '<span>Glisse ton pouce pour marcher</span>'),
     loup: el('div', 'aide aide-loup', {}, `${icones.iconeMain()}<span>Touche un loup pour l’attaquer</span>`),
     approche: el('div', 'aide aide-approche', {}, '<span>Approche-toi\u00a0: tu frappes tout seul</span>'),
+    camera: el('div', 'aide aide-loup', {}, '<span>Glisse à droite pour regarder autour</span>'),
     sort: el('div', 'aide aide-sort', {}, '<span>Touche un sort pour le lancer</span>'),
   };
   const faites = new Set();          // ne reviennent jamais pendant la session
-  let aide = null, marche = 0;
-  jeu.append(aides.marcher, aides.loup, aides.approche);
+  let aide = null, marche = 0, vueCamera = 0;
+  jeu.append(aides.marcher, aides.loup, aides.approche, aides.camera);
   barre.append(aides.sort);
   const montre = memo((nom) => {
     for (const k in aides) aides[k].classList.toggle('visible', k === nom);
@@ -274,14 +283,14 @@ export function createUi(root, on = {}) {
     barre.classList.toggle('invite', nom === 'sort');
   });
   function aideFaite(nom) { faites.add(nom); }
-  function choisisAide(state, loup, dist) {
-    const h = state.hero;
+  function choisisAide(state, loup, dist, loupVu) {
+    const h = state.hero, regarde = h.inCombat || faites.has('camera') ? null : 'camera';
     if (loup) { faites.add('loup'); if (dist <= SOLDAT.portee) faites.add('approche'); }
     if (!faites.has('marcher')) aide = 'marcher';
-    else if (!faites.has('loup')) aide = 'loup';
+    else if (!faites.has('loup')) aide = loupVu ? 'loup' : regarde;
     else if (!faites.has('approche')) aide = loup ? 'approche' : null;
-    else if (!faites.has('sort')) aide = h.inCombat ? 'sort' : null;
-    else aide = null;
+    else if (!faites.has('sort')) aide = h.inCombat ? 'sort' : regarde;
+    else aide = regarde;
     montre(ecran === 'jeu' && h.alive ? aide : null);
   }
 
@@ -323,14 +332,23 @@ export function createUi(root, on = {}) {
   rangee.append(plein, recommencer);
   const colonne = el('div', 'colonne');
   colonne.append(reprendre, reglage, rangee);
-  const rappel = el('ul', 'rappel', { 'aria-label': 'Tes sorts' }, ORDRE_SORTS.map((id) => `<li><i>${icones.medaillonSort(id)}</i><span><b>${SORTS[id].nom}</b>${insecable(SORTS[id].texte)}</span></li>`).join(''));
+  const rappel = el('ul', 'rappel', { 'aria-label': 'Tes sorts' }, ORDRE_SORTS.map((id) => `<li><i>${icones.medaillonSort(id)}</i><span><b>${SORTS[id].nom}</b>${insecable(SORTS[id].texte)}</span></li>`).join('')
+    + `<li class="gestes"><span>Glisse${nb}: tourner la caméra. Pince${nb}: zoomer.</span></li>`);
   planche.append(colonne, rappel);
   menu.append(planche);
   // voile sombre qui s'ouvre (le soldat se relève, nouvelle partie) et message quand l'image ne peut pas s'afficher
   const voile = el('div', 'rideau', { 'aria-hidden': 'true' });
   const panne = el('section', 'panne', { role: 'alert', hidden: '' }, '<div><h2></h2><p></p></div>');
+  const recharger = bouton('gros', 'Recharger', '<span>Recharger</span>');
+  panne.firstChild.append(recharger);
+  auToucher(recharger, () => location.reload());
   root.append(titre, mort, menu, voile, panne);
-  function message(titreMsg, texteMsg) {
+  let sortie = 0;
+  /** `delai` : secondes avant de proposer « Recharger » (absent : jamais). */
+  function message(titreMsg, texteMsg, delai) {
+    clearTimeout(sortie);
+    recharger.hidden = delai !== 0;
+    if (titreMsg && delai > 0) sortie = setTimeout(() => { recharger.hidden = false; }, delai * 1000);
     panne.hidden = !titreMsg;
     un(panne, 'h2').textContent = titreMsg || '';
     un(panne, 'p').textContent = texteMsg || '';
@@ -445,7 +463,8 @@ export function createUi(root, on = {}) {
 
   /**
    * À appeler à chaque image, après update() du jeu.
-   * @param {object} state @param {{move?: {x:number,y:number}}} [extra] move : joystick (pour l'aide « marcher »)
+   * @param {object} state @param {{move?: {x:number,y:number}, wolfSeen?: boolean}} [extra] move : joystick (pour l'aide « marcher »)
+   *   wolfSeen : un loup proche est à l'écran (pour l'aide « touche un loup »)
    */
   function update(state, extra) {
     // le jeu avance-t-il ? sinon les horloges s'arrêtent aussi
@@ -456,6 +475,7 @@ export function createUi(root, on = {}) {
     if (extra?.move && ecran === 'jeu') {
       if (Math.hypot(extra.move.x, extra.move.y) > 0.3) marche += Math.min(dt, 0.1);
       if (marche > 0.7) aideFaite('marcher');
+      if (aide === 'camera' && (vueCamera += Math.min(dt, 0.1)) > 7) aideFaite('camera');   // assez vue
     }
     if (!force && avance && Math.abs(state.time - vu) < PAS) return;
     if (!force && !avance && immobile > 3) return;
@@ -513,7 +533,7 @@ export function createUi(root, on = {}) {
       s.etat(etat);
       s.tour.suis(etat === 'recharge' ? st.cdMax - st.cd : -1, avance);
       s.duree?.suis(actif ? st.activeMax - st.active : -1, avance);
-      s.compte(etat !== 'recharge' ? '' : st.cd >= 1 ? String(Math.ceil(st.cd)) : `0,${Math.max(1, Math.min(9, Math.ceil(st.cd * 10)))}`);
+      s.compte(actif && st.activeMax ? String(Math.ceil(st.active)) : etat !== 'recharge' ? '' : st.cd >= 1 ? String(Math.ceil(st.cd)) : `0,${Math.max(1, Math.min(9, Math.ceil(st.cd * 10)))}`);
       s.fin(etat === 'recharge' && st.cd < 1);
       s.mot(s.id === 'charge' && etat === 'impossible' ? (st.code === 'trop_pres' || st.code === 'trop_loin' ? RAISONS[st.code] : '') : '');
       if (s.avantCd > 0 && st.cd <= 0) {
@@ -523,7 +543,7 @@ export function createUi(root, on = {}) {
       s.avantCd = st.cd;
     }
 
-    choisisAide(state, loup, d);
+    choisisAide(state, loup, d, extra?.wolfSeen !== false);
     if (ecran === 'jeu' && !h.alive && h.deadT > 1.3) va('mort');
     else if (ecran === 'mort' && h.alive) va('jeu');
   }
@@ -537,13 +557,15 @@ export function createUi(root, on = {}) {
     pressSpell,
     /** Joystick : `stick.zone` et `stick.draw` se branchent sur createTouch. */
     stick,
+    /** Une aide a servi, elle ne reviendra pas : 'marcher' | 'loup' | 'approche' | 'camera' | 'sort'. */
+    helpDone: aideFaite,
     /** Petite phrase au-dessus de la barre. */
     say: dit,
     openMenu: ouvreMenu, closeMenu: fermeMenu,
     toggleMenu() { if (ecran === 'menu') fermeMenu(); else ouvreMenu(); },
     /** Préparation du jeu : part de 0 à 1, puis null. */
     loading: chargement,
-    /** Message qui recouvre tout (image perdue, téléphone trop ancien) ; message(null) l'enlève. */
+    /** Message qui recouvre tout (image perdue, téléphone trop ancien) ; message(null) l'enlève. 3e valeur : secondes avant le bouton « Recharger ». */
     message,
     /** Rideau sombre qui s'ouvre, pour cacher un changement de lieu. */
     curtain() { voile.animate([{ opacity: 1 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }], { duration: 750, easing: 'ease-out' }); },
@@ -556,6 +578,6 @@ export function createUi(root, on = {}) {
     /** Couche vide sous l'interface, au-dessus de la 3D (nombres de dégâts…). */
     overlay,
     layout: zone,
-    dispose() { stop.abort(); ro.disconnect(); clearTimeout(raisonFin); clearTimeout(sur); root.replaceChildren(); root.classList.remove('ui'); },
+    dispose() { stop.abort(); ro.disconnect(); clearTimeout(sortie); clearTimeout(raisonFin); clearTimeout(sur); root.replaceChildren(); root.classList.remove('ui'); },
   };
 }

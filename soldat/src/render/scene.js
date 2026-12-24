@@ -250,8 +250,8 @@ export function createStage(canvas, { quality = 'belle', renderer: options = {} 
 
   /** À appeler quand l'écran change de taille ou de sens. */
   stage.resize = () => {
-    w = canvas.clientWidth || innerWidth;
-    h = canvas.clientHeight || innerHeight;
+    w = canvas.clientWidth || innerWidth || 1;      // un cadre encore caché mesure 0 : jamais de division par 0
+    h = canvas.clientHeight || innerHeight || 1;
     camera.aspect = w / h;
     camera.fov = w >= h ? 48 : 62; // champ par défaut, la caméra du jeu peut le changer ensuite
     camera.updateProjectionMatrix();

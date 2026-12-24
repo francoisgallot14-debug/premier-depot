@@ -17,6 +17,13 @@ La gauche du personnage est du côté **+x** (yaw = 0). Épée main droite (−x
 - `state.wolves[]` : `id x z yaw speed size coat hp maxHp mode('idle'|'wander'|'alert'|'chase'|'return'|'dead') bite{t,hitAt,dur} bleed{t} hurtT deadT`.
 - `state.map` : voir `createMap` (trees, rocks, stumps, glades, trails, height, trailDistance, gladeDistance).
 
+### Règles à ne pas casser
+- `moveHero` retire la part du joystick qui pousse dans la cible sous `SOLDAT.contact` (sauf Tourbillon) : on ne tourne pas autour d'elle.
+- Un loup avance pendant l'élan de sa morsure, à une vitesse tirée dans `LOUP.elan`, jusqu'à `LOUP.arretElan`. Vitesse fixe interdite :
+  elle ferait un seuil net (toujours touché, ou jamais).
+- Un sort demandé pendant la Charge est gardé (`hero.queued`) et part dans le sous-pas de l'arrivée, avant le coup automatique.
+- `goHome` rend les PV et coupe le saignement (`bleed_end`).
+
 ### Événements
 `target{id,auto}` `combat{on}` `swing{kind:'auto'|'entaille',variant,targetId}`
 `hit{source:'auto'|'entaille'|'tourbillon'|'saignement'|'morsure', target:id|'hero', amount, x,z, kill?, fromId?}`
@@ -32,6 +39,9 @@ Proportions trapues et expressives (environ 3 têtes de haut, taille 1,75 m), gr
 Loups gris ardoise au ventre clair, yeux ambrés, silhouette nerveuse (garrot ~0,95 m, longueur ~1,7 m).
 Univers et dessins **originaux** : ne reprendre ni l'interface, ni les icônes, ni les noms, ni les personnages d'un jeu existant.
 Matières partagées dans `src/render/materials.js` (ombre en paliers, contour sombre des personnages, décor qui s'efface devant la caméra).
+Le décor s'efface entre l'œil et le soldat (`uHero`), et entre l'œil et le loup combattu à moins de 9 m (`uCible`, qui rejoint le soldat hors combat).
+Le contour s'amincit de 12 à 22 m de l'œil, puis n'est plus dessiné. Pelage : peu de mèches, larges, éclairées comme le corps ; seules celles
+de la silhouette ont un trait. Garde : lame relevée et en arrière, jamais devant la tête du loup. Effets de la Charge : bas et sur les côtés.
 
 ## Modules d'affichage
 Chaque module est indépendant, sans état global, et vient avec une démo `demo/<nom>.js` + captures via `scripts/shot.mjs`.
@@ -45,9 +55,12 @@ Chaque module est indépendant, sans état global, et vient avec une démo `demo
 | `src/render/forest.js` | `createForest(map, {quality})` → `{ group, update(dt, heroX, heroZ), setQuality(q), dispose() }` |
 | `src/render/camera.js` | `createCameraRig(camera, map)` → `{ yaw, pitch, dist, drag(dxPx,dyPx), zoom(facteur), update(dt, state, move, {portrait}), toWorld(joyX, joyY, out), snap(state), shake(force), orbit(on) }` |
 | `src/render/fx.js` | `createFx(scene, {map, quality, overlay})` → `{ onEvent(e, state, refs), update(dt, state, refs, camera), dispose() }` ; `refs = { hero, wolf(id) }` |
-| `src/render/picking.js` | `pickWolf(state, camera, xPx, yPx, wPx, hPx)` → id ou `null` (tolérance large pour le doigt) |
+| `src/render/picking.js` | `pickWolf(state, camera, xPx, yPx, wPx, hPx)` → id ou `null` (tolérance large pour le doigt ; dernier paramètre : la cible actuelle, qui cède à un autre loup placé sous le doigt) |
 | `src/ui/*` | `createUi(root, handlers)`, `createTouch(el, handlers)`, `style.css`, `icons.js` |
 | `src/main.js` | assemblage, boucle, qualité automatique |
+
+Caméra : `loupEnFace(state)` (la cible, sinon l'attaquant le plus proche) décide du décalage à l'approche et pendant la Charge
+(`CAMERA.approche`). À la mort, elle vise le milieu du corps couché.
 
 Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), z, yaw`) et choisissent l'animation à partir de l'état.
 
@@ -57,15 +70,22 @@ Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), 
   recharge en balayage circulaire + secondes, bouton grisé quand le sort ne peut pas partir, durée restante pour Tourbillon et Bouclier,
   courte phrase au-dessus de la barre si le sort est refusé (`reason`). Réaction visuelle **au toucher** (pointerdown), pas au relâchement.
 - Glisser ailleurs tourne la caméra, pincer zoome, **toucher un loup** le prend pour cible. Tous les gestes marchent en même temps (multi-touch).
+- Le loup est cherché **quand le doigt se pose** (`onPress`), dans l'image actuelle puis dans celle d'il y a 0,12 s : c'est elle que le joueur a visée.
+- Un pouce resté sur le joystick pendant le menu ou la mort le reprend au premier mouvement.
+- Le clic que le navigateur invente après un toucher est filtré : « Jouer » ou « Se relever » ne lance jamais le sort placé dessous.
 - Cadre du soldat (PV, bouclier par-dessus les PV, en combat ou non), cadre de la cible (nom, PV, distance / à portée, saignement avec temps restant, ✕ pour lâcher).
-- Démarrage : le soldat dans la forêt, le titre, un bouton « Jouer ». Deux ou trois aides courtes qui disparaissent une fois le geste fait.
+- Démarrage : le soldat dans la forêt, le titre, un bouton « Jouer ». Des aides courtes, une à la fois, qui disparaissent une fois le geste fait
+  (dont « Glisse à droite pour regarder autour » si on marche sans voir de loup).
 - Mort : écran sobre et bouton « Se relever ». Petit menu : qualité (Auto / Économie / Belle), plein écran, reprendre.
+- Image perdue (mémoire reprise par le téléphone) : message, puis bouton « Recharger » après 4 s si elle ne revient pas.
 - Clavier pour essayer sur ordi : ZQSD/WASD/flèches, 1-4, Tab, souris.
 - Textes en français simple, typographie soignée (espaces insécables, apostrophes ’).
 
 ## Performance (téléphone moyen, objectif 60 images/s)
 ≤ 120 appels de dessin et ≤ 220 000 triangles à l'écran, une seule lumière à ombres (1024, qui suit le soldat, demi-taille ~16 m),
 `InstancedMesh` pour le décor, aucune création d'objet par image, pas de post-traitement. Densité de pixels ≤ 2, réduite automatiquement si ça rame.
+Au plus une image toutes les 10,5 ms (écrans 120 Hz : 60 images/s). Les deux qualités sont préparées au chargement : en changer ne bloque rien.
+Qualité automatique (`src/quality.js`) : après une rechute, l'attente avant de remonter double (triple si elle est rapide), pour ne pas osciller.
 L'interface n'écrit dans le DOM que quand une valeur change, et anime avec `transform`/`opacity`.
 
 ## Hébergement

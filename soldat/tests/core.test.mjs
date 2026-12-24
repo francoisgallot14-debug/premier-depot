@@ -124,6 +124,47 @@ describe('cible et attaque automatique', () => {
   });
 });
 
+describe('joystick gardé vers la cible', () => {
+  /** Pousse vers la cible avec 0,25 s de retard, comme un vrai pouce. Renvoie le chemin parcouru et les tours faits. */
+  function pousse(s, sec) {
+    const h = s.hero, w = s.wolves[0], avant = [];
+    let chemin = 0, tours = 0, a0 = null;
+    run(s, sec, () => {
+      const d = Math.hypot(w.x - h.x, w.z - h.z), a = Math.atan2(w.x - h.x, w.z - h.z);
+      if (a0 != null) tours += Math.abs(Math.atan2(Math.sin(a - a0), Math.cos(a - a0))) / 6.283;
+      a0 = a;
+      chemin += h.speed * DT;
+      avant.push({ x: (w.x - h.x) / d, z: (w.z - h.z) / d });
+      return avant[Math.max(0, avant.length - 16)];
+    });
+    return { chemin, tours };
+  }
+  test('au contact il s’arrête : il ne pousse pas le loup et ne tourne pas autour', () => {
+    const s = arena([{ x: 0.4, z: 1.6 }]);
+    s.wolves[0].mode = 'chase';
+    selectTarget(s, s.wolves[0].id);
+    const { chemin, tours } = pousse(s, 10);
+    assert.ok(chemin < 2.5 && tours < 0.2, `${chemin.toFixed(1)} m, ${tours.toFixed(2)} tour`);
+    const d = Math.hypot(s.wolves[0].x - s.hero.x, s.wolves[0].z - s.hero.z);
+    assert.ok(d > 1.15 && d < SOLDAT.portee, `à ${d.toFixed(2)} m`);
+  });
+  test('mais il peut toujours tourner autour, reculer, et traverser en Tourbillon', () => {
+    const cote = arena([{ x: 0, z: 1.6 }]);
+    selectTarget(cote, cote.wolves[0].id);
+    run(cote, 0.5, { x: 1, z: 0 });
+    assert.ok(cote.hero.x > 1.5, `côté ${cote.hero.x}`);
+    const recul = arena([{ x: 0, z: 1.6 }]);
+    selectTarget(recul, recul.wolves[0].id);
+    run(recul, 0.5, { x: 0, z: -1 });
+    assert.ok(recul.hero.z < -1.5, `recul ${recul.hero.z}`);
+    const tourne = arena([{ x: 0, z: 1.6 }]);
+    selectTarget(tourne, tourne.wolves[0].id);
+    castSpell(tourne, 'tourbillon');
+    run(tourne, 1, { x: 0, z: 1 });
+    assert.ok(tourne.hero.z > 3, `Tourbillon ${tourne.hero.z}`);
+  });
+});
+
 describe('Tourbillon', () => {
   test('dure 3 s, 6 coups sur tous les loups proches, aucun sur les autres', () => {
     const s = arena([{ x: 0, z: 2 }, { x: 2, z: 0 }, { x: 0, z: -7.4 }]);
@@ -203,6 +244,26 @@ describe('Charge', () => {
     const ev = run(s, 1);
     assert.ok(ev.find((e) => e.type === 'charge_end').reached);
     assert.ok(hits(ev, 'auto').length >= 1);
+  });
+  test('Entaille ou Tourbillon demandés pendant la Charge partent à l’arrivée', () => {
+    for (const id of ['entaille', 'tourbillon']) {
+      const s = arena([{ x: 0, z: 14 }]);
+      selectTarget(s, s.wolves[0].id);
+      castSpell(s, 'charge');
+      run(s, 0.1);
+      assert.deepEqual(castSpell(s, id), { ok: true, queued: true });
+      const ev = run(s, 1);
+      const fin = ev.findIndex((e) => e.type === 'charge_end');
+      const sort = ev.findIndex((e) => (id === 'entaille' ? e.type === 'swing' && e.kind === 'entaille' : e.type === 'whirl_start'));
+      assert.ok(fin >= 0 && sort === fin + 1, `${id} : juste après l’arrivée (${fin}, ${sort})`);
+      assert.ok(s.hero.cds[id] > 0);
+    }
+    const s = arena([{ x: 0, z: 14 }]);
+    s.hero.cds.entaille = 4;
+    selectTarget(s, s.wolves[0].id);
+    castSpell(s, 'charge');
+    assert.equal(castSpell(s, 'entaille').ok, false, 'en recharge : refusé');
+    assert.equal(castSpell(s, 'charge').ok, false);
   });
   test('atteint la cible à travers la vraie forêt', () => {
     const rng = createRng(11);
@@ -299,6 +360,36 @@ describe('loups', () => {
     ev = run(s, 0.5, { x: 0, z: -1 });
     assert.ok(ev.some((e) => e.type === 'bite_miss'));
     assert.equal(s.hero.hp, SOLDAT.pv);
+  });
+  test('reculer tout droit évite des morsures, mais pas toutes', () => {
+    let touche = 0, vide = 0;
+    for (let seed = 0; seed < 60; seed++) {
+      const s = arena([{ x: 0, z: 1.45 }], { passive: false });
+      s.rng = createRng(seed + 1);
+      const w = s.wolves[0];
+      w.mode = 'chase'; w.biteCd = 0; w.yaw = Math.PI;
+      selectTarget(s, w.id);
+      s.hero.vz = -SOLDAT.vitesse * SOLDAT.vitesseRecul;        // il reculait déjà
+      const ev = run(s, 0.6, { x: 0, z: -1 });
+      if (ev.some((e) => e.type === 'bite_miss')) vide++;
+      if (ev.some((e) => e.type === 'hit' && e.target === 'hero')) touche++;
+    }
+    assert.ok(touche >= 15 && vide >= 10, `${touche} morsures, ${vide} dans le vide`);
+  });
+  test('un loup qui rentre chez lui ne saigne plus et ne garde pas le soldat en combat', () => {
+    const s = arena([{ x: 0, z: 2, hp: 200 }]);
+    selectTarget(s, s.wolves[0].id);
+    castSpell(s, 'entaille');
+    run(s, 0.5);
+    assert.ok(s.wolves[0].bleed);
+    s.wolves[0].homeZ = 40;                                     // trop loin de chez lui
+    const ev = run(s, 0.1);
+    assert.ok(ev.some((e) => e.type === 'wolf_return') && ev.some((e) => e.type === 'bleed_end'));
+    assert.equal(s.wolves[0].bleed, null);
+    s.hero.z = -40;
+    run(s, 14);
+    assert.equal(s.hero.inCombat, false);
+    assert.equal(s.wolves[0].hp, s.wolves[0].maxHp);
   });
   test('abandonnent si on les emmène trop loin, et se soignent', () => {
     const s = arena([{ x: 0, z: 3, hp: 100 }]);

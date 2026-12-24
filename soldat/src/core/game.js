@@ -81,7 +81,7 @@ function spawnWolf(state, w, i = 0) {
     modeT: rng.range(1, 5),   // temps restant dans ce mode
     goal: null,
     biteCd: rng.range(0.2, 0.8),
-    bite: null,               // {t, hitAt, dur, landed}
+    bite: null,               // {t, hitAt, dur, landed, elan (vitesse du bond)}
     bleed: null,              // {t (restant), nextTick}
     hurtT: 9,                 // temps depuis le dernier coup reçu
     deadT: 0,
@@ -148,6 +148,11 @@ export function castSpell(state, id) {
       h.queued = { id, t: MEMOIRE_TOUCHE + 0.05 };
       return { ok: true, queued: true };
     }
+    // demandé pendant la Charge : le sort part à l'arrivée
+    if (st.code === 'charge' && h.cds[id] <= MEMOIRE_TOUCHE) {
+      h.queued = { id, t: SORTS.charge.dureeMax - h.charge.t + MEMOIRE_TOUCHE };
+      return { ok: true, queued: true };
+    }
     return { ok: false, code: st.code, reason: st.reason };
   }
   h.cds[id] = s.recharge;
@@ -178,7 +183,7 @@ export function revive(state) {
   if (state.hero.alive) return false;
   Object.assign(state.hero, createHero());
   for (const w of state.wolves) {
-    if (w.mode !== 'dead') { w.bleed = null; goHome(state, w); }
+    if (w.mode !== 'dead') goHome(state, w);
   }
   emit(state, 'hero_revive', { x: state.hero.x, z: state.hero.z });
   return true;
@@ -224,18 +229,19 @@ function stepHero(state, input, dt) {
     h.shield.t -= dt;
     if (h.shield.t <= 0) { h.shield = null; emit(state, 'shield_end', { reason: 'fini' }); }
   }
-  if (h.queued) {
-    h.queued.t -= dt;
-    const { id, t } = h.queued;
-    if (spellStatus(state, id).usable) castSpell(state, id);
-    else if (t <= 0) h.queued = null;
-  }
   if (!h.inCombat && h.hp < h.maxHp) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * SOLDAT.regen * dt);
 
   const target = getTarget(state);
   if (h.targetId != null && !target) nextTarget(state);
   if (h.charge) stepCharge(state, dt);
   else moveHero(state, input, dt);
+  // après le déplacement : un sort gardé pendant la Charge part à l'instant même de l'arrivée
+  if (h.queued) {
+    h.queued.t -= dt;
+    const { id, t } = h.queued;
+    if (spellStatus(state, id).usable) castSpell(state, id);
+    else if (t <= 0) h.queued = null;
+  }
   if (h.whirl) stepWhirl(state, dt);
   else if (!h.charge) stepBlow(state, dt);
 }
@@ -249,6 +255,16 @@ function moveHero(state, input, dt) {
   const l = Math.hypot(ix, iz);
   if (l > 1) { ix /= l; iz /= l; }
   const facing = !h.whirl && t && isFacingTarget(state);
+  if (facing) {
+    // Joystick à peu près vers la cible : il va droit sur elle et s'arrête au contact, sans la pousser ni glisser à côté.
+    // Au-delà d'environ 60° d'écart, le joueur veut se déplacer : le côté et le recul restent libres.
+    const d = dist(h, t) || 1, ux = (t.x - h.x) / d, uz = (t.z - h.z) / d;
+    const droit = ix * ux + iz * uz, vise = clamp((droit / (Math.min(1, l) || 1) - 0.4) / 0.25, 0, 1);
+    const pres = clamp((SOLDAT.portee + 0.7 - d) / 0.6, 0, 1), arret = clamp((SOLDAT.contact + 0.4 - d) / 0.4, 0, 1);
+    const cote = 1 - vise * pres, vers = droit > 0 ? droit * (1 - arret) : droit;
+    ix = (ix - ux * droit) * cote + ux * vers;
+    iz = (iz - uz * droit) * cote + uz * vers;
+  }
   let v = SOLDAT.vitesse;
   if (facing && l > 0.05) {
     const back = Math.abs(angleDiff(yawTo(h, t), Math.atan2(ix, iz)));
@@ -425,6 +441,8 @@ function wake(state, w, delay) {
 
 function goHome(state, w) {
   w.mode = 'return'; w.bite = null; w.goal = null;
+  // il ne saigne plus : sinon il garderait le soldat en combat, de loin, jusqu'à la fin de l'Entaille
+  if (w.bleed) { w.bleed = null; emit(state, 'bleed_end', { targetId: w.id }); }
   if (state.hero.targetId === w.id) selectTarget(state, null, true);
 }
 
@@ -513,6 +531,8 @@ function chase(state, w, d, dt) {
     b.t += dt;
     w.speed = 0;
     if (!b.landed) {
+      // il se jette en avant, plus ou moins fort : reculer évite des morsures, pas toutes
+      if (d > LOUP.arretElan) walk(state, w, h, Math.min(b.elan, (d - LOUP.arretElan) / dt), 6, dt);
       w.yaw = turn(w.yaw, yawTo(w, h), 6 * dt);
       if (b.t >= b.hitAt) {
         b.landed = true;
@@ -524,7 +544,7 @@ function chase(state, w, d, dt) {
     return;
   }
   if (d <= LOUP.portee && w.biteCd <= 0 && Math.abs(angleDiff(w.yaw, yawTo(w, h))) < 0.7) {
-    w.bite = { t: 0, hitAt: LOUP.impact, dur: LOUP.dureeGeste, landed: false };
+    w.bite = { t: 0, hitAt: LOUP.impact, dur: LOUP.dureeGeste, landed: false, elan: rng.range(...LOUP.elan) };
     w.biteCd = rng.range(...LOUP.cadence);
     emit(state, 'bite_start', { id: w.id });
     return;

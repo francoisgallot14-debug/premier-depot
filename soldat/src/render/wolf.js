@@ -158,10 +158,12 @@ function solid(parts, bone, geo, color, o = {}) {
 }
 
 /**
- * Touffe de fourrure : mèche plate et pointue, à facettes.
- * p = racine, n = vers l'extérieur, d = direction, len/wid/thk = taille, lift = écart de la pointe.
+ * Touffe de fourrure : mèche plate et pointue. Elle emprunte la lumière du corps dessous (ses normales) :
+ * on lit une fourrure, pas des écailles.
+ * p = racine, n = vers l'extérieur, d = direction, len/wid/thk = taille, lift = écart de la pointe,
+ * doux = part de la lumière du corps (1 : fondue dans le pelage, 0 : facettes franches).
  */
-function tuft(p, n, d, len, wid, thk, lift, root, tip) {
+function tuft(p, n, d, len, wid, thk, lift, root, tip, doux = 0.45) {
   const dir = d.clone().addScaledVector(n, -d.dot(n)).normalize();
   const s = new THREE.Vector3().crossVectors(n, dir);
   const at = (l, su, nu) => p.clone().addScaledVector(dir, l * len).addScaledVector(s, su * wid).addScaledVector(n, nu);
@@ -175,10 +177,13 @@ function tuft(p, n, d, len, wid, thk, lift, root, tip) {
     const a = i, b = (i + 1) % 4;
     f.push(a, b, b + 4, a, b + 4, a + 4, a + 4, b + 4, 8);
   }
-  const g = new THREE.BufferGeometry();
+  let g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(v.flatMap((q) => [q.x, q.y, q.z]), 3));
   g.setIndex(f);
+  g = g.toNonIndexed();
   g.computeVertexNormals();
+  const N = g.attributes.normal, m = new THREE.Vector3();
+  for (let i = 0; i < N.count; i++) { m.fromBufferAttribute(N, i).lerp(n, doux).normalize(); N.setXYZ(i, m.x, m.y, m.z); }
   const L = len;
   const color = (x, y, z) => {
     const t = ((x - p.x) * dir.x + (y - p.y) * dir.y + (z - p.z) * dir.z) / L;
@@ -291,43 +296,42 @@ function buildParts(C) {
     const back = s.d.clone().multiplyScalar(-1).addScaledVector(DOWN, o.down ?? 0.3);
     if (o.side) back.x += o.side * sign(cos(a));
     const base = o.root || paintBody(s.p, a);
-    const { g, color } = tuft(s.p, s.n, back, len, wid, o.thk ?? 0.03, o.lift ?? 0.05, base, o.tip || base);
+    const { g, color } = tuft(s.p, s.n, back, len, wid, o.thk ?? 0.03, o.lift ?? 0.05, base, o.tip || base, o.doux ?? 0.9);
     const j = o.bone ? null : s.j, b = o.bone || body[floor(j + 1e-6)];
     const w = j == null ? 0 : j - floor(j + 1e-6);
-    solid(parts, b, g, color, { flat: true, outline: o.outline, ...(w > 0.02 ? { blend: { to: body[floor(j + 1e-6) + 1], weight: () => w } } : {}) });
+    solid(parts, b, g, color, { meche: true, outline: o.outline, ...(w > 0.02 ? { blend: { to: body[floor(j + 1e-6) + 1], weight: () => w } } : {}) });
   };
 
-  // ── collier : trois rangs de grosses mèches, plus longues vers le poitrail
-  const rows = [[9.5, 9, 0.27, 0.165, 0.5], [10.7, 9, 0.25, 0.155, 0], [12.0, 9, 0.22, 0.14, 0.5]];
+  // ── collier : deux rangs de grosses mèches, plus longues vers le poitrail
+  const rows = [[9.7, 7, 0.34, 0.25, 0.5], [11.6, 7, 0.30, 0.22, 0]];
   for (const [k, n, len, wid, shift] of rows) {
     for (let i = 0; i < n; i++) {
       const a = (i + shift) / n * PI * 2 + PI / 2;
       const h = sin(a), low = smooth(0.2, -0.9, h);
       if (h > 0.86) continue; // le dessus est pris par l'échine
+      const bord = h < -0.55;  // le trait sombre ne garde que les mèches qui dépassent du corps
       const tip = mix(mix(C.collier, C.dos, smooth(0.2, 0.9, h)), C.poitrail, smooth(0.05, -0.6, h));
       const root = mix(C.flanc, C.collier, 0.2).lerp(mix(C.poitrail, C.collier, 0.55), smooth(-0.2, -0.8, h)).lerp(C.dos, smooth(0.4, 0.95, h));
-      onBody(k + rnd(-0.1, 0.1), a, len * (0.9 + low * 0.35) * rnd(0.92, 1.1), wid * rnd(0.95, 1.1), { down: 0.55 + low * 0.5, lift: 0.055, thk: 0.034, root, tip });
+      onBody(k + rnd(-0.1, 0.1), a, len * (0.9 + low * 0.35) * rnd(0.92, 1.1), wid * rnd(0.95, 1.1), { down: 0.55 + low * 0.5, lift: 0.045, thk: 0.032, root, tip: mix(tip, root, 0.35), outline: bord });
     }
   }
   // ── échine : mèches qui se dressent quand il grogne
   for (const [k, len, wid, deg, bone] of [
-    [12.6, 0.17, 0.085, 0, 'crinN'], [11.9, 0.18, 0.080, 22, 'crinN'], [11.7, 0.18, 0.080, -20, 'crinN'],
-    [10.7, 0.20, 0.090, 3, 'crinG'], [10.0, 0.20, 0.085, 24, 'crinG'], [9.8, 0.20, 0.085, -25, 'crinG'],
-    [8.7, 0.20, 0.090, -4, 'crinD'], [8.0, 0.19, 0.085, 22, 'crinD'], [7.8, 0.19, 0.085, -21, 'crinD'],
+    [12.4, 0.21, 0.13, 9, 'crinN'], [11.6, 0.21, 0.13, -10, 'crinN'],
+    [10.6, 0.23, 0.14, 9, 'crinG'], [9.7, 0.23, 0.14, -10, 'crinG'],
+    [8.7, 0.23, 0.135, 9, 'crinD'], [7.8, 0.22, 0.13, -9, 'crinD'],
   ]) {
-    onBody(k, (90 - deg) * PI / 180, len * rnd(0.92, 1.08), wid, { bone, down: 0.05, lift: 0.035, thk: 0.026, root: C.dos, tip: mix(C.dos, C.bout, 0.7) });
+    onBody(k, (90 - deg) * PI / 180, len * rnd(0.92, 1.08), wid, { bone, down: 0.05, lift: 0.035, thk: 0.026, doux: 0.3, root: C.dos, tip: C.bout });
   }
   // ── quelques mèches sur les flancs, le ventre, la croupe
   for (const s of [1, -1]) {
     const A = (deg) => (s > 0 ? deg : 180 - deg) * PI / 180;
     // manteau sombre du dos : son bord en dents de scie
-    for (const [k, deg, len, wid] of [[8.1, 40, 0.20, 0.13], [7.1, 33, 0.19, 0.13], [5.9, 38, 0.18, 0.13], [4.9, 33, 0.18, 0.13], [3.9, 38, 0.18, 0.13], [2.9, 34, 0.17, 0.12], [2.0, 40, 0.15, 0.11]]) {
-      onBody(k, A(deg), len, wid, { down: 0.55, lift: 0.014, thk: 0.022, root: C.dos, tip: mix(C.dos, C.flanc, 0.25), outline: false });
+    for (const [k, deg, len, wid] of [[8.0, 52, 0.23, 0.17], [6.9, 47, 0.23, 0.17], [5.8, 52, 0.22, 0.17], [4.7, 47, 0.20, 0.16], [3.6, 52, 0.17, 0.14]]) {
+      onBody(k, A(deg), len, wid, { down: 1.1, lift: 0.012, thk: 0.02, tip: mix(C.dos, C.flanc, 0.3), outline: false });
     }
-    onBody(8.0, A(-48), 0.18, 0.11, { down: 0.4, tip: C.ventre });
-    onBody(7.0, A(-60), 0.16, 0.10, { down: 0.45, tip: C.ventre });
-    onBody(6.0, A(-66), 0.15, 0.09, { down: 0.45, tip: C.ventre });
-    onBody(5.0, A(-62), 0.14, 0.085, { down: 0.4, tip: C.ventre });
+    onBody(7.8, A(-52), 0.20, 0.14, { down: 0.4, tip: C.ventre });
+    onBody(6.4, A(-64), 0.18, 0.12, { down: 0.45, tip: C.ventre });
   }
 
   // ── tête
@@ -366,7 +370,7 @@ function buildParts(C) {
     ]) {
       const m = new THREE.Vector3(x * s, y * 0.6, 0.03).normalize();
       const t = tuft(new THREE.Vector3(x * s * 0.95, HY + y, HZ + z), m, new THREE.Vector3(dx * s, dy, dz), len, wid, 0.032, 0.050, C[root], C[tip]);
-      solid(parts, 'head', t.g, t.color, { flat: true });
+      solid(parts, 'head', t.g, t.color, { meche: true });
     }
     ear(parts, s, C);
     // babines : cachent les dents, se retroussent (os « lip »)
@@ -406,7 +410,7 @@ function buildParts(C) {
     const root = paintTail(s.p, a), tip = mix(root, C.bout, smooth(-0.8, -1.05, s.p.z) * 0.9);
     const t = tuft(s.p, s.n, s.d.clone().negate(), len, wid, 0.028, 0.02, root, tip);
     const b = floor(s.j + 1e-6), w = s.j - b;
-    solid(parts, tailChain[b], t.g, t.color, { flat: true, blend: { to: tailChain[b + 1], weight: () => w } });
+    solid(parts, tailChain[b], t.g, t.color, { meche: true, blend: { to: tailChain[b + 1], weight: () => w } });
   }
 
   // ── pattes
@@ -428,7 +432,7 @@ function buildParts(C) {
     const onLeg = (rings, chain, k, a, len, wid, dir, root, tip, lift = 0.03) => {
       const q = surface(rings, k, a), t = tuft(q.p, q.n, dir, len, wid, 0.026, lift, root, tip);
       const b = floor(q.j + 1e-6), w = q.j - b;
-      solid(parts, chain[b], t.g, t.color, { flat: true, ...(w > 0.02 ? { blend: { to: chain[b + 1], weight: () => w } } : {}) });
+      solid(parts, chain[b], t.g, t.color, { meche: true, ...(w > 0.02 ? { blend: { to: chain[b + 1], weight: () => w } } : {}) });
     };
     const V = (x, y, z) => new THREE.Vector3(x * s, y, z);
     // coude et culotte
@@ -527,7 +531,7 @@ function weldOutline(geo, parts) {
   let i = 0;
   for (const p of parts) {
     const end = i + (p.geo.index || p.geo.attributes.position).count;
-    for (; i < end; i++) if (p.flat && p.outline !== false) { n.fromBufferAttribute(S, i).multiplyScalar(TRAIT_MECHES); S.setXYZ(i, n.x, n.y, n.z); }
+    for (; i < end; i++) if ((p.flat || p.meche) && p.outline !== false) { n.fromBufferAttribute(S, i).multiplyScalar(TRAIT_MECHES); S.setXYZ(i, n.x, n.y, n.z); }
   }
 }
 
@@ -622,7 +626,7 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
     x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, speed: 0, yawRate: 0, accel: 0, dip: 0, dipV: 0, slope: 0, bank: 0,
     phase: 0, moving: false, mv: 0, g: [1, 0, 0], lean: 0, bend: 0, tailYaw: 0, tailV: 0, still: 0,
     act: 0, actT: 0, actDur: 0, actN: 0, stomp: 9, biteSide: 1, lunge: 0.4, wasBite: false,
-    flT: 9, flK: 0, flX: 0, flZ: 0, flNew: false, flash: 0, flashShown: 0, dissolve: 0, side: 1,
+    flT: 9, flK: 0, flX: 0, flZ: 0, flNew: false, flash: 0, flashShown: 0, dissolve: 0, nait: 1, fixe: 0, side: 1,
     shake: 0, crumple: 0, hx: 0, hy: 1.4, hz: 0, headReady: false,
   };
 
@@ -640,7 +644,7 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
     }
     rig.group.visible = true;
     rig.mesh.castShadow = true;
-    setDissolve(0);
+    setDissolve(1 - st.nait);
     rig.setFlash(0); st.flashShown = 0;
     if (w.mode === 'dead') setFall();
   }
@@ -844,7 +848,8 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
       st.x = w.x; st.z = w.z; st.y = group.position.y; st.hx = st.hz = 0; st.hy = 1.5 * st.size;
       return;
     }
-    if (st.fresh || (st.mode === 'dead' && w.mode !== 'dead') || hypot(w.x - st.x, w.z - st.z) > 2.5) reset(w, map);
+    if (st.mode === 'dead' && w.mode !== 'dead') { st.nait = st.fresh ? 1 : 0; reset(w, map); } // hors de vue : déjà là quand on arrive
+    else if (st.fresh || hypot(w.x - st.x, w.z - st.z) > 2.5) reset(w, map);
     if (st.flNew) { // coup reçu : le corps part à l'opposé du soldat
       st.flNew = false; st.flT = 0;
       const h = state?.hero, d = h ? atan2(w.x - h.x, w.z - h.z) - w.yaw : PI;
@@ -867,6 +872,9 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
     st.vx += rx * b / dt; st.vz += rz * b / dt;
     st.speed = hypot(st.vx, st.vz);
     st.yawRate += (clamp(wrap(w.yaw - st.yaw) / dt, -14, 14) - st.yawRate) * ease(18, dt);
+    const guette = w.mode === 'alert' || w.mode === 'chase';
+    if (guette) cur.look = clamp(cur.look - wrap(w.yaw - st.yaw), -1.2, 1.2); // le corps tourne, le regard reste sur le soldat
+    st.fixe += ((guette ? 1 : 0) - st.fixe) * ease(14, dt);
     st.yaw = w.yaw;
     st.accel += ((st.speed - oldSpeed) / dt - st.accel) * ease(12, dt);
     const S = st.size;
@@ -880,7 +888,7 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
     group.rotation.y = st.yaw;
 
     // éclair et choc
-    st.flash *= exp(-15 * dt);
+    st.flash *= exp(-25 * dt);
     if (st.flash < 0.01) st.flash = 0;
     if (st.flash !== st.flashShown) { st.flashShown = st.flash; rig.setFlash(st.flash); }
 
@@ -891,6 +899,10 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
       rig.mesh.castShadow = gone < 0.45;
       rig.group.visible = gone < 1;
       if (gone >= 1) return;
+    } else if (st.nait < 1) { // il réapparaît comme il a disparu, en plus vif
+      st.nait = min(1, st.nait + dt / 0.45);
+      setDissolve(1 - st.nait);
+      rig.mesh.castShadow = st.nait > 0.55;
     }
 
     mood(w, state, dt);
@@ -986,7 +998,8 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
     B.neck.position.z = REPOS.neck.z - REPOS.chest.z + reach * 0.5;
 
     // cou et tête
-    const look = cur.look * bp + st.bend * 0.6 * bp - fl * 0.55 * st.flX;
+    // en virage la tête devance le corps ; s'il fixe le soldat, elle compense au contraire la torsion du poitrail
+    const look = cur.look * bp + st.bend * lerp(0.6, -0.4, st.fixe) * bp - fl * 0.55 * st.flX;
     const trunk = pitch + chest;
     let neck = cur.neck + bite.neck - fl * 0.25 - chest * 0.55 - run * 0.10 * cos(P - 1.15) + walk * 0.05 * cos(2 * P) + calm * 0.02 * sin(t * 1.7 + me) + cur.sit * 0.10;
     let head = cur.head + bite.head - fl * 0.28 + run * 0.05 * cos(P - 0.4) + walk * 0.03 * cos(2 * P + 0.7);
@@ -1067,7 +1080,7 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
       if (e.type === 'hit' && e.target === st.id) {
         const soft = e.source === 'saignement';
         const k = soft ? 0.3 : e.source === 'entaille' ? 1.15 : e.source === 'tourbillon' ? 0.75 : 0.9;
-        st.flash = max(st.flash, soft ? 0.28 : 0.72);
+        st.flash = max(st.flash, soft ? 0.22 : 0.5);
         if (st.flT > 0.18 || k > st.flK) { st.flNew = true; st.flK = e.kill ? 1.2 : k; }
       }
     },

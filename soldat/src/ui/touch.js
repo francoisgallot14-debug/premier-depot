@@ -27,11 +27,13 @@ const TOUCHES = {
  *   onStick?: (s: {active:boolean, x0:number, y0:number, x:number, y:number}) => void,
  *   onMove?: (x:number, y:number) => void,
  *   onDrag?: (dx:number, dy:number) => void, onDragEnd?: () => void,
- *   onPinch?: (factor:number) => void, onTap?: (x:number, y:number) => void,
+ *   onPinch?: (factor:number) => void, onPress?: (x:number, y:number) => any, onTap?: (x:number, y:number, press:any) => void,
  *   onSpellKey?: (index:number) => void, onNextTarget?: () => void, onMenu?: () => void,
  * }} on
  *   onMove : joystick ou clavier, x vers la droite, y vers le HAUT, longueur 0 à 1.
  *   onStick : pour le dessin (base x0,y0 et bouton x,y, en pixels écran). Le même objet est réutilisé.
+ *   onPress : un doigt se pose ; ce qu'il renvoie est rendu à onTap si le toucher est bref. On sait ainsi ce qui
+ *     était sous le doigt quand il s'est posé, même si la caméra a tourné depuis.
  *   onPinch : facteur > 1 quand les doigts s'écartent (ou molette vers l'avant).
  */
 export function createTouch(surface, on = {}) {
@@ -43,6 +45,7 @@ export function createTouch(surface, on = {}) {
   const clavier = new Set();
   const stop = new AbortController();
   let doigtManche = null, pince = 0, ecart0 = 0, actif = true;
+  let attente = null;                  // pouce resté sur le joystick pendant un menu : {id, type, x0, y0}
 
   const ecoute = (el, type, f, opts) => el.addEventListener(type, f, { signal: stop.signal, ...opts });
   const bloque = (e) => { if (e.cancelable) e.preventDefault(); };
@@ -82,6 +85,22 @@ export function createTouch(surface, on = {}) {
     bouge(d ? (dx / d) * v : 0, d ? (-dy / d) * v : 0);
     on.onStick?.(manche);
   }
+  function prendsManche(p, x0, y0) {
+    p.role = 'manche';
+    doigtManche = p;
+    manche.active = true;
+    manche.x0 = x0; manche.y0 = y0; manche.x = p.x; manche.y = p.y;
+    on.onStick?.(manche);
+  }
+  /** Le menu se ferme (ou le soldat se relève) et le pouce n'a pas quitté le joystick : il le reprend. */
+  function reprends(e) {
+    if (!attente || !actif || e.pointerId !== attente.id || doigtManche) return;
+    const p = { id: e.pointerId, type: attente.type, x: e.clientX, y: e.clientY, sx: 0, sy: 0, t0: -1e9, loin: Infinity, glisse: false };
+    doigts.set(p.id, p);
+    prendsManche(p, attente.x0, attente.y0);
+    attente = null;
+    lisManche();
+  }
   function lacheManche() {
     doigtManche = null;
     manche.active = false;
@@ -103,13 +122,11 @@ export function createTouch(surface, on = {}) {
     if (!actif || doigts.has(e.pointerId)) return;
     if (e.pointerType === 'mouse' && e.button > 2) return;
     bloque(e);
+    if (!document.hasFocus()) window.focus();     // dans un cadre : sans ça, le clavier ne revient pas
     const p = { id: e.pointerId, type: e.pointerType, role: 'cam', x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: e.timeStamp, loin: 0, glisse: false };
+    p.vu = on.onPress?.(p.x, p.y);
     if (!doigtManche && e.button !== 2 && on.inStickZone?.(p.x, p.y, p.type)) {
-      p.role = 'manche';
-      doigtManche = p;
-      manche.active = true;
-      manche.x0 = manche.x = p.x; manche.y0 = manche.y = p.y;
-      on.onStick?.(manche);
+      prendsManche(p, p.x, p.y);
     } else {
       cams.push(p);
       if (cams.length === 2) { ecart0 = ecart(); pince = 0; }
@@ -120,7 +137,7 @@ export function createTouch(surface, on = {}) {
 
   function suit(e) {
     const p = doigts.get(e.pointerId);
-    if (!p) return;
+    if (!p) { reprends(e); return; }
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     if (!dx && !dy) return;
     p.x = e.clientX; p.y = e.clientY;
@@ -154,21 +171,24 @@ export function createTouch(surface, on = {}) {
     if (!p) return;
     doigts.delete(id);
     if (p.role === 'manche') lacheManche(); else retireCam(p);
-    if (net && t - p.t0 < T.tapMs && p.loin < T.tapPx) on.onTap?.(p.x, p.y);
+    if (net && t - p.t0 < T.tapMs && p.loin < T.tapPx) on.onTap?.(p.x, p.y, p.vu);
   }
   function lacheTout() {
+    attente = null;
     for (const id of [...doigts.keys()]) leve(id, false, 0);
     if (clavier.size) { clavier.clear(); lisClavier(); }
   }
 
   ecoute(surface, 'pointerdown', pose);
   ecoute(window, 'pointermove', suit);
-  ecoute(window, 'pointerup', (e) => { suit(e); leve(e.pointerId, true, e.timeStamp); });
-  ecoute(window, 'pointercancel', (e) => leve(e.pointerId, false, 0));
+  const oublie = (e) => { if (attente?.id === e.pointerId) attente = null; };
+  ecoute(window, 'pointerup', (e) => { oublie(e); suit(e); leve(e.pointerId, true, e.timeStamp); });
+  ecoute(window, 'pointercancel', (e) => { oublie(e); leve(e.pointerId, false, 0); });
   ecoute(surface, 'lostpointercapture', (e) => leve(e.pointerId, false, 0));
   // Un premier doigt « principal » veut dire qu'aucun autre n'est posé : on oublie ceux qu'on aurait ratés
   ecoute(window, 'pointerdown', (e) => {
     if (!e.isPrimary || e.pointerType === 'mouse') return;
+    attente = null;
     for (const p of [...doigts.values()]) if (p.type === e.pointerType && p.id !== e.pointerId) leve(p.id, false, 0);
   }, { capture: true });
 
@@ -210,8 +230,15 @@ export function createTouch(surface, on = {}) {
     /** Rôle de chaque doigt posé, pour les essais. */
     roles: () => [...doigts.values()].map((p) => p.role),
     releaseAll: lacheTout,
-    /** Coupe ou rend la main (titre, menu, mort). Couper lâche tout. */
-    setEnabled(v) { if (!v) lacheTout(); actif = !!v; },
+    /** Coupe ou rend la main (titre, menu, mort). Couper lâche tout, mais on se souvient du pouce posé sur le joystick. */
+    setEnabled(v) {
+      if (!v && actif) {
+        const p = doigtManche, garde = p && p.type !== 'mouse' ? { id: p.id, type: p.type, x0: manche.x0, y0: manche.y0 } : null;
+        lacheTout();
+        attente = garde;
+      }
+      actif = !!v;
+    },
     get enabled() { return actif; },
     dispose() { lacheTout(); stop.abort(); },
   };

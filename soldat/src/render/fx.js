@@ -271,10 +271,11 @@ function createTrail(scene) {
         vec3 doux, vif;
         if (vInf.y > 1.5) {                                  // sillage de la Charge : ruban de vent, symétrique
           float w = abs(v - 0.5) * 2.0;
-          a = clamp(0.5 - (w - f * smoothstep(-0.03, 0.30, u) * (1.0 - 0.5 * u)) / (px * 2.0), 0.0, 1.0) * step(0.34, h1(m + 21.0));
+          m = floor(w * 6.5); cut = 0.40 + 0.60 * h1(m + 3.0);   // mêmes mèches des deux côtés
+          a = (1.0 - smoothstep(0.55, 1.0, w / (f * (1.0 - 0.5 * u) + 1e-3))) * step(0.34, h1(m + 21.0)) * smoothstep(0.0, 0.22, u);
           k = step(0.62, h1(m + 5.0));
           doux = vec3(0.93, 0.86, 0.70); vif = vec3(1.0, 0.99, 0.95);
-          a *= mix(0.45, 0.9, k) * (1.0 - u * u);
+          a *= mix(0.40, 0.75, k) * (1.0 - u * u);
         } else {                                             // croissant : plein à la pointe, il s'affine vers la garde
           float lo = mix(1.0, mix(0.10, 0.90, pow(u, 0.7)), f), hi = 1.0 - 0.12 * u * u;
           a = clamp(0.5 - (lo - v) / px, 0.0, 1.0) * clamp(0.5 - (v - hi) / px, 0.0, 1.0);
@@ -389,12 +390,12 @@ function createTargetRing(scene) {
         // loin : fin, pâle, en pointillés. À portée : plein, épais, avec 4 crans qui tournent.
         float n = 14.0, dash = abs(fract(an * n) - 0.5) * 2.0;
         float gap = (dash - 0.56) / n * 3.14159;
-        float th = mix(max(0.030, px * 0.9), max(0.085, px * 1.6), uReach) + 0.05 * pop;
+        float th = mix(max(0.030, px * 1.6), max(0.085, px * 1.6), uReach) + 0.05 * pop;
         float d = abs(r - R) - th;
         float loin = bord(max(d, gap), px), plein = bord(d, px);
         float cran = abs(fract((an + uT * 0.05) * 4.0) - 0.5) / 4.0 * 6.28318 * r;
         float dent = max(cran - (r - 0.70) * 0.62, r - 0.95);
-        float a = mix(loin * 0.72, max(plein, bord(dent, px)), uReach);
+        float a = mix(loin * mix(0.78, 0.95, smoothstep(0.02, 0.05, px)), max(plein, bord(dent, px)), uReach);
         float ombre = mix(bord(max(d - 0.02, gap - 0.012), px) * 0.30, max(bord(d - 0.045, px), bord(dent - 0.04, px)) * 0.62, uReach);
         vec3 pale = vec3(0.98, 0.96, 0.88);
         vec3 vif = mix(vec3(1.0, 0.36, 0.16), vec3(1.0, 0.90, 0.62), bord(abs(r - R - 0.02) - th * 0.38, px));
@@ -676,7 +677,7 @@ const STYLE = {
   auto: { s: 0.86, vie: 0.95, monte: 26 },
   tourbillon: { s: 0.80, vie: 0.8, monte: 24 },
   entaille: { s: 1, vie: 1.1, monte: 30 },
-  saignement: { s: 0.62, vie: 0.8, monte: 20 },
+  saignement: { s: 0.85, vie: 0.9, monte: 22 },
   morsure: { s: 0.92, vie: 1, monte: -26 },          // négatif : il tombe (c'est toi qui perds des PV)
   absorbe: { s: 0.76, vie: 0.9, monte: -22 },
   alerte: { s: 1, vie: 0.95, monte: 6 },
@@ -860,7 +861,7 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
     const top = y + 1.42 * size;
     if (e.source === 'saignement') {
       drops(e.x + HX.dx * 0.25, y + 0.7 * size, e.z + HX.dz * 0.25, 5, 1.2);
-      number('saignement', String(e.amount), e.x, top - 0.25, e.z, { side: 34, follow: e.target });
+      number('saignement', String(e.amount), e.x, top - 0.2, e.z, { side: 50, follow: e.target });
     } else if (e.source === 'entaille') {
       const o = add(SLASH, e.x + HX.dx * k * 0.6, cy + 0.05, e.z + HX.dz * k * 0.6, 0.84, 0.94, 0.42, C.sang);
       P[o + ROT] = -0.62 + rr(-0.12, 0.12); P[o + ASP] = 0.34;
@@ -1101,14 +1102,15 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
     if (!c) return;
     chargeT += dt;
     const y = map.height(h.x, h.z), V = SORTS.charge.vitesse;
-    const every = eco ? 0.026 : 0.016;
+    const every = eco ? 0.05 : 0.032;
     while (chargeT > every) {
       chargeT -= every;
-      const side = rr(-1, 1), hgt = rr(0.15, 1.9), back = rr(0, 0.5);
-      const x = h.x - c.dx * back + c.dz * side * 0.95, z = h.z - c.dz * back - c.dx * side * 0.95;
-      const o = add(LINE, x, y + hgt, z, 0.042, 0.024, rr(0.18, 0.28), C.creme, 0.95);
+      // le vent file de chaque côté, au ras du sol : jamais devant le visage ni sur le loup
+      const side = (rand() < 0.5 ? -1 : 1) * rr(0.7, 1.3), hgt = rr(0.1, 0.9), back = rr(0, 0.5);
+      const x = h.x - c.dx * back + c.dz * side, z = h.z - c.dz * back - c.dx * side;
+      const o = add(LINE, x, y + hgt, z, 0.03, 0.016, rr(0.18, 0.28), C.creme, 0.5);
       vel(o, c.dx * V * 0.25, 0, c.dz * V * 0.25); P[o + VROT] = rr(5, 8); P[o + ASP] = 7;
-      if (rand() < 0.62) {
+      for (let i = 0; i < (rand() < 0.24 ? 2 : 1); i++) {
         const p = add(PUFF, h.x - c.dx * 0.3 + rr(-0.25, 0.25), y + 0.12, h.z - c.dz * 0.3 + rr(-0.25, 0.25), 0.12, rr(0.28, 0.46), rr(0.35, 0.6), C.terre, 0.92);
         vel(p, -c.dx * 1.5 + rr(-1, 1), rr(0.4, 1.4), -c.dz * 1.5 + rr(-1, 1), 0, 3.5);
       }

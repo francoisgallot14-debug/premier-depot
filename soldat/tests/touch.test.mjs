@@ -108,12 +108,16 @@ test('quatre sorts enchaînés pendant que le joystick est tenu', { skip }, asyn
 test('toucher bref : vise un loup, même dans la zone du joystick ou pendant la course', { skip }, async () => {
   await pose(1, 120, 250); await leve(1);
   let s = await lis();
-  assert.deepEqual(s.journal, [{ t: 'tap', x: 120, y: 250 }]);
+  assert.deepEqual(s.journal, [{ t: 'tap', x: 120, y: 250, pose: '120,250' }]);
   assert.deepEqual([s.move.x, s.move.y], [0, 0]);
   await pose(1, 100, 290); await glisse(1, 130, 250);
   await pose(2, 520, 150); await leve(2);
   s = await lis();
-  assert.deepEqual(s.journal.at(-1), { t: 'tap', x: 520, y: 150 });
+  assert.deepEqual(s.journal.at(-1), { t: 'tap', x: 520, y: 150, pose: '520,150' });
+  // le doigt a un peu glissé : le jeu reçoit aussi ce qui était dessous quand il s'est posé
+  await pose(2, 520, 150); await glisse(2, 526, 150, 1); await leve(2);
+  s = await lis();
+  assert.deepEqual(s.journal.at(-1), { t: 'tap', x: 526, y: 150, pose: '520,150' });
   assert.ok(Math.hypot(s.move.x, s.move.y) > 0.6);
   // un appui long n'est pas un toucher
   await leve(1);
@@ -172,6 +176,45 @@ test('rien ne reste coincé : annulation, perte de focus, rotation de l’écran
   const [cx, cy] = await centre('.manche-base');
   assert.ok(Math.hypot(cx - 110, cy - 600) < 1.5, `base du joystick en ${cx},${cy}`);
   await leve(1);
+});
+
+test('le pouce resté sur le joystick pendant le menu ou la mort le reprend dès qu’il bouge', { skip }, async () => {
+  await pose(1, 100, 290); await glisse(1, 100, 230);
+  await page.evaluate(() => __ui.openMenu());
+  await glisse(1, 104, 230);
+  let s = await lis();
+  assert.deepEqual([s.move.y, s.roles.length], [0, 0], 'rien pendant le menu');
+  await page.evaluate(() => __ui.closeMenu());
+  assert.equal((await lis()).move.y, 0, 'rien tant que le pouce ne bouge pas');
+  await glisse(1, 101, 231, 1);
+  s = await lis();
+  assert.ok(s.move.y > 0.9, JSON.stringify(s.move));
+  assert.deepEqual(s.roles, ['manche']);
+  await leve(1);
+  s = await lis();
+  assert.deepEqual([s.move.x, s.move.y, s.roles.length], [0, 0, 0]);
+  assert.ok(!s.journal.some((e) => e.t === 'tap'));
+  // levé pendant le menu : il est oublié
+  await pose(1, 100, 290); await glisse(1, 100, 230);
+  await page.evaluate(() => __ui.openMenu()); await leve(1); await page.evaluate(() => __ui.closeMenu());
+  await pose(1, 600, 150); await glisse(1, 640, 150); await leve(1);
+  assert.deepEqual((await lis()).move, { x: 0, y: 0 });
+});
+
+test('un toucher ne traverse jamais l’écran qui se ferme', { skip }, async () => {
+  await ouvre(390, 844);
+  const sorts = async () => (await lis()).journal.filter((e) => e.t === 'sort');
+  for (const dx of [-45, 0, 45]) {                              // « Jouer » est juste au-dessus de la barre de sorts
+    await page.evaluate(() => __ui.showTitle()); await page.waitForTimeout(450);
+    const [x, y] = await centre('.jouer');
+    await pose(1, x + dx, y); await leve(1); await page.waitForTimeout(60);
+    assert.equal((await lis()).ecran, 'jeu');
+    assert.deepEqual(await sorts(), [], `à ${dx} px du centre`);
+  }
+  await page.evaluate(() => __ui.openMenu()); await page.waitForTimeout(450);
+  await pose(1, ...(await centre('.sort[data-sort="bouclier"]'))); await leve(1); await page.waitForTimeout(60);   // la barre, sous le voile du menu
+  assert.equal((await lis()).ecran, 'jeu');
+  assert.deepEqual(await sorts(), []);
 });
 
 test('boutons : taille, écart, tout tient à l’écran, dans les 5 formats', { skip }, async () => {

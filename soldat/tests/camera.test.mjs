@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { createCameraRig, CAMERA } from '../src/render/camera.js';
 import { pickWolf } from '../src/render/picking.js';
-import { groundHeight, angleDiff, createRng } from '../src/core/index.js';
+import { groundHeight, angleDiff, createRng, SOLDAT } from '../src/core/index.js';
 
 const MAP = { height: groundHeight };
 const PLAT = { height: () => 0 };
@@ -16,7 +16,7 @@ const clampAbs = (v, m) => Math.max(-m, Math.min(m, v));
 function fake(hero = {}, wolves = [], map = PLAT) {
   return {
     map, kills: 0,
-    hero: { x: 0, z: 0, yaw: 0, hp: 160, maxHp: 160, alive: true, targetId: null, inCombat: false, charge: null, whirl: null, ...hero },
+    hero: { x: 0, z: 0, yaw: 0, hp: 160, maxHp: 160, alive: true, targetId: null, inCombat: false, charge: null, whirl: null, speed: SOLDAT.vitesse, ...hero },
     wolves: wolves.map((w, i) => ({ id: i + 1, mode: 'chase', size: 1, ...w })),
   };
 }
@@ -174,6 +174,18 @@ describe('limites', () => {
       assert.ok(visible(camera, { x: 0, z: 14 }), 'un loup à 14 m devant se voit');
     }
   });
+  test('mort : le corps couché est entier dans l’image', () => {
+    for (const taille of [PAYSAGE, PORTRAIT]) for (const yaw of [0, 1.6, 3.1, -1.6]) {
+      const { rig, camera } = setup(taille);
+      const s = fake({ yaw }), h = s.hero;
+      rig.snap(s); run(rig, s, 0.5, 60);
+      h.alive = false; run(rig, s, 4, 60);
+      for (const d of [0.1, -1.7]) {   // des pieds au casque : il tombe en arrière
+        const p = screen(camera, Math.sin(yaw) * d, 0.2, Math.cos(yaw) * d);
+        assert.ok(Math.abs(p.x) < 0.8 && Math.abs(p.y) < 0.8, `${taille} ${yaw} ${d} : ${p.x.toFixed(2)}, ${p.y.toFixed(2)}`);
+      }
+    }
+  });
   test('relève : la caméra revient d’un coup derrière lui', () => {
     const { rig, camera } = setup();
     const s = fake({ x: 30, z: 20 });
@@ -220,6 +232,28 @@ describe('la cible hors de l’image', () => {
       });
     }
   }
+  // Le loup est-il derrière le dos du soldat, vu de la caméra ?
+  const derriere = (camera, h, w) => {
+    const a = screen(camera, h.x, 0.9, h.z), b = screen(camera, w.x, 0.6, w.z), haut = screen(camera, h.x, 1.75, h.z).y;
+    const large = 0.4 * camera.projectionMatrix.elements[0] / camera.position.distanceTo(new Vector3(h.x, 1, h.z));
+    return Math.abs(b.x - a.x) < large && b.y < haut;
+  };
+  for (const taille of [PAYSAGE, PORTRAIT]) {
+    test(`${taille[0]}x${taille[1]} : en approchant tout droit, ou au bout d’une Charge, le loup n’est pas caché par le soldat`, () => {
+      for (const [v, charge] of [[5.2, null], [21, { t: 0 }]]) {
+        const { rig, camera } = setup(taille);
+        const s = fake({ yaw: 0, targetId: 1 }, [{ x: 0, z: 14, mode: 'idle' }]), h = s.hero, w = s.wolves[0];
+        rig.snap(s); run(rig, s, 0.4, 60);
+        h.charge = charge;
+        let cache = 0;
+        run(rig, s, 4, 60, { x: 0, y: charge ? 0 : 1 }, (t, dt) => {
+          if (w.z - h.z > 2) h.z += v * dt; else h.charge = null;
+          if (w.z - h.z < 7 && derriere(camera, h, w)) cache += dt;
+        });
+        assert.ok(cache < 0.1, `${charge ? 'Charge' : 'approche'} : caché ${cache.toFixed(2)} s`);
+      }
+    });
+  }
   test('hors combat, ou si le joueur vient de glisser, ou s’il fuit : elle ne s’en mêle pas', () => {
     const w = { x: 0, z: -6 };
     const a = setup(), sa = fake({ targetId: 1, inCombat: false }, [w]);
@@ -247,7 +281,7 @@ describe('toucher un loup', () => {
     const { s, camera } = view([{ x: 2, z: 12 }]);
     const [x, y] = at(camera, s.wolves[0]);
     assert.equal(pickWolf(s, camera, x, y, W, H), 1);
-    assert.equal(pickWolf(s, camera, x + 40, y, W, H), 1);
+    assert.equal(pickWolf(s, camera, x + 52, y, W, H), 1);
     assert.equal(pickWolf(s, camera, x - 25, y + 30, W, H), 1);
     assert.equal(pickWolf(s, camera, x + 120, y, W, H), null);
   });
@@ -263,6 +297,13 @@ describe('toucher un loup', () => {
     const b = view([{ x: -3, z: 8 }, { x: 3, z: 6 }]);
     assert.equal(pickWolf(b.s, b.camera, ...at(b.camera, b.s.wolves[0]), W, H), 1);
     assert.equal(pickWolf(b.s, b.camera, ...at(b.camera, b.s.wolves[1]), W, H), 2);
+  });
+  test('la cible actuelle laisse passer un autre loup sous le doigt, mais reste choisie si elle est seule', () => {
+    const { s, camera } = view([{ x: 0, z: 3.4 }, { x: 0.3, z: 4.6 }, { x: 5, z: 5 }]);
+    const doigt = at(camera, s.wolves[1], 0.9);
+    assert.equal(pickWolf(s, camera, ...doigt, W, H), 1);
+    assert.equal(pickWolf(s, camera, ...doigt, W, H, 1), 2);
+    assert.equal(pickWolf(s, camera, ...at(camera, s.wolves[2]), W, H, 3), 3);
   });
   test('ni mort, ni derrière la caméra, ni trop loin', () => {
     const a = view([{ x: 0, z: 6, mode: 'dead' }]);
