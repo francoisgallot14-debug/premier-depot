@@ -18,7 +18,9 @@ Style dessin animé, en 3D fluide. Hors ligne. Aucune pub, aucun achat.
 - **C'est le joueur qui s'oriente.** Cibler un loup ne tourne ni le soldat ni la caméra. Mal orienté (plus de 70° d'écart), il ne tape pas,
   et le jeu dit « **Tu ne lui fais pas face** ».
 - Un **bouton à droite**, au-dessus du joystick droit, passe d'une cible à l'autre.
-- Personne n'est obligé de se battre : on peut ralentir sa cible et **fuir**.
+- Personne n'est obligé de se battre : on peut **fuir**. Un loup sprinte 2 secondes puis s'essouffle : en courant droit devant, on le sème ; en reculant, non.
+- À plus de 9 m pendant 2,5 s sans aucun coup, il perd la trace et rentre. Tant qu'il est entravé ou qu'il saigne, il suit : on peut donc le **kiter**.
+- L'épée porte plus loin (2,6 m) que ses crocs (1,8 m) : ralenti par les bolas, on peut le frapper en reculant sans être mordu.
 - On **touche un loup** : il devient la cible et le soldat se met en **position de combat**.
 - **Trop loin**, il ne se passe rien. **À portée**, il attaque tout seul.
 - Les loups attaquent si on s'approche. Ceux d'une même meute viennent s'aider.

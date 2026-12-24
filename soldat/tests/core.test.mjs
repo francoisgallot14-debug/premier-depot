@@ -260,15 +260,15 @@ describe('Bolas', () => {
     assert.ok(ev.some((e) => e.type === 'bolas_throw') && !w.slow);
     ev.push(...run(s, 0.7));
     assert.ok(w.slow && ev.some((e) => e.type === 'slow_start') && hits(ev, 'bolas').length === 1);
-    s.hero.z = -60; w.homeZ = 0;
+    s.hero.z = -60; w.homeZ = 0; w.souffle = 0;
     run(s, 0.3);
     assert.ok(Math.abs(w.speed - LOUP.vitesseCourse * SORTS.bolas.vitesseCible) < 0.05, `${w.speed} m/s`);
     w.homeZ = w.z;
     const t0 = s.time;
     while (w.slow && s.time < 20) { w.homeZ = w.z; run(s, DT); }
     assert.ok(Math.abs(s.time - t0 - (SORTS.bolas.duree - 0.55)) < 0.5, `${s.time - t0}`);
-    run(s, 0.2);
-    assert.ok(w.speed > LOUP.vitesseCourse * 0.95);
+    run(s, 0.1);
+    assert.ok(w.mode === 'chase' && w.speed > LOUP.vitesseCourse * 0.95, 'il repart ; l’entrave ne lui a pas fait perdre la trace');
   });
   test('trop loin : ne part pas ; loup mort ou reparti : plus de corde', () => {
     const s = arena([{ x: 0, z: 17 }]);
@@ -528,20 +528,60 @@ describe('loups', () => {
     assert.ok(ev.some((e) => e.type === 'bite_miss'));
     assert.equal(s.hero.hp, SOLDAT.pv);
   });
-  test('s’enfuir évite des morsures, mais pas toutes', () => {
-    let touche = 0, vide = 0;
-    for (let seed = 0; seed < 60; seed++) {
-      const s = arena([{ x: 0, z: 1.3 }], { passive: false });
-      s.rng = createRng(seed + 1);
-      const w = s.wolves[0];
-      w.mode = 'chase'; w.biteCd = 0; w.yaw = Math.PI;
-      selectTarget(s, w.id);
-      s.hero.yaw = Math.PI; s.hero.vz = -SOLDAT.vitesse;
-      const ev = run(s, 0.6, AVANCE);
-      if (ev.some((e) => e.type === 'bite_miss')) vide++;
-      if (ev.some((e) => e.type === 'hit' && e.target === 'hero')) touche++;
-    }
-    assert.ok(touche >= 15 && vide >= 10, `${touche} morsures, ${vide} dans le vide`);
+  test('reculer évite des morsures, mais pas toutes ; courir les évite presque toutes', () => {
+    // `v` : sa vitesse au moment où le loup ouvre la gueule
+    const essai = (yaw, ordre, v) => {
+      let touche = 0, vide = 0;
+      for (let seed = 0; seed < 60; seed++) {
+        const s = arena([{ x: 0, z: 1.6 }], { passive: false });
+        s.rng = createRng(seed + 1);
+        const w = s.wolves[0];
+        w.mode = 'chase'; w.biteCd = 0; w.yaw = Math.PI;
+        selectTarget(s, w.id);
+        s.hero.yaw = yaw; s.hero.vz = -v;
+        const ev = run(s, 0.6, ordre);
+        if (ev.some((e) => e.type === 'bite_miss')) vide++;
+        if (ev.some((e) => e.type === 'hit' && e.target === 'hero')) touche++;
+      }
+      return { touche, vide };
+    };
+    const recul = essai(0, { avance: -1 }, SOLDAT.vitesse * SOLDAT.vitesseRecul), course = essai(Math.PI, AVANCE, 0);
+    assert.ok(recul.touche >= 15 && recul.vide >= 10, `en reculant : ${recul.touche} morsures, ${recul.vide} dans le vide`);
+    assert.ok(course.vide >= 40 && course.touche < recul.touche, `en courant : ${course.touche} morsures, ${course.vide} dans le vide`);
+  });
+  test('il sprinte 2 s puis s’essouffle : le soldat le sème en courant, pas en reculant', () => {
+    const poursuite = (yaw, ordre, t = 6) => {
+      const s = arena([{ x: 0, z: 4 }], { passive: true }), w = s.wolves[0];
+      w.mode = 'chase'; w.homeZ = -18;
+      s.hero.yaw = yaw;
+      const ecarts = [];
+      for (let i = 0; i < t; i++) { run(s, 1, ordre); ecarts.push(Math.hypot(w.x - s.hero.x, w.z - s.hero.z)); }
+      return ecarts;
+    };
+    const fuit = poursuite(Math.PI, AVANCE), recule = poursuite(0, { avance: -1 });
+    assert.ok(fuit[1] < fuit[0] - 0.3, `il gagne d’abord du terrain : ${fuit}`);
+    assert.ok(fuit[5] > fuit[1] + 3.5, `puis il décroche : ${fuit}`);
+    assert.ok(recule[5] < 2.6, `reculer ne suffit pas : ${recule}`);
+  });
+  test('trop loin trop longtemps : il perd la trace et rentre, sauf s’il est entravé ou vient d’être touché', () => {
+    const loin = () => { const s = arena([{ x: 0, z: 3 }]), w = s.wolves[0]; w.mode = 'chase'; w.souffle = 0; return { s, w, tient: (t) => { const ev = []; for (let k = 0; k < t / DT; k++) { s.hero.z = w.z - LOUP.semeA - 1; w.homeZ = w.z; ev.push(...run(s, DT)); } return ev; } }; };
+    const a = loin();
+    a.tient(LOUP.semeEn - 0.2);
+    assert.equal(a.w.mode, 'chase');
+    assert.ok(a.tient(0.4).some((e) => e.type === 'wolf_return'));
+    const b = loin();
+    b.w.slow = { t: 6 };
+    b.tient(5);
+    assert.equal(b.w.mode, 'chase', 'entravé, il suit encore');
+    const c = loin();
+    c.w.bleed = { t: 5.5, nextTick: 1 };
+    c.tient(5);
+    assert.equal(c.w.mode, 'chase', 'tant qu’il saigne, il suit la piste');
+    const d = loin();
+    d.tient(2);
+    d.s.hero.z = d.w.z - 3; run(d.s, DT);
+    d.tient(2);
+    assert.equal(d.w.mode, 'chase', 'se rapprocher remet le compte à zéro');
   });
   test('un loup qui rentre chez lui ne saigne plus et ne garde pas le soldat en combat', () => {
     const s = arena([{ x: 0, z: 2, hp: 200 }]);
@@ -564,7 +604,7 @@ describe('loups', () => {
     s.hero.z = -40;
     const ev = run(s, 20);
     assert.ok(ev.some((e) => e.type === 'wolf_return'));
-    assert.equal(s.wolves[0].mode, 'idle');
+    assert.ok(['idle', 'wander'].includes(s.wolves[0].mode), 'de retour, calme');
     assert.equal(s.wolves[0].hp, 100);
   });
   test('réapparaissent, mais pas à côté du soldat', () => {

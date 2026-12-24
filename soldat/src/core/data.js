@@ -84,20 +84,24 @@ export const LOUP = {
   pv: [125, 155],
   rayon: 0.5,
   vitesseMarche: 1.3,
-  vitesseCourse: 6.3,
+  vitesseSprint: 6.3,       // il fonce sur sa proie, plus vite que le soldat…
+  souffle: 2,               // …mais seulement les 2 premières secondes de la poursuite : ensuite il est essoufflé
+  vitesseCourse: 4.3,       // vitesse essoufflé : le soldat (5,4) le sème en courant ; en reculant (3,2), non
   vitesseRetour: 7,
   vision: 7.5,              // il attaque si le soldat approche à moins de 7,5 m
   alerte: 0.55,             // il grogne un instant avant de foncer
   aideMeute: 14,            // les loups du même groupe à moins de 14 m viennent aider
-  portee: 1.95,
+  portee: 1.8,              // plus court que l'épée (2,6) : en gardant ses distances, on frappe sans être mordu
   elan: [1, 3],             // vitesse à laquelle il se jette en avant pendant la morsure (au hasard)
   arretElan: 1.5,           // sans aller plus près que ça
-  margeMorsure: 0.65,       // si on s'écarte au-delà pendant le geste, il mord dans le vide
+  margeMorsure: 0.45,       // si on s'écarte au-delà pendant le geste, il mord dans le vide
   cadence: [1.7, 2.3],      // une morsure toutes les 1,7 à 2,3 s
   degats: [6, 9],
   impact: 0.36,
   dureeGeste: 0.7,
   laisse: 28,               // il abandonne s'il s'éloigne trop de chez lui
+  semeA: 9,                 // il perd aussi la trace du soldat à plus de 9 m…
+  semeEn: 2.5,              // …pendant 2,5 s sans aucun coup (pas tant que les bolas l'entravent : on peut kiter)
   regenRetour: 0.3,
   cadavre: 7,               // temps avant que le corps disparaisse
   reapparition: 35,

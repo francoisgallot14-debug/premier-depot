@@ -25,6 +25,9 @@ La gauche du personnage est du côté **+x** (yaw = 0). Épée main droite (−x
 - `moveHero` arrête le soldat au contact de la cible (`SOLDAT.contact`) s'il avance vers elle, sauf en Tourbillon.
 - Un loup avance pendant l'élan de sa morsure, à une vitesse tirée dans `LOUP.elan`, jusqu'à `LOUP.arretElan`. Vitesse fixe interdite :
   elle ferait un seuil net (toujours touché, ou jamais).
+- Poursuite : `vitesseSprint` pendant `souffle` secondes (compté depuis le début de la poursuite, même s'il se bat), puis `vitesseCourse`, plus lente que le soldat
+  qui court et plus rapide que le soldat qui recule. Il rentre au-delà de `laisse`, ou après `semeEn` s à plus de `semeA` m sans coup échangé (compteur `semeT`, figé à 0 sous les bolas).
+- `LOUP.portee` + `margeMorsure` doit rester sous `SOLDAT.portee` : c'est la bande où l'on frappe sans être mordu. Mesure : `test-output/verif/fuite.mjs` (non versionné).
 - Un sort demandé pendant la Charge est gardé (`hero.queued`) et part dans le sous-pas de l'arrivée, avant le coup automatique.
 - `goHome` rend les PV et coupe le saignement (`bleed_end`).
 

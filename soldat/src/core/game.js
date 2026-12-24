@@ -97,6 +97,8 @@ function spawnWolf(state, w, i = 0) {
     bite: null,               // {t, hitAt, dur, landed, elan (vitesse du bond)}
     bleed: null,              // {t (restant), nextTick}
     slow: null,               // {t (restant)} : pattes entravées par les bolas
+    souffle: LOUP.souffle,    // secondes de sprint qui lui restent
+    semeT: 0,                 // temps passé loin du soldat pendant la poursuite
     hurtT: 9,                 // temps depuis le dernier coup reçu
     deadT: 0,
   });
@@ -497,7 +499,7 @@ function hurtWolf(state, w, amount, source) {
   if (w.mode === 'dead') return;
   fight(state);
   w.hp = Math.max(0, w.hp - amount);
-  w.hurtT = 0;
+  w.hurtT = w.semeT = 0;
   const kill = w.hp <= 0;
   emit(state, 'hit', { source, target: w.id, amount, x: w.x, z: w.z, kill });
   if (kill) {
@@ -517,17 +519,10 @@ function hurtWolf(state, w, amount, source) {
 /** Réveille un loup et sa meute. */
 function wake(state, w, delay) {
   const calm = (o) => o.mode === 'idle' || o.mode === 'wander';
-  w.mode = delay > 0 ? 'alert' : 'chase';
-  w.modeT = delay;
-  w.goal = null;
-  emit(state, 'aggro', { id: w.id, x: w.x, z: w.z });
+  const debout = (o, t) => { o.mode = t > 0 ? 'alert' : 'chase'; o.modeT = t; o.goal = null; o.souffle = LOUP.souffle; o.semeT = 0; emit(state, 'aggro', { id: o.id, x: o.x, z: o.z }); };
+  debout(w, delay);
   for (const o of state.wolves) {
-    if (o !== w && o.camp === w.camp && calm(o) && dist(o, w) < LOUP.aideMeute) {
-      o.mode = 'alert';
-      o.modeT = state.rng.range(0.25, 0.8);
-      o.goal = null;
-      emit(state, 'aggro', { id: o.id, x: o.x, z: o.z });
-    }
+    if (o !== w && o.camp === w.camp && calm(o) && dist(o, w) < LOUP.aideMeute) debout(o, state.rng.range(0.25, 0.8));
   }
 }
 
@@ -614,11 +609,13 @@ function walk(state, w, goal, speed, turnRate, dt) {
 
 function chase(state, w, d, dt) {
   const h = state.hero, { rng } = state;
-  if (Math.hypot(w.x - w.homeX, w.z - w.homeZ) > LOUP.laisse) {
+  w.semeT = d > LOUP.semeA && !w.slow ? w.semeT + dt : 0;
+  if (Math.hypot(w.x - w.homeX, w.z - w.homeZ) > LOUP.laisse || w.semeT > LOUP.semeEn) {
     goHome(state, w);
     emit(state, 'wolf_return', { id: w.id });
     return;
   }
+  w.souffle = Math.max(0, w.souffle - dt);
   w.biteCd -= dt;
   if (w.bite) {
     const b = w.bite;
@@ -646,7 +643,8 @@ function chase(state, w, d, dt) {
   if (d > 1.7) {
     // chaque loup vise un côté différent du soldat : la meute l'encercle
     const a = Math.atan2(w.x - h.x, w.z - h.z) + (d < 6 ? ((w.id % 3) - 1) * 0.5 : 0);
-    walk(state, w, { x: h.x + Math.sin(a) * 1.45, z: h.z + Math.cos(a) * 1.45 }, LOUP.vitesseCourse, 9, dt);
+    const v = LOUP.vitesseCourse + (LOUP.vitesseSprint - LOUP.vitesseCourse) * Math.min(1, w.souffle / 0.4);   // il ralentit en douceur
+    walk(state, w, { x: h.x + Math.sin(a) * 1.45, z: h.z + Math.cos(a) * 1.45 }, v, 9, dt);
     if (d < 3) w.yaw = turn(w.yaw, yawTo(w, h), 9 * dt);
   } else {
     w.speed = 0;
