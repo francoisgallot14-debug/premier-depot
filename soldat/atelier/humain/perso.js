@@ -1,4 +1,4 @@
-// Le personnage du style B « Aventure », assemblé à partir des pièces déjà sculptées (pieces.js, fabriqué par atelier.mjs).
+// Le personnage humain (style « Aventure »), assemblé à partir des pièces déjà sculptées (pieces.js, fabriqué par atelier.mjs).
 import { lire, depuisTexte, creerPersonnage, porter, doux } from '../../src/render/sculpt.js';
 import { squeletteDe } from './corps.js';
 import { appliquer, exprimer } from './poses.js';

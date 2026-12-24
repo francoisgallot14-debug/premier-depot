@@ -1,4 +1,4 @@
-// Toutes les pièces à fabriquer : { 'homme/tete/franc': () => pièce, … }. Une pièce n'est calculée que si on la demande.
+// Toutes les pièces à fabriquer pour la race humaine : { 'homme/tete/franc': () => pièce, … }. Une pièce n'est calculée que si on la demande.
 import { fabriquer, fondre, champ } from '../../src/render/sculpt.js';
 import { corpsDe, squeletteDe, aLaTete } from './corps.js';
 import { COIFFURES, BARBES, pieceCheveux, pieceBarbe, basBarbe } from './cheveux.js';

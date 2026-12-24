@@ -2,7 +2,7 @@
 //   planches (1800×1100) : node scripts/shot.mjs demo/proto-b.js --out test-output/proto/b --size 1800x1100
 //   en jeu, téléphone     : --size 390x844 --dpr 2   puis   --size 844x390 --dpr 2
 import * as THREE from 'three';
-import { createPerso } from '../proto/b/perso.js';
+import { createPerso } from '../atelier/humain/perso.js';
 import { createStage } from '../src/render/scene.js';
 import { shared } from '../src/render/materials.js';
 import { createGame, update, selectTarget } from '../src/core/index.js';

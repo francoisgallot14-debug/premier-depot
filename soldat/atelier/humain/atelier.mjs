@@ -1,13 +1,13 @@
-// Fabrique les pièces du style B dans Node (plusieurs à la fois) et les range dans pieces.js, que la page lit.
-//   node proto/b/atelier.mjs                 toutes les pièces qui manquent
-//   node proto/b/atelier.mjs homme/tete      refait celles dont le nom contient ce texte (plusieurs textes possibles)
-//   node proto/b/atelier.mjs --tout          refait tout
+// Fabrique les pièces de la race humaine dans Node (plusieurs à la fois) et les range dans pieces.js, que la page lit.
+//   node atelier/humain/atelier.mjs                 toutes les pièces qui manquent
+//   node atelier/humain/atelier.mjs homme/tete      refait celles dont le nom contient ce texte (plusieurs textes possibles)
+//   node atelier/humain/atelier.mjs --tout          refait tout
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ICI = dirname(fileURLToPath(import.meta.url)), RESERVE = join(ICI, '../../test-output/proto/b/reserve');
+const ICI = dirname(fileURLToPath(import.meta.url)), RESERVE = join(ICI, '../../test-output/atelier/humain/reserve');
 const fichier = (id) => join(RESERVE, `${id.replaceAll('/', '~')}.psc`);
 
 if (!isMainThread) {
