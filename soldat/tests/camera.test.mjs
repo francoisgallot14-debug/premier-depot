@@ -204,7 +204,7 @@ describe('limites', () => {
         rig.update(1 / 60, s, { x: rng.range(-1, 1), y: rng.range(-1, 1) }, {});
         const c = camera.position;
         assert.ok(c.y >= groundHeight(c.x, c.z) + 0.3, 'sous le sol');
-        assert.ok(rig.pitch >= 4 * Math.PI / 180 - 1e-6 && rig.pitch <= 62 * Math.PI / 180 + 1e-6);
+        assert.ok(rig.pitch >= CAMERA.angleMin * Math.PI / 180 - 1e-6 && rig.pitch <= CAMERA.angleMax * Math.PI / 180 + 1e-6);
         assert.ok(rig.dist >= 4.5 - 1e-6 && rig.dist <= 13 + 1e-6);
         assert.ok(Number.isFinite(c.x + c.y + c.z + camera.fov));
       }
@@ -263,6 +263,7 @@ describe('limites', () => {
 });
 
 describe('la caméra et la cible', () => {
+  const vise = (camera) => Math.asin(camera.getWorldDirection(new Vector3()).y);   // hauteur du regard à l'image
   test('elle ne se tourne jamais vers la cible : c’est le joueur qui s’oriente', () => {
     for (const taille of [PAYSAGE, PORTRAIT]) for (const w of [{ x: 0.2, z: -11 }, { x: 1, z: -2 }, { x: -9, z: 1 }, { x: 0.4, z: 2 }]) {
       for (const h of [{}, { charge: { t: 0 } }]) {
@@ -274,15 +275,50 @@ describe('la caméra et la cible', () => {
       }
     }
   });
-  test('au corps à corps, le loup se voit par-dessus le soldat', () => {
-    for (const taille of [PAYSAGE, PORTRAIT]) for (const leve of [false, true]) {
+  test('au corps à corps, le loup se voit par-dessus le soldat, tant qu’on n’a pas réglé la hauteur', () => {
+    for (const taille of [PAYSAGE, PORTRAIT]) {
       const { rig, camera } = setup(taille);
       const s = fake({ targetId: 1, inCombat: true }, [{ x: 0, z: 1.8 }]);
       rig.snap(s);
-      if (leve) run(rig, s, 2, 60, undefined, (t, dt) => rig.incline(1, dt));   // même regard levé jusqu'en butée
       run(rig, s, 3, 60);
       const dos = screen(camera, 0, 0.95, 1.8 + 0.5).y, casque = screen(camera, 0, 1.6, 0).y;
-      assert.ok(dos > casque - (leve ? 0.08 : 0.02), `dos du loup ${dos.toFixed(2)}, tête du soldat ${casque.toFixed(2)}`);
+      assert.ok(dos > casque - 0.02, `dos du loup ${dos.toFixed(2)}, tête du soldat ${casque.toFixed(2)}`);
+    }
+  });
+  test('en plein combat, le regard se lève et se baisse autant et aussi vite que hors combat', () => {
+    for (const taille of [PAYSAGE, PORTRAIT]) for (const v of [1, -1]) {
+      const bouge = (combat) => {
+        const { rig, camera } = setup(taille), s = fake({ targetId: combat ? 1 : null, inCombat: combat }, [{ x: 0, z: combat ? 1.8 : 40 }]);
+        rig.snap(s);
+        run(rig, s, 3, 60);
+        const avant = vise(camera);
+        run(rig, s, 0.25, 60, undefined, (t, dt) => rig.incline(v, dt));
+        run(rig, s, 0.5, 60);
+        const apres = vise(camera);
+        run(rig, s, 2, 60, undefined, (t, dt) => rig.incline(v, dt));
+        run(rig, s, 1, 60);
+        return { d: apres - avant, butee: vise(camera) };
+      };
+      const paix = bouge(false), duel = bouge(true);
+      assert.ok(paix.d * v > 0.3 && duel.d * v > 0.3, `geste : ${paix.d.toFixed(2)} en paix, ${duel.d.toFixed(2)} au combat`);
+      near(duel.d, paix.d, 0.08, 'même effet');
+      assert.ok(duel.butee * v > paix.butee * v - 0.06, `on va aussi loin : ${paix.butee.toFixed(2)} en paix, ${duel.butee.toFixed(2)} au combat`);
+      if (v > 0) assert.ok(duel.butee > 0.3, `on voit le ciel : ${duel.butee.toFixed(2)}`);
+    }
+  });
+  test('la hauteur choisie ne change plus toute seule : ni en entrant au combat, ni pendant, ni en en sortant, et jamais de saut', () => {
+    for (const v of [1, -1]) {
+      const { rig, camera } = setup(PORTRAIT), s = fake({ targetId: 1, inCombat: true }, [{ x: 0, z: 1.8 }]);
+      rig.snap(s);
+      run(rig, s, 3, 60);
+      let p = vise(camera), saut = 0;
+      const suis = () => { const q = vise(camera); saut = Math.max(saut, Math.abs(q - p)); p = q; };
+      run(rig, s, 0.3, 60, undefined, (t, dt) => { suis(); rig.incline(v, dt); });
+      run(rig, s, 2, 60, undefined, suis);
+      assert.ok(saut < 1.4 * CAMERA.incline / 60, `saut de ${saut.toFixed(3)} rad`);
+      const choisie = vise(camera);
+      s.hero.inCombat = false; s.wolves[0].z = 40; run(rig, s, 3, 60); near(vise(camera), choisie, 5e-3, 'fin du combat');
+      s.hero.inCombat = true; s.wolves[0].z = 1.8; run(rig, s, 3, 60); near(vise(camera), choisie, 5e-3, 'nouveau combat');
     }
   });
 });

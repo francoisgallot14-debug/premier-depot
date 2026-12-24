@@ -41,7 +41,7 @@ Tous les chiffres sont dans `src/core/data.js`.
 
 ## À l'écran
 - Toucher un loup marche même si la caméra tourne : ce qui compte, c'est le loup qui était sous le doigt quand il s'est posé.
-- Au corps à corps, la caméra monte un peu pour qu'on voie le loup par-dessus le soldat. Troncs et feuilles s'effacent devant eux.
+- Au corps à corps, la caméra monte un peu pour qu'on voie le loup par-dessus le soldat, **sauf si tu as réglé la hauteur toi-même** : alors elle n'y touche plus, même en plein combat. Troncs et feuilles s'effacent devant eux.
 - Le jeu baisse seul sa qualité si le téléphone peine, et ne la remonte qu'avec prudence. On peut la fixer dans le menu.
 
 ## Choix faits en attendant ton avis

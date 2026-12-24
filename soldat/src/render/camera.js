@@ -1,7 +1,8 @@
 // Caméra à la 3e personne, dans le dos du soldat. Le joystick droit les tourne ensemble, et lève ou baisse le regard.
 // Un doigt qui glisse au-dessus des joysticks permet de regarder autour, même derrière, sans tourner le soldat, tant
 // qu'il reste posé ; une fois levé, la caméra revient dans le dos dès que le soldat bouge. Elle ne se tourne jamais
-// vers la cible : c'est le joueur qui s'oriente. Au corps à corps elle monte un peu, pour voir le loup par-dessus le soldat.
+// vers la cible : c'est le joueur qui s'oriente. Au corps à corps elle monte un peu, pour voir le loup par-dessus le soldat,
+// mais seulement tant que le joueur n'a pas réglé la hauteur lui-même : après, plus rien ne la change à sa place.
 import { Vector3 } from 'three';
 import { getTarget, angleDiff } from '../core/game.js';
 
@@ -16,23 +17,24 @@ export const CAMERA = {
   // écran titre : plus près, plus bas ; cote : décale le soldat vers la droite de l'image
   titrePaysage: { dist: 5, fov: 40, haut: 1.05, avant: 0, cote: 1.05, angle: 7 },
   titrePortrait: { dist: 6.2, fov: 50, haut: 1.15, avant: 0, cote: 0, angle: 8 },
-  angle: 22, angleMin: 4, angleMax: 62,
+  angle: 22, angleMin: -22, angleMax: 68,
+  angleSol: 0,            // plus bas que ça, la caméra ne descend plus : elle lève le nez vers le ciel
+  aMoi: 4,                // le joueur a bougé la hauteur de plus que ça (degrés) : elle est à lui, plus aucune aide automatique
   distMin: 4.5, distMax: 13,
   tourTitre: [0.07, 0.36], // rad/s : lent quand on voit son visage, plus vite dans son dos
   // corps à corps : la caméra monte (sinon le soldat cache le loup devant lui) et regarde entre lui et la meute
   duelPaysage: { angle: 15, meute: 0.45 },
   duelPortrait: { angle: 16, meute: 0.55 },
-  duelLeve: 0.8,          // regard levé au joystick : le corps à corps rattrape 80 % de ce qui manque, sinon le loup disparaît derrière le soldat
   recul: 0.08,            // recule d'autant par loup en plus autour du soldat (0,08 = 8 %)
   glisse: 0.0058,         // rad par pixel de doigt
-  incline: 0.7,           // rad/s : joystick droit à fond vers le haut ou le bas
+  incline: 1.6,           // rad/s : joystick droit à fond vers le haut ou le bas
   suivi: 13,              // rapidité pour suivre le soldat
   dos: 13,                // rapidité pour rester dans son dos quand il tourne
   inertie: 17,            // plus petit = plus de glisse après le doigt
   retour: 3.4,            // rapidité du retour dans le dos, doigt levé, quand le soldat bouge
   retourMax: 0.8,         // à l'arrêt, jamais plus vite que 80 % de la rotation demandée du même côté : l'image ne part pas à l'envers du pouce
   dosCharge: 5,           // plus souple quand la Charge le tourne d'un coup
-  solMin: 0.4,
+  solMin: 0.5,
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -75,7 +77,8 @@ export function createCameraRig(camera, map, opts = {}) {
   let souple = 0;                     // 1 → 0 : après une Charge, la caméra se replace en douceur
   let turnRate = 0;                   // vitesse de rotation sur l'écran titre et quand il est à terre, adoucie
   let settle = 0;                     // 1 → 0 : retour doux derrière le soldat après l'écran titre
-  let duelUp = 0;                     // 0 → 1 : vue un peu plus haute au corps à corps
+  let duelUp = 0;                     // 0 → 1 : au corps à corps
+  let aLui = false, cadreAuto = 0;    // aLui : le joueur a choisi sa hauteur, la caméra ne la change plus ; cadreAuto : recadrage du corps à corps, figé à ce moment-là
   let packX = 0, packZ = 0, packN = 0, meleeX = 0, meleeZ = 0, crowd = 0;   // milieu des loups proches, vu du soldat
   let wide = 0, back = 0;             // élan : ouverture et recul pendant Charge et Tourbillon
   let trauma = 0, shakeT = 0, terre = 0, corpsX = 0, corpsZ = 0;             // terre : 0 → 1 quand il est tombé ; corps : milieu du corps couché
@@ -120,9 +123,23 @@ export function createCameraRig(camera, map, opts = {}) {
     if (packN > 0) { packX /= Math.max(1, packN); packZ /= Math.max(1, packN); }
   }
 
+  /** Ce que la caméra ajoute d'elle-même au corps à corps, tant que le joueur n'a rien réglé. */
+  const aide = () => (aLui ? 0 : duelUp * lerp(CAMERA.duelPaysage.angle, CAMERA.duelPortrait.angle, portraitness()) * RAD);
+
+  /** Le joueur lève ou baisse le regard. L'aide en cours devient sa hauteur à lui : aucun saut à l'image. */
+  function penche(d) {
+    const borne = (v) => clamp(v, CAMERA.angleMin * RAD, CAMERA.angleMax * RAD);
+    pitchGoal = borne(pitchGoal + d);
+    if (aLui || Math.abs(pitchGoal - CAMERA.angle * RAD) < CAMERA.aMoi * RAD) return;
+    const a = aide();
+    aLui = true;
+    pitch = borne(pitch + a); pitchGoal = borne(pitchGoal + a);
+  }
+
   const rig = {
     get yaw() { return yaw; },
-    get pitch() { return pitch; },
+    /** Hauteur du regard telle qu'on la voit : > 0 = on regarde d'en haut, < 0 = vers le ciel. */
+    get pitch() { return pitch + aide(); },
     get dist() { return cur.dist; },
     get orbiting() { return orbiting; },
 
@@ -131,7 +148,7 @@ export function createCameraRig(camera, map, opts = {}) {
       if (orbiting) return;
       regardGoal -= dx * CAMERA.glisse;
       tenu = true; revient = 0;
-      pitchGoal = clamp(pitchGoal + dy * CAMERA.glisse * 0.8, CAMERA.angleMin * RAD, CAMERA.angleMax * RAD);
+      penche(dy * CAMERA.glisse);
     },
 
     /** Le doigt se lève : la caméra reviendra dans le dos dès que le soldat bougera. */
@@ -140,7 +157,7 @@ export function createCameraRig(camera, map, opts = {}) {
     /** Joystick droit, vers le haut (1) ou le bas (−1) : lève ou baisse le regard. Il reste où on le laisse. */
     incline(v, dt) {
       if (orbiting || !v) return;
-      pitchGoal = clamp(pitchGoal - v * CAMERA.incline * dt, CAMERA.angleMin * RAD, CAMERA.angleMax * RAD);
+      penche(-v * CAMERA.incline * dt);
     },
 
     /** Pincement : facteur > 1 (doigts qui s'écartent) = on se rapproche. */
@@ -166,7 +183,7 @@ export function createCameraRig(camera, map, opts = {}) {
       yaw = yawGoal = h.yaw;
       pitch = pitchGoal = CAMERA.angle * RAD;
       capH = dos = h.yaw;
-      regard = regardGoal = revient = 0; tenu = false;
+      regard = regardGoal = revient = 0; tenu = aLui = false; cadreAuto = 0;
       turnRate = souple = trauma = wide = back = settle = terre = corpsX = corpsZ = duelUp = meleeX = meleeZ = crowd = 0;
       computeGoal();
       Object.assign(cur, goal);
@@ -201,7 +218,7 @@ export function createCameraRig(camera, map, opts = {}) {
       if (settle === 1) {
         dos = yaw; regard = regardGoal = 0;
         yawGoal = yaw + angleDiff(yaw, h.yaw);
-        pitchGoal = CAMERA.angle * RAD;
+        pitchGoal = CAMERA.angle * RAD; aLui = false;
       }
       settle = Math.max(0, settle - dt / 1.6);
 
@@ -235,6 +252,7 @@ export function createCameraRig(camera, map, opts = {}) {
       const w = reduced ? 0 : h.charge ? 1 : h.whirl ? 0.55 : 0;
       wide = ease(wide, w, w > wide ? 7 : 3, dt);
       duelUp = ease(duelUp, near, 2, dt);
+      if (!aLui) cadreAuto = duelUp;
       computePack(state);
       const kp = lerp(CAMERA.duelPaysage.meute, CAMERA.duelPortrait.meute, portraitness());
       meleeX = ease(meleeX, packX * kp, 3, dt);
@@ -266,18 +284,20 @@ export function createCameraRig(camera, map, opts = {}) {
   function apply(force) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);        // devant ; la droite de l'image est (-fz, fx)
     const d = clamp(cur.dist * (1 + back + crowd), CAMERA.distMin * 0.8, CAMERA.distMax * 1.15);
-    const manque = Math.max(0, CAMERA.angle * RAD - pitch) * CAMERA.duelLeve * duelUp;
-    const p = Math.min(pitch + manque + terre * 12 * RAD + duelUp * lerp(CAMERA.duelPaysage.angle, CAMERA.duelPortrait.angle, portraitness()) * RAD, CAMERA.angleMax * RAD);
+    const vu = pitch + aide();
+    const voulu = Math.min(lerp(vu, Math.max(vu, CAMERA.angle * RAD) + 12 * RAD, terre), CAMERA.angleMax * RAD);   // à terre, on le regarde toujours d'en haut
+    const p = Math.max(voulu, CAMERA.angleSol * RAD), nez = p - voulu;      // nez : ce qu'il reste à lever une fois au ras du sol
     const flat = Math.cos(p) * d;
     const cote = cur.cote;
     const ox = foc.x + meleeX + corpsX + fz * cote, oz = foc.z + meleeZ + corpsZ - fx * cote, oy = foc.y + lerp(cur.haut, 0.25, terre);
     const x = ox - fx * flat, z = oz - fz * flat;
     const y = Math.max(oy + Math.sin(p) * d, map.height(x, z) + CAMERA.solMin);
     camera.position.set(x, y, z);
-    const av = cur.avant * (1 - 0.65 * duelUp) * (1 - terre) - lerp(1.15, 0.9, portraitness()) * terre;          // au corps à corps, le combat remonte vers le milieu de l'image
+    const av = cur.avant * (1 - 0.65 * cadreAuto) * (1 - terre) - lerp(1.15, 0.9, portraitness()) * terre;          // au corps à corps, le combat remonte vers le milieu de l'image
     _look.set(ox + fx * av, oy, oz + fz * av);
     camera.up.set(0, 1, 0);
     camera.lookAt(_look);
+    if (nez > 0) camera.rotateX(nez);
     if (force > 0.0005) {
       const s = shakeT * 38;
       camera.rotateX(force * 0.03 * Math.sin(s * 1.13 + 1));

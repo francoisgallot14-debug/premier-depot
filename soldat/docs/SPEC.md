@@ -68,7 +68,8 @@ Chaque module est indépendant, sans état global, et vient avec une démo `demo
 | `src/main.js` | assemblage, boucle, qualité automatique |
 
 Caméra : `yaw = dos + regard`. Le joystick droit tourne le soldat (règles), la caméra suit ; sa part haut/bas passe par `incline`.
-`CAMERA.paysage.monte` décale toute l'image vers le haut (`camera.view`) pour que la barre de sorts, au milieu, ne cache pas le soldat. `dos` suit la direction du soldat ; `regard` vient du doigt, ne revient à zéro que doigt levé et soldat en mouvement (à l'arrêt, jamais plus vite que `retourMax` × la rotation demandée : l'image ne part pas à l'envers du pouce). `duelLeve` : au corps à corps, un regard levé est en partie rattrapé, sinon le loup disparaît derrière le soldat.
+`CAMERA.paysage.monte` décale toute l'image vers le haut (`camera.view`) pour que la barre de sorts, au milieu, ne cache pas le soldat. `dos` suit la direction du soldat ; `regard` vient du doigt, ne revient à zéro que doigt levé et soldat en mouvement (à l'arrêt, jamais plus vite que `retourMax` × la rotation demandée : l'image ne part pas à l'envers du pouce). 
+**La hauteur du regard appartient au joueur** (« je veux toujours contrôler ma caméra comme je veux ») : dès qu'il l'a réglée (plus de `aMoi` degrés), rien ne la change à sa place, ni au combat ni après, jusqu'à « Se relever » ou une nouvelle partie. Avant, la caméra monte seule au corps à corps pour montrer le loup. Sous `angleSol`, elle ne descend plus : elle lève le nez vers le ciel.
 Elle ne se tourne jamais vers la cible. `loupEnFace(state)` décide seulement de la hauteur au corps à corps. À la mort, elle vise le milieu du corps couché.
 
 Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), z, yaw`) et choisissent l'animation à partir de l'état.

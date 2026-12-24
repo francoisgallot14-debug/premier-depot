@@ -310,7 +310,8 @@ export function commandes(gauche, droite, out = {}) {
   const m = Math.hypot(droite.x, droite.y);
   const t = redresse(droite.x, m, 0.12);
   out.tourne = t && Math.sign(t) * Math.min(1, Math.abs(t) / 0.95) ** 1.3;
-  out.incline = redresse(droite.y, m, 0.4);   // plus de marge : en tournant, le regard ne monte ni ne descend tout seul
+  const i = redresse(droite.y, m, 0.4);   // plus de marge : en tournant, le regard ne monte ni ne descend tout seul
+  out.incline = i && Math.sign(i) * Math.min(1, Math.abs(i) / 0.9) ** 1.15;
   return out;
 }
 
