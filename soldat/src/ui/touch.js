@@ -49,7 +49,7 @@ export function createTouch(surface, on = {}) {
   const clavier = new Set();
   const attentes = new Map();          // pouces restés sur un joystick pendant un menu : pointerId → {cote, type, x0, y0}
   const stop = new AbortController();
-  let pince = 0, ecart0 = 0, actif = true;
+  let pince = 0, ecart0 = 0, actif = true, regarde = false;   // regarde : la caméra a bougé depuis qu'un doigt est posé hors des joysticks
 
   const ecoute = (el, type, f, opts) => el.addEventListener(type, f, { signal: stop.signal, ...opts });
   const bloque = (e) => { if (e.cancelable) e.preventDefault(); };
@@ -88,7 +88,9 @@ export function createTouch(surface, on = {}) {
     }
     const k = Math.min(1, Math.max(0, (d - T.zoneMorte) / (T.plein - T.zoneMorte)));
     const v = Math.pow(k, T.courbe);
-    bouge(m, d ? (px / d) * v : 0, d ? (-py / d) * v : 0);
+    // la course raccourcie près d'un bord ne compte que pour la force : la direction reste celle du pouce
+    const dx = s.x - s.x0, dy = s.y - s.y0, l = Math.hypot(dx, dy);
+    bouge(m, l ? (dx / l) * v : 0, l ? (-dy / l) * v : 0);
     on.onStick?.(m.cote, s);
   }
   function prendsManche(p, cote, x0, y0) {
@@ -124,7 +126,7 @@ export function createTouch(surface, on = {}) {
     if (i < 0) return;
     cams.splice(i, 1);
     if (i < 2) { pince = 0; if (cams.length > 1) ecart0 = ecart(); }
-    if (p.glisse && !cams.length) on.onDragEnd?.();
+    if (regarde && !cams.length) { regarde = false; on.onDragEnd?.(); }   // plus aucun doigt, quel que soit celui qui avait glissé
   }
 
   function pose(e) {
@@ -171,6 +173,7 @@ export function createTouch(surface, on = {}) {
       p.glisse = true;                             // on part d'ici : pas de saut
       return;
     }
+    regarde = true;
     on.onDrag?.(dx, dy);
   }
 
@@ -241,8 +244,8 @@ export function createTouch(surface, on = {}) {
     /** Coupe ou rend la main (titre, menu, mort). Couper lâche tout, mais on se souvient des pouces posés sur les joysticks. */
     setEnabled(v) {
       if (!v && actif) {
-        const garde = Object.values(manches).filter((m) => m.doigt && m.doigt.type !== 'mouse')
-          .map((m) => [m.doigt.id, { cote: m.cote, type: m.doigt.type, x0: m.vue.x0, y0: m.vue.y0 }]);
+        const garde = [...attentes, ...Object.values(manches).filter((m) => m.doigt && m.doigt.type !== 'mouse')
+          .map((m) => [m.doigt.id, { cote: m.cote, type: m.doigt.type, x0: m.vue.x0, y0: m.vue.y0 }])];
         lacheTout();
         for (const [id, a] of garde) attentes.set(id, a);
       }

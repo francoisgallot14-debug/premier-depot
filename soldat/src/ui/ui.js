@@ -152,8 +152,8 @@ export function createUi(root, on = {}) {
   const barre = el('div', 'barre', { role: 'toolbar', 'aria-label': 'Sorts' });
   const raison = el('div', 'raison', { role: 'status', 'aria-live': 'polite' });
   const sorts = ORDRE_SORTS.map((id, i) => creeSort(id, i));
-  barre.append(el('div', 'rail', { 'aria-hidden': 'true' }), ...sorts.map((s) => s.b), raison);
-  jeu.append(barre);
+  barre.append(el('div', 'rail', { 'aria-hidden': 'true' }), ...sorts.map((s) => s.b));
+  jeu.append(barre, raison);
 
   function creeSort(id, i) {
     const s = SORTS[id];
@@ -234,6 +234,7 @@ export function createUi(root, on = {}) {
   let raisonAnim = null, raisonFin = 0;
   function dit(t) {
     raison.textContent = t;
+    raison.classList.toggle('haut', t === RAISONS.pas_en_face);   // couché, elle cacherait le loup qui est dans son dos
     clearTimeout(raisonFin);
     barre.classList.add('parle');
     raisonAnim?.cancel();
@@ -351,8 +352,10 @@ export function createUi(root, on = {}) {
   rangee.append(plein, recommencer);
   const colonne = el('div', 'colonne');
   colonne.append(reprendre, reglage, rangee);
+  const gestes = `Joystick gauche${nb}: avancer, reculer, pas de côté. Joystick droit${nb}: tourner et regarder. En haut de l’écran${nb}: glisse pour regarder autour de toi sans te tourner, pince pour zoomer.`;
+  colonne.append(el('p', 'gestes', {}, gestes));       // couché ; debout, ce texte est sous les sorts
   const rappel = el('ul', 'rappel', { 'aria-label': 'Tes sorts' }, ORDRE_SORTS.map((id) => `<li><i>${icones.medaillonSort(id)}</i><span><b>${SORTS[id].nom}</b>${insecable(SORTS[id].texte)}</span></li>`).join('')
-    + `<li class="gestes"><span>Joystick gauche${nb}: avancer, reculer, pas de côté. Joystick droit${nb}: tourner et regarder. En haut de l’écran${nb}: glisse pour regarder autour de toi sans te tourner, pince pour zoomer.</span></li>`);
+    + `<li class="gestes"><span>${gestes}</span></li>`);
   planche.append(colonne, rappel);
   menu.append(planche);
   // voile sombre qui s'ouvre (le soldat se relève, nouvelle partie) et message quand l'image ne peut pas s'afficher

@@ -98,6 +98,27 @@ test('au ras de l’écran, on pousse quand même à fond vers le bord', { skip 
   }
 });
 
+test('près d’un bord, la direction reste celle du pouce', { skip }, async () => {
+  for (const [id, x, dx, axe] of [[1, 24, -22, 'move'], [2, 820, 22, 'look']]) {
+    await pose(id, x, 290); await glisse(id, x + dx, 268);
+    const s = (await lis())[axe];
+    assert.ok(Math.abs(Math.abs(s.x) - s.y) < 0.01 && Math.hypot(s.x, s.y) > 0.99, `${axe} ${JSON.stringify(s)}`);
+    await leve(id);
+  }
+});
+
+test('regarder autour à deux doigts : la fin est annoncée une seule fois, au dernier doigt levé', { skip }, async () => {
+  const fins = async () => (await lis()).journal.filter((e) => e.t === 'camera_fin').length;
+  for (const ordre of [[1, 2], [2, 1]]) {
+    const avant = await fins();
+    await pose(1, 420, 90); await glisse(1, 480, 90); await pose(2, 600, 90);
+    await leve(ordre[0]);
+    assert.equal(await fins(), avant, 'il reste un doigt');
+    await leve(ordre[1]);
+    assert.equal(await fins(), avant + 1, `lever ${ordre}`);
+  }
+});
+
 test('trois doigts en même temps : joystick, regarder autour et sort', { skip }, async () => {
   await pose(1, 100, 290);
   await glisse(1, 100, 230);                                   // pouce gauche : tout droit, à fond
@@ -231,7 +252,7 @@ test('rien ne reste coincé : annulation, perte de focus, rotation de l’écran
 
 test('les deux pouces restés sur les joysticks pendant le menu les reprennent, chacun le sien', { skip }, async () => {
   await pose(1, 100, 290); await glisse(1, 100, 230); await pose(2, 740, 290); await glisse(2, 680, 290);
-  await page.evaluate(() => __ui.openMenu()); await page.evaluate(() => __ui.closeMenu());
+  for (let i = 0; i < 2; i++) { await page.evaluate(() => __ui.openMenu()); await page.evaluate(() => __ui.closeMenu()); }   // même deux fois de suite
   await glisse(2, 681, 291, 1);
   let s = await lis();
   assert.deepEqual([s.roles, s.move.y], [['droite'], 0]);

@@ -455,7 +455,7 @@ for (const nom of Object.keys(ECRANS)) {
   const t = Date.now();
   try { await scenario(browser, nom); console.log(`OK    ${nom} (${((Date.now() - t) / 1000).toFixed(0)} s)`); } catch (e) { echecs++; console.error(`ÉCHEC ${nom} : ${e.stack || e.message}`); }
 }
-if (!choix) try { await cas(browser); } catch (e) { echecs++; console.error(`ÉCHEC cas particuliers : ${e.stack || e.message}`); }
+if (!choix || choix === 'cas') try { await cas(browser); } catch (e) { echecs++; console.error(`ÉCHEC cas particuliers : ${e.stack || e.message}`); }
 await browser.close();
 console.log(echecs ? `${echecs} échec(s)` : `Tout est bon. Captures dans ${SORTIE}`);
 process.exit(echecs ? 1 : 0);

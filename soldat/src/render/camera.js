@@ -22,6 +22,7 @@ export const CAMERA = {
   // corps à corps : la caméra monte (sinon le soldat cache le loup devant lui) et regarde entre lui et la meute
   duelPaysage: { angle: 15, meute: 0.45 },
   duelPortrait: { angle: 16, meute: 0.55 },
+  duelLeve: 0.8,          // regard levé au joystick : le corps à corps rattrape 80 % de ce qui manque, sinon le loup disparaît derrière le soldat
   recul: 0.08,            // recule d'autant par loup en plus autour du soldat (0,08 = 8 %)
   glisse: 0.0058,         // rad par pixel de doigt
   incline: 0.7,           // rad/s : joystick droit à fond vers le haut ou le bas
@@ -29,6 +30,7 @@ export const CAMERA = {
   dos: 13,                // rapidité pour rester dans son dos quand il tourne
   inertie: 17,            // plus petit = plus de glisse après le doigt
   retour: 3.4,            // rapidité du retour dans le dos, doigt levé, quand le soldat bouge
+  retourMax: 0.8,         // à l'arrêt, jamais plus vite que 80 % de la rotation demandée du même côté : l'image ne part pas à l'envers du pouce
   dosCharge: 5,           // plus souple quand la Charge le tourne d'un coup
   solMin: 0.4,
 };
@@ -221,7 +223,9 @@ export function createCameraRig(camera, map, opts = {}) {
       if (!tenu && (h.speed > 0.4 || Math.abs(h.tourneV || 0) > 0.3 || h.charge)) {
         if (!revient) { const tours = regardGoal - angleDiff(0, regardGoal); regardGoal -= tours; regard -= tours; }   // par le plus court
         revient = Math.min(1, revient + dt * 2.5);
+        const r0 = regardGoal, tv = h.tourneV || 0;
         regardGoal = ease(regardGoal, 0, CAMERA.retour * revient, dt);
+        if (!h.charge && h.speed < 1 && tv * r0 > 0 && Math.abs(tv) > 0.3) { const m = Math.abs(tv) * CAMERA.retourMax * dt; regardGoal = r0 + clamp(regardGoal - r0, -m, m); }
       } else revient = 0;
       regard = ease(regard, regardGoal, CAMERA.inertie, dt);
       yaw = dos + regard;
@@ -262,7 +266,8 @@ export function createCameraRig(camera, map, opts = {}) {
   function apply(force) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);        // devant ; la droite de l'image est (-fz, fx)
     const d = clamp(cur.dist * (1 + back + crowd), CAMERA.distMin * 0.8, CAMERA.distMax * 1.15);
-    const p = Math.min(pitch + terre * 12 * RAD + duelUp * lerp(CAMERA.duelPaysage.angle, CAMERA.duelPortrait.angle, portraitness()) * RAD, CAMERA.angleMax * RAD);
+    const manque = Math.max(0, CAMERA.angle * RAD - pitch) * CAMERA.duelLeve * duelUp;
+    const p = Math.min(pitch + manque + terre * 12 * RAD + duelUp * lerp(CAMERA.duelPaysage.angle, CAMERA.duelPortrait.angle, portraitness()) * RAD, CAMERA.angleMax * RAD);
     const flat = Math.cos(p) * d;
     const cote = cur.cote;
     const ox = foc.x + meleeX + corpsX + fz * cote, oz = foc.z + meleeZ + corpsZ - fx * cote, oy = foc.y + lerp(cur.haut, 0.25, terre);

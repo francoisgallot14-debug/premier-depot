@@ -141,6 +141,24 @@ describe('regarder autour avec le doigt', () => {
       assert.ok(vite < 7, `sans à-coup (${vite.toFixed(1)} rad/s)`);
     }
   });
+  test('en revenant dans le dos, l’image ne part jamais à l’envers du joystick droit', () => {
+    for (const vu of [90, 140, 175]) for (const pouce of [1, 0.6, 0.4]) for (const cote of [1, -1]) {
+      const { rig, s } = debut();
+      rig.drag((cote * vu * Math.PI) / 180 / CAMERA.glisse, 0);
+      run(rig, s, 0.6, 60);
+      rig.release();
+      let y = rig.yaw, envers = 0;
+      run(rig, s, 6, 60, undefined, (t, dt) => {
+        s.hero.tourneV += (-cote * pouce * SOLDAT.rotation - s.hero.tourneV) * (1 - Math.exp(-14 * dt));
+        s.hero.yaw += s.hero.tourneV * dt;
+        envers = Math.max(envers, (rig.yaw - y) * cote); y = rig.yaw;
+      });
+      assert.ok(envers < 0.002, `${vu}°, pouce ${pouce} : ${envers.toFixed(3)} rad à l’envers`);
+      s.hero.tourneV = 0;
+      run(rig, s, 0.6, 60);
+      near(angleDiff(rig.yaw, s.hero.yaw), 0, 0.05, 'puis de retour dans le dos');
+    }
+  });
   test('après plusieurs tours de doigt, elle revient par le plus court', () => {
     const { rig, s } = debut();
     rig.drag(-(4 * Math.PI + 0.5) / CAMERA.glisse, 0);
@@ -257,13 +275,14 @@ describe('la caméra et la cible', () => {
     }
   });
   test('au corps à corps, le loup se voit par-dessus le soldat', () => {
-    for (const taille of [PAYSAGE, PORTRAIT]) {
+    for (const taille of [PAYSAGE, PORTRAIT]) for (const leve of [false, true]) {
       const { rig, camera } = setup(taille);
       const s = fake({ targetId: 1, inCombat: true }, [{ x: 0, z: 1.8 }]);
       rig.snap(s);
+      if (leve) run(rig, s, 2, 60, undefined, (t, dt) => rig.incline(1, dt));   // même regard levé jusqu'en butée
       run(rig, s, 3, 60);
       const dos = screen(camera, 0, 0.95, 1.8 + 0.5).y, casque = screen(camera, 0, 1.6, 0).y;
-      assert.ok(dos > casque - 0.02, `dos du loup ${dos.toFixed(2)}, tête du soldat ${casque.toFixed(2)}`);
+      assert.ok(dos > casque - (leve ? 0.08 : 0.02), `dos du loup ${dos.toFixed(2)}, tête du soldat ${casque.toFixed(2)}`);
     }
   });
 });

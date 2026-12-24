@@ -160,7 +160,10 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .sort[data-sort='tourbillon'][data-etat='actif'] .dessin { animation: tourne .7s linear infinite; }
 @keyframes tourne { to { transform: rotate(360deg); } }
 
-.raison { position: absolute; left: 50%; top: -34px; transform: translateX(-50%); opacity: 0; pointer-events: none; padding: 7px 14px 8px; border-radius: 6px; background: #2b1a10; box-shadow: 0 0 0 1.5px var(--cire2), 0 3px 8px rgba(5, 15, 10, .4); color: #ffe9d2; font: 700 17px/1.1 var(--titre); letter-spacing: .01em; white-space: nowrap; z-index: 3; }
+.raison { position: absolute; left: calc(50% + (var(--sg) - var(--sd)) / 2); bottom: calc(var(--sb) + var(--b) + 24px); transform: translateX(-50%); opacity: 0; pointer-events: none; padding: 7px 14px 8px; border-radius: 6px; background: #2b1a10; box-shadow: 0 0 0 1.5px var(--cire2), 0 3px 8px rgba(5, 15, 10, .4); color: #ffe9d2; font: 700 17px/1.1 var(--titre); letter-spacing: .01em; white-space: nowrap; z-index: 3; }
+
+.debout .raison { bottom: calc(var(--sb) + var(--b) + 28px); }
+.ui:not(.debout) .raison.haut { bottom: auto; top: calc(var(--sh) + 76px); padding: 5px 12px 6px; font-size: 16px; }
 
 /* ───────── Aides ───────── */
 .aide { position: absolute; display: flex; align-items: center; gap: 8px; max-width: calc(100% - 40px); padding: 8px 16px 9px; background: linear-gradient(#fbf2dc, #ecd9ad); color: #3a2312; font-weight: 650; font-size: 14px; line-height: 1.2; border-radius: 4px; box-shadow: 0 0 0 1.5px #6d4526, 0 3px 7px rgba(5, 15, 10, .35); opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
@@ -221,6 +224,9 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .rappel i { flex: none; width: 38px; height: 38px; }
 .rappel span { font-size: 12.5px; font-weight: 500; line-height: 1.28; color: #e6d3aa; text-wrap: pretty; }
 .rappel b { display: block; font: 700 17px/1.05 var(--titre); color: #fbeecb; }
+.colonne .gestes { display: none; margin: 0; font-size: 12.5px; font-weight: 500; line-height: 1.28; color: #e6d3aa; text-wrap: pretty; }
+.ui:not(.debout) .colonne .gestes { display: block; }
+.ui:not(.debout) .rappel .gestes { display: none; }
 .reglage { display: flex; flex-direction: column; gap: 7px; }
 .reglage label { font-size: 13px; font-weight: 600; color: #ecd8ae; }
 .choix { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 0; padding: 3px; border-radius: 9px; background: #2a180d; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .5); }
@@ -248,6 +254,8 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .ui:not(.debout) .rappel { padding: 0 0 0 22px; border: 0; border-left: 1.5px solid rgba(255, 214, 160, .2); justify-content: space-between; }
 
 .aide-marcher, .aide-tourner, .aide-loup, .aide-approche { left: 50%; top: calc(var(--sh) + 14px); transform: translateX(-50%); width: max-content; }
+/* couché, les aides passent sous les barres de vie */
+.ui:not(.debout) :is(.aide-marcher, .aide-tourner, .aide-loup) { top: calc(var(--sh) + 78px); }
 /* couché, l'approche se lit au-dessus du pouce gauche : le loup visé et le soldat restent visibles */
 .ui:not(.debout) .aide-approche { left: calc(var(--sg) + 14px); top: auto; bottom: calc(var(--sb) + 168px); transform: none; max-width: calc(50vw - var(--sg) - 84px); }
 .debout .aide-marcher, .debout .aide-tourner, .debout .aide-loup { top: calc(var(--sh) + 92px); }
@@ -261,6 +269,18 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
   .pv-bas .vignette { opacity: .55; }
 }
 
+/* téléphone couché : tout le menu tient sans défiler */
+@media (max-height: 440px) {
+  .ui:not(.debout) .planche { padding: 10px 26px 13px; gap: 9px 22px; }
+  .ui:not(.debout) .planche h2 { font-size: 25px; }
+  .ui:not(.debout) .planche .gros { min-height: 50px; font-size: 24px; }
+  .ui:not(.debout) .colonne { gap: 9px; }
+  .ui:not(.debout) .rappel { gap: 6px; }
+  .ui:not(.debout) .rappel i { width: 32px; height: 32px; }
+  .ui:not(.debout) .rappel span, .ui:not(.debout) .colonne .gestes { font-size: 12px; line-height: 1.2; }
+  .ui:not(.debout) .rappel b { font-size: 15px; }
+}
+
 /* écrans très bas : téléphone couché avec la barre d'adresse du navigateur */
 @media (max-height: 350px) {
   .ecran { padding-top: calc(var(--sh) + 10px); padding-bottom: calc(var(--sb) + 10px); }
@@ -269,13 +289,6 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
   .ui:not(.debout) .ornement { width: 180px; height: 19px; margin-top: 8px; }
   .ui:not(.debout) .titre p { margin-top: 6px; font-size: 14px; }
   .ui .gros { min-height: 50px; font-size: 24px; }
-  .ui:not(.debout) .planche { padding: 10px 22px 13px; gap: 9px 22px; }
-  .planche h2 { font-size: 25px; }
-  .colonne { gap: 9px; }
-  .rappel { gap: 6px; }
-  .rappel i { width: 32px; height: 32px; }
-  .rappel span { font-size: 12px; line-height: 1.2; }
-  .rappel b { font-size: 15px; }
   .ui:not(.debout) .manche { bottom: calc(var(--sb) + 18px); }
   .ui:not(.debout) .echange { bottom: calc(var(--sb) + var(--m) + 32px); }
   .ui:not(.debout) .aide-approche { bottom: calc(var(--sb) + 152px); }

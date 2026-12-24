@@ -136,7 +136,7 @@ describe('déplacement', () => {
   test('joystick droit : tourne et lève les yeux, sans déplacer, et finement près du centre', () => {
     pres(droite(1, 0).tourne, 1, 0.01); pres(droite(-1, 0).tourne, -1, 0.01);
     pres(droite(0, 1).incline, 1); pres(droite(0, -1).incline, -1);
-    assert.deepEqual([droite(1, 0.3).incline, droite(-0.95, -0.28).incline, droite(0.1, 1).tourne], [0, 0, 0], 'tourner ne fait pas lever les yeux');
+    assert.deepEqual([droite(0.92, 0.38).incline, droite(-0.95, -0.28).incline, droite(0.1, 1).tourne], [0, 0, 0], 'tourner ne fait pas lever les yeux');
     assert.ok(droite(0.3, 0).tourne < 0.25 && droite(0.3, 0).tourne > 0.08);
     for (const [x, y] of [[1, 0], [0.5, -0.8]]) assert.deepEqual([droite(x, y).avance, droite(x, y).cote], [0, 0]);
   });

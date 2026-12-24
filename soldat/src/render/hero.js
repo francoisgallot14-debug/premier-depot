@@ -658,7 +658,7 @@ export function createHero() {
   // pose en cours, pose précédente (départ des enchaînements), brouillons
   const P = new Float32Array(N), S = new Float32Array(N), B = new Float32Array(N), avant = new Float32Array(N), depart = new Float32Array(N), ajout = new Float32Array(N), ajoutVoulu = new Float32Array(N);
   avant.set(REPOS);
-  let time = 0, phase = 0, pivot = 0, idle = 0, lastX = NaN, lastZ = 0, lastYaw = 0;
+  let time = 0, phase = 0, idle = 0, lastX = NaN, lastZ = 0, lastYaw = 0;
   let speed = 0, move = 0, run = 0, garde = 0, dirX = 0, dirZ = 1, basYaw = 0, recule = false, virage = 0, elan = 0;
   let souffleT = 0, regard = 0, epaule = 0, arriere = 0;
   let spin = 0, tourne = 0, fonce = 0, vivant = true;
@@ -667,6 +667,8 @@ export function createHero() {
   let flash = 0, grimace = 0, clin = 2, doux = 1;
   // petites secousses à ressort : [buste avant/arrière, buste gauche/droite, hanches, bouclier]
   const choc = new Float32Array(4), chocV = new Float32Array(4);
+  // rotation sur place, pied droit puis gauche : cap au sol, cap quitté, avancée du petit pas (1 = posé)
+  const ancre = [0, 0], repart = [0, 0], pasT = [1, 1];
   /** Dernier pied posé, pour la poussière : n augmente à chaque pas. */
   const step = { n: 0, x: 0, z: 0, side: 1 };
 
@@ -720,7 +722,7 @@ export function createHero() {
     const side = 0.088 * k, cy = Math.cos(yaw), sy = Math.sin(yaw);
     S[o] = side * cy + dirX * along;
     S[o + 1] = y;
-    S[o + 2] = -side * sy + dirZ * along;
+    S[o + 2] = -side * sy + dirZ * along - sy * k * 0.065 * Math.abs(dirX);   // de côté, les jambes se croisent sans se toucher
     S[o + 3] = pitch;
     S[o + 4] = yaw + 0.1 * k;
   }
@@ -741,6 +743,7 @@ export function createHero() {
       dirX += ((mx * cy - mz * sy) / dist - dirX) * k;
       dirZ += ((mx * sy + mz * cy) / dist - dirZ) * k;
     }
+    const moveAvant = move;
     move += (smooth(speed, 0.12, 0.9) - move) * ease(dt, 18);
     run += (smooth(speed, 1.7, 4.4) - run) * ease(dt, 12);
     elan += (THREE.MathUtils.clamp((speed - before) * inv * 0.012, -0.22, 0.2) * (charging ? 0 : 1) - elan) * ease(dt, 9);
@@ -771,7 +774,7 @@ export function createHero() {
 
     // — Jambes —
     const fwd = dirZ, angle = Math.atan2(dirX, dirZ);
-    if (Math.abs(angle) > (recule ? 1.5 : 1.95)) recule = true; else recule = false;
+    recule = Math.abs(angle) > (recule ? 1.65 : 1.83);        // un pas de côté pur (1,57) donne toujours la même posture
     arriere += ((recule ? 1 : 0) - arriere) * ease(dt, 12);
     const lat = recule ? wrap(angle + Math.PI) : angle;
     const wantYaw = THREE.MathUtils.clamp(lat, -1.15, 1.15) * 0.78 * Math.min(1, move * 1.2) * (whirling ? 0 : 1);
@@ -790,10 +793,24 @@ export function createHero() {
     foot(PIED_G, 1, phase + 0.5, amp, D, appui, haut, basYaw, fwd);
     mixRange(P, S, PIED_D, N, move);
     // il se replace à petits pas quand il tourne sur place ou s'arrête
-    const tourneSurPlace = clamp01((Math.abs(yawRate) - 0.6) / 4) * (1 - move), pose1 = 4 * move * (1 - move) * 0.035;
-    pivot += dt * 3.6;
-    P[PIED_D + 1] += tourneSurPlace * 0.07 * Math.max(0, Math.sin(pivot * TAU)) + pose1;
-    P[PIED_G + 1] += tourneSurPlace * 0.07 * Math.max(0, -Math.sin(pivot * TAU));
+    P[PIED_D + 1] += 0.035 * clamp01(Math.abs(move - moveAvant) * inv / 9);
+    // un pied posé garde sa place et son cap au sol ; quand le corps a trop tourné, il se lève et se repose, l'un après l'autre
+    const plante = vivant && !whirling && !charging ? 1 - move : 0;
+    for (let i = 0; i < 2; i++) {
+      const o = i ? PIED_G : PIED_D;
+      if (plante < 0.02) { ancre[i] = h.yaw; pasT[i] = 1; continue; }
+      if (pasT[i] < 1) {
+        const but = h.yaw + THREE.MathUtils.clamp(yawRate * 0.1, -0.3, 0.3);   // il se repose un peu en avance
+        pasT[i] = Math.min(1, pasT[i] + dt / 0.16);
+        ancre[i] = repart[i] + wrap(but - repart[i]) * smooth(pasT[i], 0, 1);
+      } else if (pasT[1 - i] >= 1) {
+        const ecart = Math.abs(wrap(ancre[i] - h.yaw));
+        if (ecart > (Math.abs(yawRate) > 0.2 ? 0.35 : 0.12) && ecart >= Math.abs(wrap(ancre[1 - i] - h.yaw)) - 1e-6) { pasT[i] = 0; repart[i] = ancre[i]; }
+      }
+      const t = THREE.MathUtils.clamp(wrap(ancre[i] - h.yaw), -0.9, 0.9) * plante, ct = Math.cos(t), st = Math.sin(t), x = P[o], z = P[o + 2];
+      P[o] = x * ct + z * st; P[o + 2] = z * ct - x * st; P[o + 4] += t;
+      if (pasT[i] < 1) P[o + 1] += 0.05 * plante * Math.sin(Math.PI * pasT[i]);
+    }
 
     // hanches et buste portés par la foulée (le buste tourne à l'opposé du bassin)
     const appuiMid = w0 * 2 - appui * TAU, bob = Math.cos(appuiMid), amorti = move * (1 - fonce * 0.3);
@@ -934,7 +951,7 @@ export function createHero() {
       a.set(X_HANCHE * k, 0, 0).applyQuaternion(hipsQ).add(b.copy(bones.hips.position).applyQuaternion(rootQ)).add(rootP);
       const dx = cheville[i].x - a.x, dz = cheville[i].z - a.z, L = CUISSE + TIBIA - 0.003, r2 = L * L - dx * dx - dz * dz;
       const top = cheville[i].y + Math.sqrt(Math.max(0.03, r2));
-      if (P[o + 1] < 0.03 && vivant) drop = Math.min(drop, Math.max(-0.12, top - a.y));
+      if (vivant) drop = Math.min(drop, Math.max(-0.12, top - a.y));   // pied levé compris : sinon tout le corps tombe quand il se pose
     }
     rootP.y += drop; // les hanches descendent juste ce qu'il faut pour que le pied touche le sol
     bones.root.position.copy(rootP);
@@ -1095,7 +1112,7 @@ function createCape(rig) {
 
   function step(k, sol, h) {
     for (let i = 0; i < C * 3; i++) { pos[i] = from[i] + (to[i] - from[i]) * k; old[i] = pos[i]; }
-    const force = Math.hypot(ventX, ventZ), air = 2.9;
+    const force = Math.hypot(ventX, ventZ), air = 2.9, E = chest.matrixWorld.elements;
     ondeT += h * (9 + force);
     const brise = Math.sin(temps * 1.7) * 0.3 + 0.2;
     for (let j = 1; j < R; j++) {
@@ -1124,6 +1141,11 @@ function createCape(rig) {
           if (d2 < o.r * o.r && d2 > 1e-8) { const f = o.r / Math.sqrt(d2); pos[p] = o.p.x + dx * f; pos[p + 1] = o.p.y + dy * f; pos[p + 2] = o.p.z + dz * f; }
         }
         if (pos[p + 1] < sol + 0.025) { pos[p + 1] = sol + 0.025; old[p] += (pos[p] - old[p]) * 0.6; old[p + 2] += (pos[p + 2] - old[p + 2]) * 0.6; }
+        // elle reste derrière lui et sous ses épaules : jamais retournée par-dessus la tête
+        const x = pos[p] - E[12], y = pos[p + 1] - E[13], z = pos[p + 2] - E[14];
+        const haut = x * E[4] + y * E[5] + z * E[6] - (0.275 - 0.05 * Math.floor(p / (C * 3))), devant = x * E[8] + y * E[9] + z * E[10] - 0.1;
+        if (haut > 0) { pos[p] -= E[4] * haut; pos[p + 1] -= E[5] * haut; pos[p + 2] -= E[6] * haut; }
+        if (devant > 0) { pos[p] -= E[8] * devant; pos[p + 1] -= E[9] * devant; pos[p + 2] -= E[10] * devant; }
       }
     }
   }
