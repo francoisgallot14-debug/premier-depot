@@ -1,0 +1,103 @@
+# Le monde — contrat technique et créatif
+
+Ce que le joueur a demandé : « la map, les niveaux, la progression, les talents, les classes et leur spé, les différentes zones avec des biomes différents, des monstres différents, des quêtes qui donnent de l'xp. Parfois il faut tuer des monstres, parfois looter un objet. N'hésite pas à proposer une histoire à travers les quêtes. Des coffres rares à looter dans la map. »
+Et depuis le début : le plaisir est dans **la progression lente qui fait grandir petit à petit** ; un jeu de passionné pour des passionnés, à jouer confortablement des heures (4 h de train) ; **aucune mécanique addictive** (pas de compte à rebours, pas de connexion quotidienne, pas de « presque gagné »), aucune pub, aucun achat ; hors ligne.
+Univers, noms, icônes, textes **originaux** : ne rien reprendre d'un jeu existant.
+
+## Histoire : « Les Veilleuses »
+Cinq grands feux, **les Veilleuses**, tiennent à distance **la Blême** : une brume blanche et froide qui vide ce qu'elle touche. Les bêtes et les gens **blêmis** ont les **yeux creux qui luent d'un bleu pâle** et ne reconnaissent plus rien.
+Une nuit, la Veilleuse de Chênebrume s'éteint. Le joueur, engagé au **Guet** depuis deux jours, est le seul de sa patrouille à se réveiller. Le capitaine **Aubin Vaur** a disparu, et les braises aussi.
+- **Forêt de Chênebrume (niveaux 1 à 5)** — On accuse les loups. Le vieux gardien Tancrède perd la mémoire des noms. Des brigands ont été payés pour voler l'huile. Dans la tanière de Croc-Gris : un insigne du Guet. La Veilleuse a été éteinte **à la main**. On la rallume.
+- **Marais de Tristelande (5 à 10)** — Les noyés se relèvent. La passeuse Isaure a fait traverser le capitaine une nuit, sans un mot. Des pages de carnet retrouvées une à une : les Veilleuses ne brûlent pas du bois, mais **la mémoire de leur gardien**. La prochaine gardienne devait être Lise, la fille du capitaine. Le Roi Vesse a poussé sur les braises tombées.
+- **Cols de Givrelune (10 à 15)** — Des gardes ont suivi le capitaine et sont tombés dans la Blême. Lise est là, vivante, et refuse qu'on choisisse pour elle. La vouivre, puis Vaur, à moitié blêmi. Vaincu, il donne sa propre mémoire pour rallumer le feu. Fin du premier chapitre : au sud, deux Veilleuses brûlent encore… et l'une vient de vaciller.
+Ton : sobre, chaleureux, un peu d'humour chez les gens du refuge, jamais de discours. Une réplique = 1 à 3 phrases courtes. Personne n'est méchant sans raison.
+
+## Règles de progression (`src/core/niveaux.js`)
+Niveau max 15. L'XP vient surtout des quêtes (environ 60 %), puis des monstres (moins s'ils sont trop faibles : rien à partir de 5 niveaux d'écart), un peu des découvertes. Niveau 2 après 4 à 5 minutes, niveau 5 vers 40 minutes, niveau 15 après 4 à 5 heures.
+Chaque niveau : plus de PV et de dégâts. **Puissance** : le score moyen de l'équipement donne un petit bonus de PV et de dégâts (une seule règle simple, pas de feuille de statistiques). Les monstres sont réglés pour un équipement normal à leur niveau.
+Mourir ne coûte rien : on se relève au refuge.
+
+## Classes (`src/core/classes.js`)
+| Classe | Arme (famille) | Idée | Spécialisations (choisies au niveau 5, changeables gratuitement au refuge) |
+|---|---|---|---|
+| **Soldat** `soldat` | épée + bouclier (`epee`) | au contact, solide | **Rempart** `rempart` : tenir et protéger · **Lame** `lame` : saignement et coups décisifs |
+| **Rôdeur** `rodeur` | arc (`arc`) | à distance, mobile | **Traqueur** `traqueur` : une proie à la fois, tirs lourds · **Trappeur** `trappeur` : pièges, poison, contrôle |
+| **Mage** `mage` | bâton (`baton`) | fragile, puissant | **Braise** `braise` : feu, brûlures · **Givre** `givre` : ralentir, geler, briser |
+
+6 emplacements de sorts. Les 5 sorts de classe s'apprennent aux niveaux 1, 1, 2, 3 et 4 ; la spécialisation donne tout de suite un avantage permanent, et au niveau 10 son **sort signature** (6e bouton).
+| | Sorts de classe, dans l'ordre d'apprentissage | Signatures |
+|---|---|---|
+| Soldat | `entaille` `bolas` `bouclier` `charge` `tourbillon` (déjà faits) | Rempart : `mur_acier` (5 s : −60 % de dégâts reçus et renvoie une part) · Lame : `coup_de_grace` (frappe lourde, double sous 35 % de PV, prêt à nouveau si la cible meurt) |
+| Rôdeur | `tir_appuye` (visée 1,1 s, gros dégâts) `fleche_plombee` (ralentit) `derobade` (bond en arrière de 8 m) `piege` (au sol, immobilise) `pluie_fleches` (zone 3 s) | Traqueur : `perce_coeur` (visée 1,6 s, énorme, marque la cible) · Trappeur : `nasse` (filet : immobilise tout autour de la cible, poison) |
+| Mage | `boule_braise` (incantation 1,2 s, brûle) `eclat_givre` (ralentit) `voile` (bouclier) `onde_froide` (gèle autour de soi) `saut_brume` (téléportation de 9 m vers où l'on va) | Braise : `colonne_feu` (zone après 1 s) · Givre : `tombeau_glace` (enferme la cible 4 s, le coup suivant la brise) |
+
+Attaque automatique : épée au contact, flèche (17 m), étincelle (15 m). Il faut faire face. On peut tirer en marchant ; **incanter ralentit, ne s'interrompt pas en bougeant** (c'est un jeu de pouces).
+**Talents** (`src/core/talents.js`) : 1 point par niveau à partir du 2. Tronc commun de la classe (niveaux 2 à 5, 4 talents), puis l'arbre de la spécialisation (7 talents sur 4 étages : 0, 3, 6, 9 points). Au moins un talent sur deux **change une façon de jouer** (pas seulement +5 %). Forme : `{ id, nom, texte(rang), rangs, etage, colonne, requiert?, effets }`.
+
+## Sorts : forme commune (`SORTS` dans `data.js` et `classes.js`)
+`{ nom, texte, type, niveau, recharge, portee?, porteeMin?, incantation?, impact, dureeGeste, degats?, rayon?, duree?, intervalle?, vitesseVol?, effets? }`
+`type` : `frappe` · `tir` · `zone_soi` · `zone_sol` · `canal` · `garde` · `charge` · `bond` · `piege`.
+Effets posés sur une cible : `ralenti {k, duree}` `racine {duree}` `etourdi {duree}` `saigne|brule|poison {parSeconde, duree}` `marque {k, duree}`.
+
+## État et événements en plus (tout l'existant de `docs/SPEC.md` reste vrai)
+`state.mobs[]` remplace `state.wolves[]` (même tableau, l'ancien nom reste comme alias). Un mob = l'ancien loup + `espece` (id du bestiaire), `niveau`, `rang` (`normal|elite|chef`), `nom`, `effets {type:{t,…}}`, `technique` (attaque annoncée en cours) ; `mode` inchangé (`idle wander alert chase return dead`).
+`state.hero` en plus : `classe`, `spe`, `niveau`, `xp`, `xpMax`, `talents {id:rang}`, `points`, `incante {id,t,dur}|null`, `effets`.
+`state.zone` (id), `state.tirs[]` `{uid, genre, de, targetId, x, z, t, dur}`, `state.zonesSol[]` `{uid, genre, de, x, z, rayon, t, duree, delai}`, `state.quetes {encours:{id:{compte:[…]}}, faites:[…]}`, `state.coffres[]`, `state.pnj[]`, `state.objetsSol[]`, `state.decouvertes[]`, `state.veilleuses[]` (allumées).
+Événements nouveaux :
+`sort{id,targetId,x,z}` `incante{id,dur}` `incante_fin{id,ok}` `tir{uid,genre,de,x,z,targetId,dur}` `tir_touche{uid,genre,x,z,target}` `zone_sol{uid,genre,de,x,z,rayon,delai,duree}` `zone_tick{uid,genre,x,z,rayon,hits}` `zone_fin{uid}`
+`effet{target,type,duree}` `effet_fin{target,type}` `soin{target,amount}` `bond{x0,z0,x,z,genre}`
+`technique{id,uid,forme:'cercle'|'cone'|'ligne',x,z,yaw,rayon,angle,longueur,largeur,delai,genre}` (attaque annoncée au sol : le joueur doit en sortir) `technique_touche{uid,x,z,touche}` `technique_fin{uid}`
+`mob_mort{id,espece,x,z}` (en plus de `wolf_death`) `phase{id,n}` (chef qui change de comportement)
+`xp{amount,source}` `niveau{n,sorts:[…],points}` `quete_prise{id}` `quete_avance{id,but,compte,n}` `quete_prete{id}` `quete_rendue{id,xp}` `coffre_ouvert{id,rare,x,z,objets}` `ramasse{objet,x,z}` `decouverte{lieu,nom}` `zone_entree{zone}` `veilleuse{zone}` `rare{espece,x,z}`
+
+## Bestiaire (`src/core/bestiaire.js`) — ids fixes
+Modèles : `/tmp/claude-0/s/523100771807/scratchpad/modeles/netforge/package/library/lowpoly/*.glb` (Quaternius et Kenney, CC0, compressés meshopt, animés). Notre loup reste `src/render/wolf.js`.
+| Zone | id | nom | modèle | niveaux | ce qui le rend différent |
+|---|---|---|---|---|---|
+| foret | `loup` | Loup blêmi | le nôtre | 1–4 | meute, bondit |
+| | `renard` | Renard blêmi | fox | 1–2 | rapide, fragile, tourne autour |
+| | `cerf` | Cerf blêmi | stag | 3–5 | charge en ligne annoncée |
+| | `brigand` | Brigand | humain (épée) | 2–4 | coup large annoncé |
+| | `brigand_archer` | Guetteur brigand | humain (arc) | 3–4 | tire de loin, recule |
+| | `chef_brigand` | Renart Six-Doigts | humain, élite | 4 | appelle à l'aide |
+| | `croc_gris` | Croc-Gris | notre loup, énorme, chef | 5 | bonds annoncés, hurle et appelle la meute |
+| marais | `grenouille` | Goule-rainette | frog | 5–7 | saute sur le joueur (cercle annoncé) |
+| | `chauve_souris` | Aile-de-suie | bat | 5–7 | vol nerveux, esquive |
+| | `champignon` | Vesse | mushroom_imp | 6–8 | nuage de spores au sol à sa mort |
+| | `noye` | Noyé | skeleton | 7–9 | lent, ralentit, se relève une fois |
+| | `spectre` | Feu follet noir | ghost | 8–9 | traverse, projectile qui draine |
+| | `roi_vesse` | Le Roi Vesse | mushroom_king, chef | 10 | champs de spores, appelle des vesses |
+| cols | `loup_blanc` | Loup des neiges | le nôtre, pelage blanc | 10–12 | meute de 3 ou 4 |
+| | `cerf_givre` | Cerf de givre | stag blanc | 10–12 | charge, laisse une traînée glacée |
+| | `yeti` | Yéti | yeti | 11–13 | frappe le sol (grand cercle) |
+| | `garde_dechu` | Garde déchu | humain (épée, bouclier) | 12–14 | pare, coup large |
+| | `tireur_dechu` | Tireur déchu | humain (arc) | 12–14 | rafale en ligne |
+| | `squelette_guerrier` | Ancien du col | skeleton_crew | 12–14 | tourbillon annoncé |
+| | `crane_errant` | Crâne errant | ghost_skull | 13–14 | trois projectiles |
+| | `vouivre` | La Vouivre | wyvern, chef | 14 | souffle en cône, s'envole et plonge |
+| | `capitaine` | Aubin Vaur | humain, chef final | 15 | trois phases : épée, Blême, désespoir |
+Yeux : tout ce qui est blêmi a les yeux **creux et lumineux** (bleu pâle #bfe9ff). Cela remplace les gros yeux ronds comiques des modèles. Aucune bête ne doit prêter à rire.
+
+## Zones (`src/core/zones.js`)
+```
+ZONES[id] = { id, nom, sousTitre, theme, niveaux:[a,b], rayon, rayonDecor, arbres, arbresBordure, ecartArbres, rochers, souches,
+  depart:{x,z,yaw,r}, refuge:{nom,x,z,r}, pnj:[{id,x,z,yaw}], meutes:[{x,z,r,n,espece,niveaux:[a,b],rang?}],
+  sentiers:[[[x,z],…]], largeurSentier, eaux:[{x,z,r}], lieux:[{id,nom,x,z,r,genre}], passages:[{vers,x,z,yaw,r,niveau}],
+  veilleuse:{x,z}, coffres:[{id,x,z}], caches:[{id,x,z}], objets:[{objet,x,z}], accessoires:[{type,x,z,rot,s}] }
+```
+- Rayon 80 à 90 m. Chaque zone a un refuge sûr (aucun monstre n'y entre), 3 personnages, 9 à 13 groupes de monstres, 5 à 7 lieux à découvrir avec un décor à eux, un repaire de chef, la tour de la Veilleuse visible de loin, 5 petits coffres, 8 caches dont **une seule** contient le **coffre rare** (tirée au sort, gardée ou bien cachée, jamais signalée sur la carte ; une lueur discrète à moins de 15 m).
+- `createMap(zoneId, seed)` ajoute les accessoires et leurs collisions dans `map.props[]` `{type,x,z,rot,s,r}` : **les règles placent, l'image dessine**.
+- Types d'accessoires : `tente feu_camp palissade tonneau caisse charrette banniere pierre_levee colonne colonne_brisee mur_ruine arche pont_bois barque hutte veilleuse panneau tombe statue cristal champignon_geant tronc_mort os cage puits etal lanterne coffre coffre_rare`.
+- Changer de zone : `changeZone(state, id)` ; l'affichage met un rideau avec le nom de la zone.
+
+## Quêtes (`src/core/quetes.js`)
+`{ id, zone, histoire?, titre, niveau, requiert:[…], donneur, rend, textes:{propose, encours, rendu}, buts:[…], xp, recompense:{objets?:n, choix?:[…], rarete} }`
+Buts : `{type:'tuer',espece,n}` `{type:'butin',objet,nom,espece,n,chance}` (tombe sur les monstres) `{type:'ramasser',objet,nom,n}` (au sol) `{type:'parler',pnj}` `{type:'atteindre',lieu}` `{type:'activer',lieu,nom}`.
+8 à 9 quêtes par zone (l'histoire + des à-côtés), plus un **tableau d'affichage** au refuge : 2 contrats renouvelables (tuer ou rapporter), qui permettent de jouer sans jamais être bloqué.
+API : `quetesDuPnj(state,pnj)` → `{proposees,encours,pretes}` · `prendQuete(state,id)` · `rendQuete(state,id,choix)` · `suivi(state)` (les 3 à montrer, avec le lieu où aller) · `marqueur(state,pnj)` → `'nouvelle'|'prete'|'encours'|null` (dessiné comme une **petite flamme** : dorée = nouvelle, bleue claire = à rendre) · `interactionProche(state)` → `{type:'pnj'|'coffre'|'objet'|'passage'|'veilleuse'|'butin',id,action,nom}|null` · `interagit(state)`.
+
+## Sauvegarde
+Version 2 : perso, classe, spe, niveau, xp, talents, zone, quetes, coffres ouverts, decouvertes, veilleuses, equipement, sac. Une sauvegarde de version 1 est reprise en soldat niveau 1. 4 emplacements. `localStorage` sous try/catch, à chaque étape importante et toutes les 20 s. Menu : « Copier ma partie » / « Coller une partie » (un texte), au cas où le téléphone efface.
+
+## Budgets d'image
+≤ 120 appels de dessin, ≤ 220 000 triangles, 60 images/s sur un téléphone moyen, au plus 10 monstres dessinés en détail. Changer de zone ≤ 3 s. Page ≤ 9 Mo.

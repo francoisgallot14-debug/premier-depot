@@ -1,76 +1,47 @@
-# Personnage, équipement et butin — contrat technique
+# Personnages, équipement et butin — contrat technique
 
-Style retenu par le joueur : **B « Aventure »** (5,6 têtes, dessin animé net, trait de couleur foncée). Référence visuelle : `test-output/atelier/humain/planche.png`, `dos.png`, `visages.png`, `jeu.png`.
-Le joueur a prévenu : **« après on travaillera sur des races et des classes, donc les armures et les armes vont évoluer »**. Aujourd'hui : une race (humain), un seul métier implicite (épée + bouclier).
-Rien ne doit être écrit en dur pour « l'humain à l'épée » là où une fiche de données suffit.
+Le joueur a trouvé mes personnages sculptés trop faibles et a choisi des **modèles libres de Quaternius (CC0)**. Il aime le côté proche des jeux de rôle en ligne.
+Essai déjà fait et validé à l'œil : `test-output/libre/perso-libre.js` (chargement, tête du corps de base greffée sur la tenue, poses par os, armes en main), images `test-output/libre/portraits.png`, `s1/face.png`, `s1/dos.png`.
+Exigences du joueur : « les armures et les armes vont évoluer » (races, classes) ; « s'assurer que chaque arme et armure s'adapte à la morphologie de chaque corps, ou que chaque corps s'adapte pour tenir les armes de manière logique ».
 
-## Les quatre fiches qui grandiront
-| Fiche | Où | Ajouter une ligne = |
-|---|---|---|
-| Race | `src/core/perso.js` (`RACES`) + un dossier `atelier/<race>/` et `src/render/races/<race>.js` | un nouveau corps, ses visages, ses coiffures |
-| Classe | plus tard, `src/core/classes.js` : sorts, types d'armure et familles d'arme permis | rien à faire maintenant, mais ne pas l'empêcher |
-| Objet | `src/core/objets.js` (`OBJETS`) : `ensemble`, emplacement, et pour l'arme une `famille` (`epee`…) | une ligne + un modèle 3D |
-| Modèle 3D | une pièce `<race>/<genre>/<emplacement>/<modele>` dans la banque de la race | une pièce sculptée |
+## Sources (hors dépôt, dossier éphémère : `/tmp/claude-0/s/523100771807/scratchpad/modeles/`)
+- `extrait/base/*/` : `Base Characters/Godot - UE/Superhero_{Male,Female}_FullBody.gltf`, coiffures `Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/`, textures.
+- `extrait/tenues/*/` : paysan et rôdeur, homme et femme, 3 teintes. Version **Legacy** (`Legacy/Exports/glTF (Godot-Unreal)/`) = celle qui va aux corps gratuits (mains nues comprises). La nouvelle version va moins bien (peau qui perce au coude) mais porte la déformation « Size ».
+- Même squelette de 65 os partout (`root pelvis spine_01..03 neck_01 Head clavicle/upperarm/lowerarm/hand_l/r`, 5 doigts, `thigh/calf/foot/ball_l/r`), bras en croix, `_l` = +x, regarde vers +z.
+- Ce que le jeu garde est copié **allégé** dans `atelier/quaternius/` (géométrie simplifiée, textures ≤ 1024, licence CC0 et lien de l'auteur). Un script Node le transforme en banque compacte dans `src/render/humains/`.
 
-- Un modèle absent pour un corps ne casse rien : on montre la pièce la plus proche du même emplacement, sinon rien, et un avertissement en console.
-- Les animations sont rangées par **famille d'arme** (`epee` + bouclier aujourd'hui) : poses et gestes dans une table, le moteur (jambes, cape, regard, chocs) est commun à toutes.
-- Les longueurs du corps viennent toujours des mesures du squelette (`M`), jamais d'un nombre recopié : une race plus petite ou plus large doit marcher et courir juste.
-
-## Ajustement : l'armure s'adapte au corps, le corps s'adapte à l'arme
-Exigence du joueur : « s'assurer que chaque arme et armure s'adapte à la morphologie de chaque corps, ou que chaque corps s'adapte pour tenir les armes de manière logique ».
-
-**Armures et habits.** Une pièce est décrite une seule fois, par rapport au corps (épaisseur, région, ourlet), puis **recalculée pour chaque corps** (race, genre) : jamais une pièce d'homme étirée sur une femme.
-La carrure (fine, moyenne, large) déforme d'un même mouvement le corps, tout ce qu'il porte et les points d'attache : rien ne se décolle, rien ne traverse. Une cape, une jupe ou une épaulière garde sa place par rapport aux épaules et aux hanches de ce corps-là.
-
-**Armes et boucliers.** Un objet tenu garde sa vraie taille, la même pour tous (une race très petite ou très grande pourra avoir un facteur dans sa fiche). C'est le corps qui s'arrange :
-- chaque arme a une fiche de **prise** : `{ famille, mains: 1|2, prise: [x,y,z], axe, epaisseur, longueur, pointe, base }` ; chaque bouclier : poignée, sangle d'avant-bras, rayon ;
-- les doigts se ferment sur l'épaisseur réelle de la poignée, le poignet et le coude suivent (cinématique inverse) ; le bouclier tient à la main **et** à l'avant-bras ;
-- les poses sont écrites en longueurs de bras et de jambe, jamais en mètres : la garde, les coups et la course restent justes pour un bras plus court ;
-- la lame ne traverse ni le sol, ni la jambe, ni la cape au repos et en marche, quelle que soit la taille du corps.
-
-**Contrôle automatique** (`tests/ajustement.test.mjs`) : tous les corps (race × genre × carrure) × toutes les pièces, dans les poses clés (repos, course, garde, coup, tourbillon, charge, mort) : le corps ne perce pas l'habit de plus de quelques millimètres, l'habit du dessous ne perce pas celui du dessus,
-la paume reste sur la poignée (≤ 1 cm), la lame reste hors du sol. Une nouvelle race, une nouvelle armure ou une nouvelle arme passe par ce contrôle sans une ligne de plus.
-
-## Dossiers
-- `atelier/` : sculpture, dans Node seulement. **Rien de l'atelier n'entre dans la page.** `atelier/humain/atelier.mjs` fabrique les pièces et range la banque. Les pièces déjà calculées sont dans `test-output/atelier/humain/reserve/`.
-- `src/render/races/` : ce que la page utilise (squelette, lecture de la banque, assemblage, couleurs, matière).
-- `src/render/sculpt.js` : outil commun ; la page n'en garde que la lecture et l'assemblage.
-
-## `src/render/races/index.js`
+## `src/render/humains/index.js`
 ```
-await chargeRace('humain')                    // décompresse la banque ; une fois, au démarrage
-createCorps({ perso, equipement }) → corps    // synchrone ensuite
-corps = { group, rig, M, race, genre, porte, triangles,
-          rig: { bones, rest, mesh, material, outline, setFlash(k), setDissolve(k) },
-          arme: { famille, mains, prise, axe, epaisseur, longueur, base, pointe, modele },   // fiche de prise, dans le repère de l'os sword ; null si la main est vide
-          bouclier: { poignee, sangle, rayon, modele },                  // dans le repère de l'os shield ; null sinon
-          habille({ perso, equipement }),     // refait le maillage sur place ; même group et mêmes os tant que race et genre ne changent pas ; false s'il faut recréer
-          exprime(nom, force = 1),            // visage : calme, sourire, effort, colere, douleur, surprise, ferme
-          dispose() }
-pieceDe(objet|base, { race, genre }) → pièce prête à dessiner seule (vignettes, butin)
+await chargeHumains()                          // décompresse la banque ; une fois, au démarrage
+createHumain({ perso, equipement, niveauDetail: 'heros'|'figurant' }) → corps
+corps = { group, os (65 os par nom), M (mesures), genre, triangles, mesh, contour,
+          arme: { famille:'epee'|'arc'|'baton', mains, … fiche de prise } | null, bouclier | null,
+          habille({ perso, equipement }), exprime(nom, force), setFlash(k), setDissolve(k), dispose() }
+pieceDe(objet) → pièce prête à dessiner seule (vignettes, butin)
 ```
-`perso` = objet plat de `src/core/perso.js` (`race genre carrure peau visage yeux couleurYeux sourcils nez bouche cheveux couleurCheveux barbe detail nom`). `equipement` = `state.equipement` (`{ emplacement: {uid, base, score} | null }`).
-Emplacement vide : le linge de toile (jamais nu). Tous les choix proposés par `RACES` doivent être visibles et différents à l'image.
+- `equipement` = `{ emplacement: { base, score, rarete } | null }` ; `OBJETS[base]` (dans `src/core/objets.js`) dit quel modèle et quelle teinte montrer. Emplacement vide : tenue de toile (jamais nu).
+- `figurant` (personnages du refuge, brigands, gardes déchus) : ≤ 5 000 triangles, mêmes tenues, mêmes animations.
+- Une teinte de tenue = la même texture recolorée au chargement : ajouter un ensemble d'armure ne doit coûter qu'une ligne de données.
+- Armes : épée et bouclier existants (`src/render/races/prises.js`, `pieceDe` de `src/render/races/`), plus des **arcs** et des **bâtons**, plusieurs modèles de chaque par niveau de rareté. Un objet garde sa vraie taille : ce sont les doigts, le poignet et le coude qui s'arrangent.
 
 ## `src/render/hero.js`
-`createHero({ perso, equipement })` → même forme qu'avant `{ group, rig, update(dt, state), onEvent(e, state), step, swordTip(out), swordBase(out), dispose() }`, plus
-`habille({ perso, equipement })` (recrée ce qu'il faut sans que `group` change), `vitrine(dt, { pose })` (vivant sans partie en cours : respire, cligne des yeux, regarde), `tete(out)` (milieu du visage dans le monde).
+`createHero({ perso, equipement })` → `{ group, update(dt, state), onEvent(e, state), step, swordTip(out), swordBase(out), dispose() }` comme avant, plus
+`habille({ perso, equipement })`, `vitrine(dt, { pose })` (vivant sans partie en cours : respire, cligne des yeux, regarde), `tete(out)`.
+Toute la machine d'animation existante (jambes, pieds plantés, coups, tourbillon, charge, bolas, mort, relevé) est gardée et transposée sur le squelette de 65 os ; les animations sont rangées par **famille d'arme**.
+`createFigurant({ perso, equipement, comportement })` : un humain qui n'est pas le joueur (personnage du refuge ou ennemi), piloté par un état de mob (`docs/MONDE.md`) ou au repos.
 
-## `src/render/studio.js`, `vignettes.js`, `butin.js`
-- `createStudio(stage)` → `{ ouvre({ perso, equipement, decor }), change({ perso, equipement }), cadre('corps'|'buste'|'visage'|'dos'), tourne(dxPx), zoom(f), zone({x,y,w,h}), update(dt), rend(), ferme() }` : le personnage seul, bien éclairé, dans le rectangle laissé libre par l'interface. Même toile et même moteur de rendu que le jeu.
-- `createVignettes(stage)` → `{ objet(base, {race, genre}) → Promise<url>, portrait(perso, equipement) → Promise<url>, vide() }` : images fabriquées à partir des vraies pièces 3D, gardées en mémoire. Aucune icône d'objet dessinée à la main : un nouvel objet aura la sienne sans travail.
-- `createButins(scene, map)` → `{ update(dt, state), dispose() }` : le butin posé au sol, visible sans être criard.
+## Studio, vignettes, butin
+- `src/render/studio.js` `createStudio(stage)` → `{ ouvre({perso, equipement}), change({perso, equipement}), cadre('corps'|'buste'|'visage'|'dos'), tourne(dxPx), zoom(f), zone({x,y,w,h}), update(dt), rend(), ferme() }`.
+- `src/render/vignettes.js` `createVignettes(stage)` → `{ objet(objet) → Promise<url>, portrait(perso, equipement) → Promise<url>, vide() }`.
+- `src/render/butin.js` `createButins(scene, map)` → `{ update(dt, state), dispose() }` : butin au sol, visible sans être criard, couleur de la rareté.
 
-## Écrans (`src/ui/`)
-- `createCreation(root, { perso, surChange(perso), surCadre(vue), surTourne(dx), surZoom(f), surFini(perso), surAnnule })` → `{ ouvre({ perso, premier }), ferme(), zone() }`
-- `createFiche(root, { lis() → { perso, equipement, sac, score }, image(base) → Promise<url>, surEquipe(uid), surRetire(emplacement), surJette(uid), surTourne(dx), surFerme, surApparence })` → `{ ouvre(), rafraichis(), ferme(), zone() }`
-- Dans le jeu : bouton **Sac** (avec le nombre de nouveaux objets), bouton **Ramasser** quand un butin est à portée, petit mot quand on ramasse.
-- La partie est en pause pendant la fiche et la création.
-
-## Déroulé
-Premier lancement : titre → « Jouer » → création → jeu. Ensuite : titre avec son personnage → « Jouer ». Menu Pause : « Personnage » et « Changer d'apparence ».
-« Recommencer » remet les loups, jamais le personnage ni son équipement. Sauvegarde sur le téléphone (`petit-soldat.partie.v1`, sous try/catch) à la création, à chaque changement d'équipement ou de sac, et quand la page se cache.
-Le score ne change rien au combat.
+## Écrans
+- `src/ui/creation.js` : classe (3, avec leur description et leur arme), genre, carrure, visage, cheveux, couleurs, barbe, détail, nom.
+- `src/ui/fiche.js` : le personnage habillé, 11 emplacements, sac, comparaison des scores, niveau et puissance.
+- Plusieurs personnages : jusqu'à 4 parties sur le téléphone, choisies à l'écran titre.
 
 ## Budgets
-Personnage habillé ≤ 16 000 triangles, 2 appels de dessin + ombre. Changer d'équipement ≤ 60 ms sur un téléphone moyen (≤ 12 ms dans Node). Page entière ≤ 3 Mo. Pas d'allocation par image.
+Héros habillé ≤ 16 000 triangles, figurant ≤ 5 000, 2 appels de dessin + ombre par humain. Changer d'équipement ≤ 80 ms sur un téléphone moyen. Page entière (tout le jeu) ≤ 9 Mo. Aucune allocation par image.
+
+## Contrôle automatique
+`tests/ajustement.test.mjs` : genre × carrure × tenues × familles d'arme, dans les poses clés : paume sur la poignée (≤ 1,5 cm), lame hors du sol et du corps, tête bien posée sur le col, aucun trou visible entre pièces.
