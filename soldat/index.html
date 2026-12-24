@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#16271f">
+<title>Petit Soldat</title>
+<!-- Page de développement : servir le dossier (python3 -m http.server) puis ouvrir index.html.
+     Le jeu à distribuer est la page unique fabriquée par « npm run build ». -->
+<link rel="stylesheet" href="src/ui/style.css">
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<!-- balisage:debut -->
+<canvas id="c" aria-label="La forêt et le petit soldat"></canvas>
+<div id="ui"></div>
+<noscript><p style="position:fixed;inset:0;display:grid;place-items:center;color:#f7ecd2;font:18px sans-serif">Le jeu a besoin de JavaScript.</p></noscript>
+<!-- balisage:fin -->
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
