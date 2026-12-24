@@ -1,0 +1,125 @@
+// TOUS les chiffres du jeu sont ici. On peut les changer sans toucher au reste.
+// Distances en mètres, durées en secondes, vitesses en mètres par seconde.
+
+/** Le soldat. */
+export const SOLDAT = {
+  pv: 160,
+  vitesse: 5.4,
+  vitesseRecul: 0.8,        // multiplicateur quand il recule face à sa cible
+  rayon: 0.45,              // place qu'il occupe (collisions)
+  portee: 2.6,              // distance max pour frapper à l'épée
+  cadence: 1.4,             // une attaque automatique toutes les 1,4 s
+  degats: [12, 17],         // dégâts d'une attaque automatique (min, max)
+  impact: 0.2,              // délai entre le début du geste et le coup qui touche
+  dureeGeste: 0.5,
+  finDeCombat: 5,           // secondes sans coup avant de sortir du combat
+  regen: 0.07,              // part des PV regagnée par seconde hors combat
+};
+
+/** Les 4 sorts, dans l'ordre de la barre. */
+export const SORTS = {
+  tourbillon: {
+    nom: 'Tourbillon',
+    texte: 'Tournoie 3 s et frappe tout autour. Tu peux bouger.',
+    recharge: 10,
+    duree: 3,
+    premierCoup: 0.15,      // premier coup presque tout de suite
+    intervalle: 0.5,        // puis un coup toutes les 0,5 s (6 coups)
+    rayon: 3.2,
+    degats: [10, 14],       // à CHAQUE loup dans le rayon, à chaque coup
+  },
+  bouclier: {
+    nom: 'Bouclier',
+    texte: 'Encaisse 70 dégâts à ta place pendant 8 s.',
+    recharge: 18,
+    duree: 8,
+    absorption: 70,
+  },
+  charge: {
+    nom: 'Charge',
+    texte: 'Fonce sur la cible. Il faut être à plus de 6 m.',
+    recharge: 9,
+    porteeMin: 6,
+    porteeMax: 20,
+    vitesse: 21,
+    arret: 1.7,             // distance à laquelle il s'arrête devant la cible
+    dureeMax: 1.8,          // sécurité si quelque chose bloque le passage
+  },
+  entaille: {
+    nom: 'Entaille',
+    texte: 'Un coup, puis la cible saigne pendant 8 s.',
+    recharge: 6,
+    degats: [14, 18],       // le coup, tout de suite
+    impact: 0.16,
+    dureeGeste: 0.5,
+    saignement: 5,          // dégâts par seconde ensuite
+    dureeSaignement: 8,
+    intervalle: 1,
+  },
+};
+export const ORDRE_SORTS = ['tourbillon', 'bouclier', 'charge', 'entaille'];
+
+/** Les loups. */
+export const LOUP = {
+  pv: [125, 155],
+  rayon: 0.5,
+  vitesseMarche: 1.3,
+  vitesseCourse: 6.3,
+  vitesseRetour: 7,
+  vision: 7.5,              // il attaque si le soldat approche à moins de 7,5 m
+  alerte: 0.55,             // il grogne un instant avant de foncer
+  aideMeute: 14,            // les loups du même groupe à moins de 14 m viennent aider
+  portee: 1.95,
+  margeMorsure: 0.65,       // si on s'écarte au-delà pendant le geste, il mord dans le vide
+  cadence: [1.7, 2.3],      // une morsure toutes les 1,7 à 2,3 s
+  degats: [6, 9],
+  impact: 0.36,
+  dureeGeste: 0.7,
+  laisse: 28,               // il abandonne s'il s'éloigne trop de chez lui
+  regenRetour: 0.3,
+  cadavre: 7,               // temps avant que le corps disparaisse
+  reapparition: 35,
+  distanceReapparition: 16, // jamais juste à côté du soldat
+};
+
+/** La forêt. `meutes` : où vivent les loups et combien ils sont. */
+export const FORET = {
+  rayon: 56,                // limite où l'on peut marcher
+  rayonDecor: 72,           // les arbres continuent au-delà
+  arbres: 400,
+  arbresBordure: 230,
+  ecartArbres: 2.9,
+  rochers: 55,
+  souches: 14,
+  depart: { x: 0, z: 0, yaw: 0, r: 8.5 },
+  meutes: [
+    { x: 4, z: 21, n: 1, r: 6 },
+    { x: -23, z: 10, n: 1, r: 6 },
+    { x: -14, z: -23, n: 1, r: 6 },
+    { x: 25, z: 5, n: 2, r: 6.5 },
+    { x: 18, z: -26, n: 2, r: 6.5 },
+    { x: -40, z: -8, n: 2, r: 6.5 },
+    { x: 15, z: 43, n: 3, r: 7.5 },
+    { x: -29, z: 37, n: 3, r: 7.5 },
+  ],
+  // les sentiers relient la clairière de départ aux petites clairières des loups
+  sentiers: [
+    [[0, 0], [1, 9], [4, 21], [11, 32], [15, 43]],
+    [[0, 0], [-11, 4], [-23, 10], [-32, 23], [-29, 37]],
+    [[0, 0], [12, -1], [25, 5]],
+    [[0, 0], [-5, -12], [-14, -23], [-28, -19], [-40, -8]],
+    [[0, 0], [9, -12], [18, -26]],
+  ],
+  largeurSentier: 1.5,
+};
+
+/** Phrases courtes affichées quand un sort ne part pas. */
+export const RAISONS = {
+  recharge: 'Pas encore prêt',
+  sans_cible: 'Touche un loup d’abord',
+  trop_pres: 'Trop près',
+  trop_loin: 'Trop loin',
+  canalise: 'Tourbillon en cours',
+  charge: 'Charge en cours',
+  mort: 'Tu es à terre',
+};

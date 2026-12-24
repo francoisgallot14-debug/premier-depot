@@ -1,0 +1,19 @@
+{
+  "name": "petit-soldat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Jeu d'action 3D à la 3e personne pour téléphone : un soldat, une forêt, des loups.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "balance": "node tests/balance.mjs",
+    "smoke": "node tests/smoke.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.24.0"
+  }
+}

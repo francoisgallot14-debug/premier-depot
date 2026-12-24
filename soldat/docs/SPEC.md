@@ -1,0 +1,77 @@
+# Petit Soldat — contrat technique
+
+Jeu d'action 3e personne pour téléphone (Android d'abord), three.js r170, un seul fichier HTML hors ligne.
+**Le cœur (`src/core/`) est écrit et testé : on ne le modifie pas sans raison prouvée.** Lire `src/core/data.js` et
+`src/core/game.js` avant de commencer : l'affichage lit `state` et réagit aux événements.
+
+## Repère
+Mètres. Sol = plan x/z, y vers le haut, `map.height(x,z)` donne la hauteur du sol. `yaw` : 0 regarde vers +z,
+avant = `(sin yaw, cos yaw)`, donc `object.rotation.y = yaw` pour un modèle qui regarde vers **+z**.
+La gauche du personnage est du côté **+x** (yaw = 0). Épée main droite (−x), bouclier bras gauche (+x).
+
+## Cœur (`src/core/index.js`)
+- `createGame({seed})` → `state` ; `update(state, {x,z}, dt)` → tableau d'événements (gère les sous-pas ; appeler une fois par image).
+- `selectTarget(state, id|null)`, `castSpell(state, sort)` → `{ok, queued?, code?, reason?}`, `spellStatus(state, sort)`,
+  `revive(state)`, `getTarget(state)`, `targetDistance(state)`, `isFacingTarget(state)`.
+- `state.hero` : `x z yaw vx vz speed hp maxHp alive deadT targetId inCombat swingCd blow whirl charge shield cds`.
+- `state.wolves[]` : `id x z yaw speed size coat hp maxHp mode('idle'|'wander'|'alert'|'chase'|'return'|'dead') bite{t,hitAt,dur} bleed{t} hurtT deadT`.
+- `state.map` : voir `createMap` (trees, rocks, stumps, glades, trails, height, trailDistance, gladeDistance).
+
+### Événements
+`target{id,auto}` `combat{on}` `swing{kind:'auto'|'entaille',variant,targetId}`
+`hit{source:'auto'|'entaille'|'tourbillon'|'saignement'|'morsure', target:id|'hero', amount, x,z, kill?, fromId?}`
+`absorb{amount,x,z,fromId}` `shield_start` `shield_end{reason:'fini'|'brise'}` `whirl_start` `whirl_tick{x,z,hits}` `whirl_end`
+`charge_start{x,z,targetId}` `charge_end{x,z,reached}` `bleed_start{targetId,refreshed}` `bleed_end{targetId}`
+`aggro{id,x,z}` `chase{id}` `bite_start{id}` `bite_miss{id}` `wolf_death{id,x,z}` `wolf_return{id}` `wolf_respawn{id}`
+`hero_death{x,z}` `hero_revive{x,z}`
+
+## Direction artistique
+Dessin animé soigné, conte d'aventure : **forêt profonde bleu-vert, trouées de lumière dorée**, brume douce. Le soldat ressort :
+tunique et courte cape **rouge brique**, casque et mailles d'acier, cuir, bouclier rond rouge et crème cerclé de métal avec une feuille de chêne.
+Proportions trapues et expressives (environ 3 têtes de haut, taille 1,75 m), grandes mains, grosses bottes.
+Loups gris ardoise au ventre clair, yeux ambrés, silhouette nerveuse (garrot ~0,95 m, longueur ~1,7 m).
+Univers et dessins **originaux** : ne reprendre ni l'interface, ni les icônes, ni les noms, ni les personnages d'un jeu existant.
+Matières partagées dans `src/render/materials.js` (ombre en paliers, contour sombre des personnages, décor qui s'efface devant la caméra).
+
+## Modules d'affichage
+Chaque module est indépendant, sans état global, et vient avec une démo `demo/<nom>.js` + captures via `scripts/shot.mjs`.
+
+| Fichier | Contenu |
+|---|---|
+| `src/render/materials.js`, `rig.js` | **faits** (personnage en un seul maillage à os rigides, contour, éclair, dissolution) |
+| `src/render/hero.js` | `createHero()` → `{ group, rig, update(dt, state), onEvent(e, state), swordTip(outVec3), swordBase(outVec3), dispose() }` |
+| `src/render/wolf.js` | `createWolf({coat,size})` → `{ group, rig, update(dt, wolf, state), onEvent(e), headPosition(outVec3), dispose() }` |
+| `src/render/scene.js` | `createStage(canvas, {quality})` → `{ renderer, scene, camera, sun, quality, setQuality(q), resize(), follow(x,y,z), render(), setPixelRatioScale(k), dispose() }` |
+| `src/render/forest.js` | `createForest(map, {quality})` → `{ group, update(dt, heroX, heroZ), setQuality(q), dispose() }` |
+| `src/render/camera.js` | `createCameraRig(camera, map)` → `{ yaw, pitch, dist, drag(dxPx,dyPx), zoom(facteur), update(dt, state, move, {portrait}), toWorld(joyX, joyY, out), snap(state), shake(force), orbit(on) }` |
+| `src/render/fx.js` | `createFx(scene, {map, quality, overlay})` → `{ onEvent(e, state, refs), update(dt, state, refs, camera), dispose() }` ; `refs = { hero, wolf(id) }` |
+| `src/render/picking.js` | `pickWolf(state, camera, xPx, yPx, wPx, hPx)` → id ou `null` (tolérance large pour le doigt) |
+| `src/ui/*` | `createUi(root, handlers)`, `createTouch(el, handlers)`, `style.css`, `icons.js` |
+| `src/main.js` | assemblage, boucle, qualité automatique |
+
+Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), z, yaw`) et choisissent l'animation à partir de l'état.
+
+## Interface (téléphone tenu à deux pouces, portrait ET paysage)
+- **Joystick** : pouce gauche. Zone = bas gauche ; il se recentre là où le pouce se pose. Fantôme discret au repos.
+- **Barre de 4 sorts en bas de l'écran**, sous le pouce droit en paysage, sur toute la largeur en portrait. Boutons ≥ 60 px,
+  recharge en balayage circulaire + secondes, bouton grisé quand le sort ne peut pas partir, durée restante pour Tourbillon et Bouclier,
+  courte phrase au-dessus de la barre si le sort est refusé (`reason`). Réaction visuelle **au toucher** (pointerdown), pas au relâchement.
+- Glisser ailleurs tourne la caméra, pincer zoome, **toucher un loup** le prend pour cible. Tous les gestes marchent en même temps (multi-touch).
+- Cadre du soldat (PV, bouclier par-dessus les PV, en combat ou non), cadre de la cible (nom, PV, distance / à portée, saignement avec temps restant, ✕ pour lâcher).
+- Démarrage : le soldat dans la forêt, le titre, un bouton « Jouer ». Deux ou trois aides courtes qui disparaissent une fois le geste fait.
+- Mort : écran sobre et bouton « Se relever ». Petit menu : qualité (Auto / Économie / Belle), plein écran, reprendre.
+- Clavier pour essayer sur ordi : ZQSD/WASD/flèches, 1-4, Tab, souris.
+- Textes en français simple, typographie soignée (espaces insécables, apostrophes ’).
+
+## Performance (téléphone moyen, objectif 60 images/s)
+≤ 120 appels de dessin et ≤ 220 000 triangles à l'écran, une seule lumière à ombres (1024, qui suit le soldat, demi-taille ~16 m),
+`InstancedMesh` pour le décor, aucune création d'objet par image, pas de post-traitement. Densité de pixels ≤ 2, réduite automatiquement si ça rame.
+L'interface n'écrit dans le DOM que quand une valeur change, et anime avec `transform`/`opacity`.
+
+## Hébergement
+Page unique complète (`<!DOCTYPE html>`), tout en ligne, **aucune requête réseau**. Cadre isolé : pas de alert/confirm/prompt, pas de service worker,
+`localStorage` et plein écran sous try/catch, marges `env(safe-area-inset-*)`, `html,body{height:100%}` (pas de 100vh).
+
+## Style de code
+JS moderne sans TypeScript, commentaires courts en français, pas d'abstraction inutile. Le propriétaire du projet ne code pas mais comprend la logique :
+il doit pouvoir lire `data.js` et savoir où changer un chiffre.
