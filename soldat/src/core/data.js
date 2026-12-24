@@ -5,9 +5,14 @@
 export const SOLDAT = {
   pv: 160,
   vitesse: 5.4,
-  vitesseRecul: 0.8,        // multiplicateur quand il recule face à sa cible
+  vitesseRecul: 0.6,        // il recule moins vite qu'il n'avance (part de `vitesse`)
+  rotation: 3,              // joystick à fond sur le côté : 3 radians par seconde, un demi-tour en une seconde
   rayon: 0.45,              // place qu'il occupe (collisions)
   portee: 2.6,              // distance max pour frapper à l'épée
+  face: 1.22,               // il frappe ce qui est devant lui, jusqu'à 70° (1,22 radian) de chaque côté
+  rappelFace: 2,            // « Tu ne lui fais pas face » : au plus toutes les 2 s
+  oubliCible: 4,            // après 4 s sans l'utiliser, il repart du loup le plus proche
+  porteeCible: 25,          // le bouton « cible suivante » cherche les loups jusqu'à cette distance
   contact: 1.5,             // il ne s'approche pas plus de sa cible, même joystick poussé vers elle
   cadence: 1.4,             // une attaque automatique toutes les 1,4 s
   degats: [12, 17],         // dégâts d'une attaque automatique (min, max)
@@ -17,7 +22,7 @@ export const SOLDAT = {
   regen: 0.07,              // part des PV regagnée par seconde hors combat
 };
 
-/** Les 4 sorts, dans l'ordre de la barre. */
+/** Les sorts, dans l'ordre de la barre (voir ORDRE_SORTS). */
 export const SORTS = {
   tourbillon: {
     nom: 'Tourbillon',
@@ -57,8 +62,21 @@ export const SORTS = {
     dureeSaignement: 8,
     intervalle: 1,
   },
+  // pour fuir ou prendre ses distances ; pas besoin de faire face à la cible
+  bolas: {
+    nom: 'Bolas',
+    texte: 'Entrave les pattes : la cible court 60 % moins vite pendant 6 s.',
+    recharge: 10,
+    portee: 16,
+    vitesseVol: 26,
+    vitesseCible: 0.4,      // part de sa vitesse qui reste au loup
+    duree: 6,
+    degats: [3, 5],
+    impact: 0.17,           // délai avant que les bolas quittent la main
+    dureeGeste: 0.42,
+  },
 };
-export const ORDRE_SORTS = ['tourbillon', 'bouclier', 'charge', 'entaille'];
+export const ORDRE_SORTS = ['tourbillon', 'bouclier', 'charge', 'bolas', 'entaille'];
 
 /** Les loups. */
 export const LOUP = {
@@ -122,6 +140,7 @@ export const RAISONS = {
   sans_cible: 'Touche un loup d’abord',
   trop_pres: 'Trop près',
   trop_loin: 'Trop loin',
+  pas_en_face: 'Tu ne lui fais pas face',
   canalise: 'Tourbillon en cours',
   charge: 'Charge en cours',
   mort: 'Tu es à terre',

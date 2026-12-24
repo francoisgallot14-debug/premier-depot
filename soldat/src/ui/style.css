@@ -13,15 +13,15 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
   --sg: env(safe-area-inset-left, 0px); --sd: env(safe-area-inset-right, 0px);
   --titre: 'Grenze', 'Georgia', serif; --corps: 'Inter', system-ui, sans-serif;
   --lin: #f7ecd2; --lin2: #d9c69c; --encre: #17110c; --bois: #5a3820; --bois2: #3a2314; --cire: #b8342a; --cire2: #e0604b;
-  --b: clamp(62px, min(18.6vh, 9.6vw), 78px);   /* taille d'un bouton de sort */
-  --jeu: 11px;                                    /* écart entre deux boutons */
+  --b: clamp(60px, min(18vh, 8.6vw), 74px);   /* taille d'un bouton de sort */
+  --jeu: 9px;                                    /* écart entre deux boutons */
   --jauge: clamp(108px, 17.5vw, 160px);
   --p: 52px;                                      /* portrait */
   position: fixed; inset: 0; overflow: hidden; pointer-events: none;
   font: 600 13px/1.2 var(--corps); font-variant-numeric: tabular-nums; color: var(--lin);
   -webkit-user-select: none; user-select: none;
 }
-.ui.debout { --b: clamp(64px, 19.4vw, 80px); --jeu: 12px; --jauge: clamp(126px, 35vw, 156px); }
+.ui.debout { --b: clamp(52px, calc((100vw - 56px) / 5), 76px); --jeu: 8px; --jauge: clamp(126px, 35vw, 156px); }
 .ui *, .ui *::before, .ui *::after { box-sizing: border-box; }
 .ui svg { display: block; width: 100%; height: 100%; }
 .ui i { font-style: normal; }
@@ -82,9 +82,11 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .entete { display: flex; align-items: center; gap: 6px; height: 19px; padding-left: 14px; }
 .nom { font: 700 18px/1 var(--titre); text-shadow: 0 1px 0 #1a120b, 0 0 4px rgba(10, 8, 5, .9); }
 .saigne { padding-left: 4px; color: #ffc6cc; }
-.saigne-on .saigne { display: flex; }
+.saigne-on .saigne, .ralenti-on .ralenti { display: flex; }
+.ralenti { padding-left: 4px; color: #d9f0c0; }
 .portee { display: flex; color: #e9d9b4; }
 .a-portee .portee { background: #f3e3bb; color: #3d2410; }
+.mal-tourne .portee { background: #b8342a; color: #fff1e2; }
 .cible.morte .portrait { filter: grayscale(1) brightness(.7); }
 
 .rond { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
@@ -94,6 +96,12 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .lacher { margin-left: 1px; }
 .ui .btn-menu { position: absolute; right: calc(var(--sd) + 8px); top: calc(var(--sh) + 8px); }
 .ui .btn-menu svg { width: 20px; height: 20px; }
+
+/* ───────── Cible suivante ───────── */
+.ui .echange { position: absolute; right: calc(var(--sd) + 16px); bottom: calc(var(--sb) + var(--b) + 44px); width: 62px; height: 62px; border-radius: 50%; }
+.debout .echange { right: calc(var(--sd) + 14px); bottom: calc(var(--sb) + var(--b) + 74px); width: 66px; height: 66px; }
+.echange::before { content: ''; position: absolute; inset: -9px; border-radius: 50%; }   /* zone de toucher plus large que le dessin */
+.echange .medaillon { position: absolute; }
 
 /* ───────── Barre de sorts ───────── */
 .barre { position: absolute; right: calc(var(--sd) + 6px); bottom: 0; display: flex; gap: var(--jeu); padding: 10px 10px calc(var(--sb) + 14px); pointer-events: auto; touch-action: none; }

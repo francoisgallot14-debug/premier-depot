@@ -55,6 +55,7 @@ const page = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>Petit Soldat</title>
+<meta name="claude:search" content="Jeu d’action 3D à la troisième personne, hors ligne, pour téléphone. On dirige un petit soldat avec une épée et un bouclier dans une forêt pleine de loups : joystick, cible, attaque automatique et barre de sorts. Style dessin animé, en français.">
 <meta name="claude:search" content="${RESUME}">
 <meta name="description" content="Jeu d’action en 3D pour téléphone : un petit soldat, une forêt et des loups. Hors ligne.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">

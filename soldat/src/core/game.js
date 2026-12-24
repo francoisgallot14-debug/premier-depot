@@ -1,4 +1,4 @@
-// Les règles du jeu : déplacement, ciblage, attaque automatique, 4 sorts, loups.
+// Les règles du jeu : déplacement, ciblage, attaque automatique, 5 sorts, loups.
 // Aucune 3D ici. L'affichage lit `state` et réagit aux événements renvoyés par update().
 import { SOLDAT, SORTS, ORDRE_SORTS, LOUP, FORET, RAISONS } from './data.js';
 import { createRng } from './rng.js';
@@ -33,6 +33,7 @@ export function createGame(opts = {}) {
     rng: createRng(seed * 7919 + 13),
     hero: createHero(),
     wolves: [],
+    tirs: [],                 // bolas en vol : {targetId, x, z (départ), t, dur}
     kills: 0,
     events: [],
   };
@@ -50,12 +51,14 @@ export function createGame(opts = {}) {
 function createHero() {
   const { x, z, yaw } = FORET.depart;
   return {
-    x, z, yaw, vx: 0, vz: 0, speed: 0,
+    x, z, yaw, vx: 0, vz: 0, speed: 0, tourneV: 0,
     hp: SOLDAT.pv, maxHp: SOLDAT.pv,
     alive: true, deadT: 0,
     targetId: null,
     inCombat: false, lastFight: -99,
     swingCd: 0,
+    rappelT: -99,             // dernière fois qu'on lui a dit « Tu ne lui fais pas face »
+    vus: { ids: [], t: -99 }, // loups déjà proposés par le bouton « cible suivante »
     blow: null,               // geste en cours : {kind:'auto'|'entaille', variant, t, hitAt, dur, targetId, landed}
     variant: 0,
     shield: null,             // {amount, max, t (temps restant)}
@@ -83,6 +86,7 @@ function spawnWolf(state, w, i = 0) {
     biteCd: rng.range(0.2, 0.8),
     bite: null,               // {t, hitAt, dur, landed, elan (vitesse du bond)}
     bleed: null,              // {t (restant), nextTick}
+    slow: null,               // {t (restant)} : pattes entravées par les bolas
     hurtT: 9,                 // temps depuis le dernier coup reçu
     deadT: 0,
   });
@@ -99,6 +103,11 @@ export const targetDistance = (state) => {
   const t = getTarget(state);
   return t ? dist(state.hero, t) : Infinity;
 };
+/** Le soldat regarde-t-il sa cible ? Il ne se tourne jamais tout seul : c'est le joueur qui l'oriente. */
+export function faitFace(state, marge = 0) {
+  const h = state.hero, t = getTarget(state);
+  return !!t && Math.abs(angleDiff(h.yaw, yawTo(h, t))) <= SOLDAT.face + marge;
+}
 const emit = (state, type, data) => state.events.push({ type, ...data });
 
 /** Choisit un loup comme cible (null = plus de cible). Renvoie true si ça a marché. */
@@ -114,6 +123,30 @@ export function selectTarget(state, id, auto = false) {
   return true;
 }
 
+/**
+ * Bouton « cible suivante » : passe d'un loup à l'autre, du plus proche au plus loin, sans revenir tout de suite
+ * sur les mêmes. Au milieu d'une meute, il ne propose que les loups qui attaquent.
+ * @param {number} [regard] direction de la caméra : hors combat, les loups derrière elle passent après
+ * @returns {boolean} false s'il n'y a personne d'autre
+ */
+export function cycleTarget(state, regard = state.hero.yaw) {
+  const h = state.hero;
+  if (!h.alive) return false;
+  const proches = state.wolves.filter((w) => w.mode !== 'dead' && dist(h, w) <= SOLDAT.porteeCible);
+  const attaquent = proches.filter((w) => w.mode === 'chase' || w.mode === 'alert');
+  const choix = attaquent.length > 1 || (attaquent.length && attaquent[0].id !== h.targetId) ? attaquent : proches;
+  if (state.time - h.vus.t > SOLDAT.oubliCible) h.vus.ids.length = 0;
+  h.vus.t = state.time;
+  if (h.targetId != null && !h.vus.ids.includes(h.targetId)) h.vus.ids.push(h.targetId);
+  const cout = (w) => dist(h, w) + (attaquent.length || Math.abs(angleDiff(regard, yawTo(h, w))) < 1.2 ? 0 : 100);
+  const autres = choix.filter((w) => w.id !== h.targetId).sort((a, b) => cout(a) - cout(b));
+  if (!autres.length) return false;
+  let w = autres.find((o) => !h.vus.ids.includes(o.id));
+  if (!w) { h.vus.ids = []; w = autres[0]; }   // tour complet : on recommence
+  h.vus.ids.push(w.id);
+  return selectTarget(state, w.id);
+}
+
 /** État d'un sort pour la barre : prêt ou non, pourquoi, temps de recharge, effet en cours. */
 export function spellStatus(state, id) {
   const h = state.hero, s = SORTS[id];
@@ -124,11 +157,12 @@ export function spellStatus(state, id) {
   else if (id !== 'bouclier' && h.charge) code = 'charge';
   else if (h.cds[id] > 0) code = 'recharge';
   else if (id === 'charge') {
-    code = d === Infinity ? 'sans_cible' : d < s.porteeMin ? 'trop_pres' : d > s.porteeMax ? 'trop_loin' : null;
-  } else if (id === 'entaille') {
-    code = d === Infinity ? 'sans_cible' : d > SOLDAT.portee ? 'trop_loin' : null;
+    code = d === Infinity ? 'sans_cible' : d < s.porteeMin ? 'trop_pres' : d > s.porteeMax ? 'trop_loin' : faitFace(state) ? null : 'pas_en_face';
+  } else if (id === 'entaille' || id === 'bolas') {
+    code = d === Infinity ? 'sans_cible' : d > (id === 'bolas' ? s.portee : SOLDAT.portee) ? 'trop_loin' : id === 'bolas' || faitFace(state) ? null : 'pas_en_face';
   }
-  const active = id === 'tourbillon' && h.whirl ? s.duree - h.whirl.t
+  const pris = id === 'bolas' ? getTarget(state)?.slow : null;
+  const active = pris ? pris.t : id === 'tourbillon' && h.whirl ? s.duree - h.whirl.t
     : id === 'bouclier' && h.shield ? h.shield.t
       : id === 'charge' && h.charge ? 1 : 0;
   return {
@@ -171,9 +205,9 @@ export function castSpell(state, id) {
     h.charge = { t: 0, targetId: t.id, dx: (t.x - h.x) / d, dz: (t.z - h.z) / d };
     fight(state);
     emit(state, 'charge_start', { x: h.x, z: h.z, targetId: t.id });
-  } else if (id === 'entaille') {
+  } else {
     landBlow(state); // un coup normal déjà parti touche avant
-    startBlow(state, 'entaille');
+    startBlow(state, id);
   }
   return { ok: true };
 }
@@ -192,7 +226,7 @@ export function revive(state) {
 /**
  * Avance le jeu de dt secondes.
  * @param {object} state
- * @param {{x: number, z: number}} input direction voulue dans le monde, longueur 0 à 1 (joystick)
+ * @param {{avance: number, tourne: number}} input avance : 1 en avant, −1 en arrière ; tourne : 1 à droite, −1 à gauche
  * @param {number} dt
  * @returns {Array<object>} événements survenus (voir docs/SPEC.md)
  */
@@ -207,6 +241,7 @@ export function update(state, input, dt) {
 function step(state, input, dt) {
   state.time += dt;
   stepHero(state, input, dt);
+  stepTirs(state, dt);
   for (const w of state.wolves) stepWolf(state, w, dt);
   separateWolves(state);
   const h = state.hero;
@@ -246,40 +281,42 @@ function stepHero(state, input, dt) {
   else if (!h.charge) stepBlow(state, dt);
 }
 
-/** Vrai quand le soldat fait face à sa cible (pas de côté, recul) au lieu de regarder où il va. */
-export const isFacingTarget = (state) => targetDistance(state) < SOLDAT.portee + 0.7;
+/**
+ * Joystick → commandes. En haut il avance, en bas il recule, sur les côtés il tourne ; en diagonale, les deux.
+ * Un pouce n'est jamais parfaitement droit : un petit écart de côté ne fait pas tourner, et inversement.
+ * @param {number} x vers la droite @param {number} y vers le haut (longueur 0 à 1)
+ */
+export function commandes(x, y, out = {}) {
+  const cote = clamp((Math.abs(x) - 0.17) / 0.8, 0, 1);
+  out.tourne = cote && Math.sign(x) * cote ** 1.3;
+  out.avance = y > 0 ? clamp((y - 0.2) / 0.5, 0, 1) : 0 - clamp((-y - 0.32) / 0.4, 0, 1);
+  return out;
+}
 
 function moveHero(state, input, dt) {
-  const h = state.hero, t = getTarget(state);
-  let ix = input?.x || 0, iz = input?.z || 0;
-  const l = Math.hypot(ix, iz);
-  if (l > 1) { ix /= l; iz /= l; }
-  const facing = !h.whirl && t && isFacingTarget(state);
-  if (facing) {
-    // Joystick à peu près vers la cible : il va droit sur elle et s'arrête au contact, sans la pousser ni glisser à côté.
-    // Au-delà d'environ 60° d'écart, le joueur veut se déplacer : le côté et le recul restent libres.
-    const d = dist(h, t) || 1, ux = (t.x - h.x) / d, uz = (t.z - h.z) / d;
-    const droit = ix * ux + iz * uz, vise = clamp((droit / (Math.min(1, l) || 1) - 0.4) / 0.25, 0, 1);
-    const pres = clamp((SOLDAT.portee + 0.7 - d) / 0.6, 0, 1), arret = clamp((SOLDAT.contact + 0.4 - d) / 0.4, 0, 1);
-    const cote = 1 - vise * pres, vers = droit > 0 ? droit * (1 - arret) : droit;
-    ix = (ix - ux * droit) * cote + ux * vers;
-    iz = (iz - uz * droit) * cote + uz * vers;
+  const h = state.hero, t = getTarget(state), k = 1 - Math.exp(-dt * 14);
+  const av = clamp(input?.avance || 0, -1, 1), to = clamp(input?.tourne || 0, -1, 1);
+  h.tourneV += (-to * SOLDAT.rotation - h.tourneV) * k;
+  h.yaw += h.tourneV * dt;
+  const v = av * SOLDAT.vitesse * (av < 0 ? SOLDAT.vitesseRecul : 1);
+  let ix = Math.sin(h.yaw) * v, iz = Math.cos(h.yaw) * v;
+  if (t && !h.whirl) {
+    // Au contact, s'il avance à peu près vers la cible, il s'arrête contre elle sans la pousser ni glisser à côté.
+    // Au-delà d'environ 60° d'écart il veut passer : seule la part qui pousserait le loup est retirée.
+    const d = dist(h, t) || 1, ux = (t.x - h.x) / d, uz = (t.z - h.z) / d, droit = ix * ux + iz * uz;
+    const arret = clamp((SOLDAT.contact + 0.55 - d) / 0.4, 0, 1);
+    if (droit > 0 && arret > 0) {
+      const vise = clamp((droit / Math.abs(v) - 0.35) / 0.2, 0, 1);
+      ix = (ix - ux * droit * arret) * (1 - vise * arret); iz = (iz - uz * droit * arret) * (1 - vise * arret);
+    }
   }
-  let v = SOLDAT.vitesse;
-  if (facing && l > 0.05) {
-    const back = Math.abs(angleDiff(yawTo(h, t), Math.atan2(ix, iz)));
-    if (back > 1.9) v *= SOLDAT.vitesseRecul;
-  }
-  const k = 1 - Math.exp(-dt * 14);
-  h.vx += (ix * v - h.vx) * k;
-  h.vz += (iz * v - h.vz) * k;
+  h.vx += (ix - h.vx) * k;
+  h.vz += (iz - h.vz) * k;
   const from = { x: h.x, z: h.z };
   h.x += h.vx * dt;
   h.z += h.vz * dt;
   collide(state.map, h, SOLDAT.rayon);
   h.speed = Math.hypot(h.x - from.x, h.z - from.z) / dt;
-  if (facing) h.yaw = turn(h.yaw, yawTo(h, t), 13 * dt);
-  else if (l > 0.08) h.yaw = turn(h.yaw, Math.atan2(ix, iz), 11 * dt);
 }
 
 function stepCharge(state, dt) {
@@ -329,10 +366,10 @@ function stepWhirl(state, dt) {
 }
 
 function startBlow(state, kind) {
-  const h = state.hero, d = kind === 'entaille' ? SORTS.entaille : SOLDAT;
+  const h = state.hero, d = SORTS[kind] || SOLDAT;
   h.variant = (h.variant + 1) % 3;
   h.blow = { kind, variant: h.variant, t: 0, hitAt: d.impact, dur: d.dureeGeste, targetId: h.targetId, landed: false };
-  // Une entaille ne fait pas perdre l'attaque automatique, elle la décale un peu
+  // Une Entaille ou des bolas ne font pas perdre l'attaque automatique, elles la décalent un peu
   h.swingCd = kind === 'auto' ? SOLDAT.cadence : Math.max(h.swingCd, d.dureeGeste);
   fight(state);
   emit(state, 'swing', { kind, variant: h.variant, targetId: h.targetId });
@@ -345,7 +382,9 @@ function stepBlow(state, dt) {
     if (h.blow.t >= h.blow.hitAt) landBlow(state);
     if (h.blow && h.blow.t >= h.blow.dur) h.blow = null;
   }
-  if (!h.blow && h.swingCd <= 0 && targetDistance(state) <= SOLDAT.portee) startBlow(state, 'auto');
+  if (h.blow || h.swingCd > 0 || targetDistance(state) > SOLDAT.portee) return;
+  if (faitFace(state)) startBlow(state, 'auto');
+  else if (state.time - h.rappelT >= SOLDAT.rappelFace) { h.rappelT = state.time; emit(state, 'pas_en_face', { targetId: h.targetId }); }
 }
 
 /** Le coup en cours touche (une seule fois). */
@@ -354,7 +393,14 @@ function landBlow(state) {
   if (!b || b.landed) return;
   b.landed = true;
   const w = getWolf(state, b.targetId);
-  if (!w || w.mode === 'dead' || dist(h, w) > SOLDAT.portee + 0.8) return;
+  if (b.kind === 'bolas') {
+    if (!w || w.mode === 'dead') return;
+    const dur = Math.max(0.12, dist(h, w) / SORTS.bolas.vitesseVol);
+    state.tirs.push({ targetId: w.id, x: h.x, z: h.z, t: 0, dur });
+    emit(state, 'bolas_throw', { targetId: w.id, x: h.x, z: h.z, dur });
+    return;
+  }
+  if (!w || w.mode === 'dead' || dist(h, w) > SOLDAT.portee + 0.8 || Math.abs(angleDiff(h.yaw, yawTo(h, w))) > SOLDAT.face + 0.5) return;
   const special = b.kind === 'entaille';
   const range = special ? SORTS.entaille.degats : SOLDAT.degats;
   hurtWolf(state, w, Math.round(state.rng.range(...range)), b.kind);
@@ -363,6 +409,25 @@ function landBlow(state) {
     w.bleed = { t: SORTS.entaille.dureeSaignement, nextTick: SORTS.entaille.intervalle };
     emit(state, 'bleed_start', { targetId: w.id, refreshed: !fresh });
   }
+}
+
+/** Les bolas en vol suivent leur cible, puis s'enroulent autour de ses pattes. */
+function stepTirs(state, dt) {
+  for (const t of state.tirs) {
+    t.t += dt;
+    const w = getWolf(state, t.targetId);
+    if (!w || w.mode === 'dead') { t.t = Infinity; continue; }
+    if (t.t < t.dur) continue;
+    hurtWolf(state, w, state.rng.int(...SORTS.bolas.degats), 'bolas');
+    if (w.mode === 'dead') continue;
+    const deja = !!w.slow;
+    w.slow = { t: SORTS.bolas.duree };
+    emit(state, 'slow_start', { targetId: w.id, refreshed: deja, x: w.x, z: w.z });
+  }
+  state.tirs = state.tirs.filter((t) => t.t < t.dur);
+}
+function finRalenti(state, w) {
+  if (w.slow) { w.slow = null; emit(state, 'slow_end', { targetId: w.id }); }
 }
 
 function hurtHero(state, amount, wolf) {
@@ -412,6 +477,7 @@ function hurtWolf(state, w, amount, source) {
   emit(state, 'hit', { source, target: w.id, amount, x: w.x, z: w.z, kill });
   if (kill) {
     if (w.bleed) { w.bleed = null; emit(state, 'bleed_end', { targetId: w.id }); }
+    finRalenti(state, w);
     w.mode = 'dead'; w.deadT = 0; w.bite = null; w.speed = 0;
     state.kills++;
     emit(state, 'wolf_death', { id: w.id, x: w.x, z: w.z });
@@ -443,6 +509,7 @@ function goHome(state, w) {
   w.mode = 'return'; w.bite = null; w.goal = null;
   // il ne saigne plus : sinon il garderait le soldat en combat, de loin, jusqu'à la fin de l'Entaille
   if (w.bleed) { w.bleed = null; emit(state, 'bleed_end', { targetId: w.id }); }
+  finRalenti(state, w);
   if (state.hero.targetId === w.id) selectTarget(state, null, true);
 }
 
@@ -468,6 +535,7 @@ function stepWolf(state, w, dt) {
     }
     if (w.bleed.t <= 1e-6) { w.bleed = null; emit(state, 'bleed_end', { targetId: w.id }); }
   }
+  if (w.slow && (w.slow.t -= dt) <= 1e-6) finRalenti(state, w);
   const d = dist(w, h);
   if ((w.mode === 'idle' || w.mode === 'wander') && h.alive && d < LOUP.vision) wake(state, w, LOUP.alerte);
 
@@ -509,7 +577,7 @@ function walk(state, w, goal, speed, turnRate, dt) {
   if (d < 0.05) { w.speed = 0; return d; }
   const dir = steer(state.map, w.x, w.z, (goal.x - w.x) / d, (goal.z - w.z) / d, LOUP.rayon, 3, d);
   const from = { x: w.x, z: w.z };
-  const v = Math.min(speed * dt, d);
+  const v = Math.min(speed * (w.slow ? SORTS.bolas.vitesseCible : 1) * dt, d);
   w.x += dir.x * v;
   w.z += dir.z * v;
   collide(state.map, w, LOUP.rayon);

@@ -3,6 +3,7 @@
 // Tout est réservé au départ : aucune création d'objet par image, 7 appels de dessin au maximum.
 import * as THREE from 'three';
 import { SOLDAT, SORTS, LOUP } from '../core/data.js';
+import { createBolas } from './bolas.js';
 
 // Couleurs directement en couleurs d'écran (les effets ne passent pas par la lumière).
 const rgb = (hex) => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
@@ -740,6 +741,7 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
   const wind = createWhirlwind(scene);
   const dome = createDome(scene);
   const blobs = createBlobs(scene, 20);
+  const bolas = createBolas(scene, map);
   const ui = overlay ? createOverlay(overlay) : null;
 
   let eco = quality === 'economie';
@@ -938,6 +940,14 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
         } else { shieldEnd = 1; motes(h.x, map.height(h.x, h.z), h.z, 6, C.glace); }
         shieldFade = 0;
         break;
+      case 'slow_start': {
+        const w = wolfOf(state, e.targetId), y = map.height(e.x, e.z);
+        add(SOL, e.x, y + 0.06, e.z, 1.1, 1.3, 0.36, C.creme, 0.8);
+        dust(e.x, y, e.z, 6, 2, 0.32);
+        sparks(e.x, y + 0.35, e.z, 5, 3.5, 0.05, C.creme);
+        if (w && !e.refreshed) number('alerte', 'Ralenti', e.x, y + 1.6 * w.size, e.z, { follow: e.targetId, big: 0.62 });
+        break;
+      }
       case 'whirl_start':
         spin = refs?.hero && hadTip ? tipAng : h.yaw;
         dust(h.x, map.height(h.x, h.z), h.z, 9, 4.2, 0.4);
@@ -1230,6 +1240,7 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
       updateShield(dt, state);
       updateCharge(dt, state);
       updateRing(dt, state);
+      bolas.update(dt, state);
       updateBlobs(state);
       parts.update(dt, state.hero.x, state.hero.z);
       if (ui) {
@@ -1241,7 +1252,7 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
     setQuality(q) { eco = q === 'economie'; },
     /** Nouvelle partie : plus rien à l'écran. */
     clear() {
-      parts.clear(); trail.clear(); hadTip = wake = false;
+      parts.clear(); trail.clear(); bolas.clear(); hadTip = wake = false;
       whirlA = 0; shieldOn = false; ringId = null; ringA = 0;
       alerted.clear();
       for (const l of later) l.t = -1;
@@ -1253,7 +1264,7 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
     /** À appeler si l'élément `overlay` change de taille sans que le navigateur le signale. */
     resize() { ui?.measure(); },
     dispose() {
-      for (const o of [parts, trail, ring, ground, wind, dome, blobs]) o.dispose();
+      for (const o of [parts, trail, ring, ground, wind, dome, blobs, bolas]) o.dispose();
       ui?.dispose();
     },
     /** Pour les démos et les mesures. */

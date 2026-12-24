@@ -24,6 +24,7 @@ export const TEINTES = {
   tourbillon: { clair: '#ffd257', moyen: '#e79a1b', sombre: '#7c4309', encre: '#3d1f05', halo: '#ffcf4a' },
   bouclier: { clair: '#74cdf8', moyen: '#2c80c9', sombre: '#143a78', encre: '#0b1f45', halo: '#7fd4ff' },
   charge: { clair: '#ff9a4c', moyen: '#e2511a', sombre: '#7d1f06', encre: '#3c0e03', halo: '#ff8b3d' },
+  bolas: { clair: '#9fd65c', moyen: '#4d8f35', sombre: '#1f4a1c', encre: '#10270e', halo: '#a9e66a' },
   entaille: { clair: '#ee4a63', moyen: '#b31535', sombre: '#56061c', encre: '#2c030e', halo: '#ff5470' },
 };
 
@@ -83,6 +84,24 @@ const MOTIFS = {
     </g>`;
   },
 
+  bolas: (g, t) => {
+    // trois pierres qui tournoient autour d'un nœud, avec leur traînée
+    const P = [-100, 20, 140].map((a) => [n1(32 + Math.cos(rad(a)) * 21), n1(32 + Math.sin(rad(a)) * 21), a]);
+    const cordes = P.map(([x, y, a]) => { const c = rad(a - 34); return `M32 32Q${n1(32 + Math.cos(c) * 13)} ${n1(32 + Math.sin(c) * 13)} ${x} ${y}`; }).join('');
+    const filets = P.map(([, , a]) => croissant(32, 32, 24, a - 84, a - 20, 8, 0.5)).join('');
+    const ronds = (r, f) => P.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}" ${f}/>`).join('');
+    return `
+    <g class="motif">
+      <g stroke="${t.encre}" stroke-linejoin="round" stroke-linecap="round"><path d="${filets}" fill="${t.encre}" stroke-width="4"/><path d="${cordes}" fill="none" stroke-width="8.5"/></g>
+      ${ronds(12, `fill="${t.encre}"`)}
+      <path d="${filets}" fill="#e9ffd0"/>
+      <path d="${cordes}" fill="none" stroke="#ffd68a" stroke-width="4" stroke-linecap="round"/>
+      ${ronds(9.4, 'fill="#8f98a5"')}
+      ${P.map(([x, y]) => `<path d="M${n1(x - 9.4)} ${y}A9.4 9.4 0 0 1 ${n1(x + 5)} ${n1(y - 8)}C${n1(x - 1)} ${n1(y - 5)} ${n1(x - 6)} ${n1(y - 3)} ${n1(x - 9.4)} ${y}Z" fill="#eef3f7"/>`).join('')}
+      <circle cx="32" cy="32" r="5.4" fill="#c8602f" stroke="${t.encre}" stroke-width="2.6"/>
+    </g>`;
+  },
+
   entaille: (g, t) => {
     const coup = 'M61 0C46 7 20 27 2 57C12 52 24 47 32.5 39.5C44 29.5 54 16 61 0Z';
     return `
@@ -126,6 +145,14 @@ export function medaillonSort(id, avecMotif = true) {
     ${avecMotif ? `<g transform="translate(40 40) scale(.86) translate(-32 -32)">${MOTIFS[id](g, t)}</g>` : ''}
     <radialGradient id="${g}email" cx=".5" cy=".36" r=".72"><stop stop-color="${t.clair}"/><stop offset=".48" stop-color="${t.moyen}"/><stop offset="1" stop-color="${t.sombre}"/></radialGradient>`);
 }
+/** Médaillon « cible suivante » : une mire et deux flèches qui tournent autour. */
+export const medaillonCible = () => {
+  const g = `m${++compteur}`, fleche = (a) => `<g transform="rotate(${a} 40 40)"><path d="M20.5 46A20.5 20.5 0 0 1 47 20.8" fill="none" stroke="#1d1208" stroke-width="9.5" stroke-linecap="round"/><path d="M45 10.5L61 25L42 33.5Z" fill="#fbeecb" stroke="#1d1208" stroke-width="3" stroke-linejoin="round"/><path d="M20.5 46A20.5 20.5 0 0 1 47 20.8" fill="none" stroke="#fbeecb" stroke-width="5" stroke-linecap="round"/></g>`;
+  return svg(80, `${anneau(g)}<circle cx="40" cy="40" r="32.8" fill="url(#${g}email)"/>
+    <path d="M9.6 33A31.2 31.2 0 0 1 70.4 33C58 24.5 22 24.5 9.6 33Z" fill="#fff" opacity=".14"/>
+    ${fleche(0)}${fleche(180)}<circle cx="40" cy="40" r="6.4" fill="#ff7a5c" stroke="#1d1208" stroke-width="3"/>
+    <radialGradient id="${g}email" cx=".5" cy=".36" r=".72"><stop stop-color="#9a7bd0"/><stop offset=".48" stop-color="#63459c"/><stop offset="1" stop-color="#2f1d56"/></radialGradient>`);
+};
 /** Motif seul (sans médaillon). */
 export const motifSort = (id) => svg(64, MOTIFS[id](`m${++compteur}`, TEINTES[id]));
 
@@ -138,6 +165,8 @@ export const iconeCombat = () => {
 };
 /** Goutte : saignement. */
 export const iconeSaignement = () => svg(24, `<path d="${goutte(12, 15.2, 7)}" fill="#ff4660" stroke="#3a0410" stroke-width="1.6"/><ellipse cx="9.4" cy="14.6" rx="1.5" ry="2.6" transform="rotate(20 9.4 14.6)" fill="#ffd3d8"/>`);
+/** Pattes entravées : ralenti. */
+export const iconeBolas = () => svg(24, '<path d="M12 12L5.5 6M12 12L19 7M12 12L12.5 20" stroke="#1d1208" stroke-width="5" stroke-linecap="round"/><path d="M12 12L5.5 6M12 12L19 7M12 12L12.5 20" stroke="#ffd68a" stroke-width="2.2" stroke-linecap="round"/><g fill="#c3ccd4" stroke="#1d1208" stroke-width="1.6"><circle cx="5.4" cy="6" r="3.7"/><circle cx="19" cy="7" r="3.7"/><circle cx="12.5" cy="19.6" r="3.7"/></g>');
 /** Petit écu : dégâts encore absorbés. */
 export const iconeEcu = () => svg(24, '<path d="M12 2.2C14.4 4.2 17.4 4.9 20.6 4.7C21.4 13 19 18.6 12 22.2C5 18.6 2.6 13 3.4 4.7C6.6 4.9 9.6 4.2 12 2.2Z" fill="#e9f8ff" stroke="#0d2c55" stroke-width="1.6"/><path d="M12 5.6C13.8 7 15.8 7.5 18 7.5C18.2 13 16.4 16.8 12 19.4Z" fill="#6fc0ef"/>');
 /** Croix : lâcher la cible. */

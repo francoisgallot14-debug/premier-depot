@@ -1,6 +1,6 @@
 // Assemblage : démarrage, boucle du jeu, doigts → règles → images. Les chiffres du jeu sont dans core/data.js.
 import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
-import { createGame, update, selectTarget, castSpell, revive } from './core/index.js';
+import { createGame, update, selectTarget, cycleTarget, castSpell, revive, commandes, RAISONS } from './core/index.js';
 import { shared } from './render/materials.js';
 import { createStage } from './render/scene.js';
 import { createForest } from './render/forest.js';
@@ -50,6 +50,7 @@ const ui = createUi(document.getElementById('ui'), {
   onRevive: () => { ui.curtain(); if (revive(state)) cam.snap(state); },
   onRestart: recommence,
   onReleaseTarget: () => selectTarget(state, null),
+  onNextTarget: () => cibleSuivante(),
   onQuality: (q) => { options.qualite = q; options.cran = 0; garde(); if (pret) regleQualite(); },
   onScreen: (ecran) => touch?.setEnabled(ecran === 'jeu'),
 });
@@ -80,16 +81,16 @@ function regleQualite() {
 }
 
 // ───────────────────────── Une image de jeu ─────────────────────────
-const dir = { x: 0, z: 0 };
+const ordres = { avance: 0, tourne: 0 };   // le joystick, traduit en commandes
 const champ = new Frustum(), _vp = new Matrix4(), _boule = new Sphere(new Vector3(), 3);
 let ralenti = 0, redessine = false;
 
 /** Les règles avancent de dt, puis tout ce qui se voit suit. */
 function avance(dt) {
-  cam.toWorld(touch.axes.x, touch.axes.y, dir);
+  commandes(touch.axes.x, touch.axes.y, ordres);
   let dtJeu = dt;
   if (ralenti > 0) { const r = Math.min(ralenti, dt); ralenti -= r; dtJeu = dt - r * (1 - ARRET_VITESSE); }
-  const evenements = update(state, dir, dtJeu);
+  const evenements = update(state, ordres, dtJeu);
   for (let i = 0; i < evenements.length; i++) {
     const e = evenements[i];
     hero.onEvent(e, state);
@@ -97,6 +98,7 @@ function avance(dt) {
       if (e.target !== 'hero') refs.wolf(e.target)?.onEvent(e);
       if (e.kill && e.source !== 'saignement') ralenti = ARRET;
     }
+    if (e.type === 'pas_en_face') ui.say(RAISONS.pas_en_face);
     fx.onEvent(e, state, refs);
   }
   anime(dtJeu, dt);
@@ -116,7 +118,7 @@ function anime(dt, dtCam = dt) {
     vue.rig.outline.visible = d < LOIN_CONTOUR;
     vue.update(dt, w, state);
   }
-  cam.update(dtCam, state, touch.axes);
+  cam.update(dtCam, state);
   stage.camera.updateMatrixWorld();
   const vue = film[++image % film.length];
   vue.t = horloge += dtCam;
@@ -154,7 +156,7 @@ function boucle(t) {
   if (ms >= 0 && ms < MS_MIN && !redessine && !taille) return;
   avant = t;
   if (!pret || perdu || !auto || document.hidden || ms <= 0) return;
-  if (taille) { taille = false; stage.resize(); cam.update(1e-4, state, touch.axes); redessine = true; autoQ.skip(); }
+  if (taille) { taille = false; stage.resize(); cam.update(1e-4, state); redessine = true; autoQ.skip(); }
   const dt = Math.min(PAS_MAX, ms / 1000);
   if (ui.paused) {                              // menu : l'image reste, rien ne bouge
     ui.update(state, extra);
@@ -185,12 +187,8 @@ function loupSous(x, y) {
   return qui(stage.camera) ?? qui(avant);
 }
 
-/** Tab au clavier : le loup suivant, du plus proche au plus loin. */
-function cibleSuivante() {
-  const h = state.hero, d = (w) => Math.hypot(w.x - h.x, w.z - h.z);
-  const l = state.wolves.filter((w) => w.mode !== 'dead' && d(w) < 26).sort((a, b) => d(a) - d(b));
-  if (l.length) selectTarget(state, l[(l.findIndex((w) => w.id === h.targetId) + 1) % l.length].id);
-}
+/** Bouton de droite (ou Tab au clavier) : le loup suivant. */
+const cibleSuivante = () => cycleTarget(state, cam.yaw);
 
 // ───────────────────────── Démarrage ─────────────────────────
 /** Laisse le navigateur afficher la page entre deux étapes lourdes. */
@@ -261,7 +259,9 @@ async function demarre() {
   cam = createCameraRig(stage.camera, state.map);
   touch = createTouch(canvas, {
     inStickZone: ui.stick.zone, onStick: ui.stick.draw,
+    // regarder autour de soi, sans tourner le soldat : tant que le doigt reste posé, la caméra ne revient pas
     onDrag: (dx, dy) => { ui.helpDone('camera'); cam.drag(dx, dy); },
+    onDragEnd: () => cam.release(),
     onPinch: (f) => cam.zoom(f),
     // le loup est cherché quand le doigt se pose : quand il se lève, la caméra a pu tourner
     onPress: loupSous,

@@ -1,13 +1,19 @@
-// Vérifie les règles demandées : cible, portée, attaque automatique, 4 sorts, loups.
+// Vérifie les règles demandées : cible, portée, orientation, attaque automatique, 5 sorts, loups.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, createMap, update, selectTarget, castSpell, spellStatus, revive, getTarget,
+  createGame, createMap, update, selectTarget, cycleTarget, faitFace, commandes, castSpell, spellStatus, revive, getTarget,
   SOLDAT, SORTS, LOUP, FORET, collide, steer, createRng, ORDRE_SORTS,
 } from '../src/core/index.js';
 
 const MAP = createMap(7);
-const NO = { x: 0, z: 0 };
+const NO = { avance: 0, tourne: 0 };
+const AVANCE = { avance: 1, tourne: 0 }, RECULE = { avance: -1, tourne: 0 };
+/** Le joystick d'un joueur qui veut regarder dans cette direction : il tourne du bon côté, et avance quand il y est presque. */
+const vers = (h, yaw, avance = 1) => {
+  const d = Math.atan2(Math.sin(yaw - h.yaw), Math.cos(yaw - h.yaw));
+  return { avance: Math.abs(d) < 0.6 ? avance : 0, tourne: -Math.max(-1, Math.min(1, d * 6)) };
+};
 const DT = 1 / 60;
 
 /** Partie avec un nombre choisi de loups placés à la main, sans arbres autour. */
@@ -53,7 +59,7 @@ describe('forêt', () => {
     let a = 0;
     for (let i = 0; i < 60 * 120; i++) {
       if (i % 40 === 0) a = rng.range(0, 6.28);
-      update(s, { x: Math.sin(a), z: Math.cos(a) }, DT);
+      update(s, vers(s.hero, a), DT);
       for (const o of [...MAP.trees, ...MAP.rocks]) {
         assert.ok(Math.hypot(o.x - s.hero.x, o.z - s.hero.z) > o.r + SOLDAT.rayon - 0.12, 'soldat dans un obstacle');
       }
@@ -62,23 +68,43 @@ describe('forêt', () => {
 });
 
 describe('déplacement', () => {
-  test('le joystick déplace le soldat à sa vitesse et l’oriente', () => {
+  test('en haut il avance, en bas il recule moins vite, sans changer de direction', () => {
     const s = arena();
-    run(s, 2, { x: 1, z: 0 });
-    assert.ok(s.hero.x > SOLDAT.vitesse * 1.8 && s.hero.x <= SOLDAT.vitesse * 2);
-    assert.ok(Math.abs(s.hero.yaw - Math.PI / 2) < 0.05);
+    run(s, 2, AVANCE);
+    assert.ok(s.hero.z > SOLDAT.vitesse * 1.8 && s.hero.z <= SOLDAT.vitesse * 2);
+    const z = s.hero.z;
+    run(s, 2, RECULE);
+    assert.ok(z - s.hero.z > 5 && z - s.hero.z < SOLDAT.vitesse * SOLDAT.vitesseRecul * 2);
+    assert.deepEqual([s.hero.yaw, Math.abs(s.hero.x) < 1e-9], [0, true]);
   });
-  test('à demi-joystick il va moins vite, relâché il s’arrête', () => {
+  test('sur le côté il tourne sur place : un demi-tour en une seconde environ', () => {
+    for (const [tourne, signe] of [[1, -1], [-1, 1]]) {
+      const s = arena();
+      run(s, 1, { avance: 0, tourne });
+      assert.ok(Math.abs(s.hero.yaw * signe - SOLDAT.rotation) < 0.3, `yaw ${s.hero.yaw}`);
+      assert.ok(Math.hypot(s.hero.x, s.hero.z) < 1e-6);
+    }
+  });
+  test('joystick : droit devant malgré un pouce un peu de travers, tourne et avance en diagonale', () => {
+    assert.deepEqual({ ...commandes(0.12, 0.98) }, { tourne: 0, avance: 1 });
+    assert.equal(commandes(1, 0.1).avance, 0);
+    assert.equal(commandes(-1, -0.2).avance, 0);
+    assert.ok(commandes(1, 0).tourne > 0.99 && commandes(-1, 0).tourne < -0.99);
+    const d = commandes(0.707, 0.707);
+    assert.ok(d.avance === 1 && d.tourne > 0.4 && d.tourne < 0.8, JSON.stringify(d));
+    assert.ok(commandes(0, -1).avance === -1 && commandes(0, 0.45).avance > 0.3 && commandes(0, 0.45).avance < 0.7);
+    assert.deepEqual({ ...commandes(0, 0) }, { tourne: 0, avance: 0 });
+  });
+  test('relâché, il s’arrête', () => {
     const s = arena();
-    run(s, 1, { x: 0, z: 0.5 });
-    assert.ok(Math.abs(s.hero.speed - SOLDAT.vitesse / 2) < 0.1);
+    run(s, 1, AVANCE);
     run(s, 0.6);
     assert.ok(s.hero.speed < 0.05);
   });
   test('la distance parcourue ne dépend pas du nombre d’images par seconde', () => {
     const a = arena(), b = arena();
-    run(a, 2, { x: 0, z: 1 }, 1 / 120);
-    run(b, 2, { x: 0, z: 1 }, 1 / 20);
+    run(a, 2, AVANCE, 1 / 120);
+    run(b, 2, AVANCE, 1 / 20);
     assert.ok(Math.abs(a.hero.z - b.hero.z) < 0.1);
   });
 });
@@ -103,16 +129,34 @@ describe('cible et attaque automatique', () => {
     const s = arena([{ x: 0, z: 2 }]);
     assert.equal(run(s, 4).filter((e) => e.type === 'swing').length, 0);
   });
-  test('on attaque aussi en marchant autour de la cible, en lui faisant face', () => {
-    const s = arena([{ x: 0, z: 2 }]);
+  test('il ne se tourne jamais tout seul vers sa cible, et mal tourné il ne frappe pas', () => {
+    const s = arena([{ x: 0, z: -2 }]);                         // derrière lui
     selectTarget(s, s.wolves[0].id);
-    const ev = run(s, 3, (g) => {
-      const w = g.wolves[0], dx = w.x - g.hero.x, dz = w.z - g.hero.z, d = Math.hypot(dx, dz);
-      return { x: dz / d, z: -dx / d };
-    });
-    assert.ok(hits(ev, 'auto').length >= 2);
-    const w = s.wolves[0];
-    assert.ok(Math.abs(Math.sin(s.hero.yaw - Math.atan2(w.x - s.hero.x, w.z - s.hero.z))) < 0.35);
+    const ev = run(s, 5);
+    assert.equal(s.hero.yaw, 0);
+    assert.equal(ev.filter((e) => e.type === 'swing').length, 0);
+    const n = ev.filter((e) => e.type === 'pas_en_face').length;
+    assert.ok(n >= 2 && n <= 3, `prévenu ${n} fois en 5 s`);
+    run(s, 0.9, { avance: 0, tourne: 1 });                      // il se retourne
+    assert.ok(faitFace(s));
+    assert.ok(hits(run(s, 2), 'auto').length >= 1);
+  });
+  test('il frappe jusqu’à 70° de chaque côté, pas plus loin', () => {
+    for (const [deg, oui] of [[0, true], [65, true], [-65, true], [75, false], [-75, false], [180, false]]) {
+      const a = (deg * Math.PI) / 180, s = arena([{ x: 2 * Math.sin(a), z: 2 * Math.cos(a) }]);
+      selectTarget(s, s.wolves[0].id);
+      assert.equal(hits(run(s, 1.2), 'auto').length > 0, oui, `${deg}°`);
+    }
+  });
+  test('Entaille et Charge demandent aussi de faire face, et disent pourquoi', () => {
+    for (const [id, z] of [['entaille', -2], ['charge', -12]]) {
+      const s = arena([{ x: 0, z }]);
+      selectTarget(s, s.wolves[0].id);
+      const r = castSpell(s, id);
+      assert.deepEqual([r.ok, r.code, r.reason], [false, 'pas_en_face', 'Tu ne lui fais pas face'], id);
+      s.hero.yaw = Math.PI;
+      assert.ok(castSpell(s, id).ok, id);
+    }
   });
   test('un loup mort ne peut plus être ciblé ; on enchaîne sur celui qui attaque', () => {
     const s = arena([{ x: 0, z: 2, hp: 5 }, { x: 1.5, z: 1.5 }]);
@@ -124,43 +168,120 @@ describe('cible et attaque automatique', () => {
   });
 });
 
-describe('joystick gardé vers la cible', () => {
-  /** Pousse vers la cible avec 0,25 s de retard, comme un vrai pouce. Renvoie le chemin parcouru et les tours faits. */
-  function pousse(s, sec) {
-    const h = s.hero, w = s.wolves[0], avant = [];
-    let chemin = 0, tours = 0, a0 = null;
-    run(s, sec, () => {
-      const d = Math.hypot(w.x - h.x, w.z - h.z), a = Math.atan2(w.x - h.x, w.z - h.z);
-      if (a0 != null) tours += Math.abs(Math.atan2(Math.sin(a - a0), Math.cos(a - a0))) / 6.283;
-      a0 = a;
-      chemin += h.speed * DT;
-      avant.push({ x: (w.x - h.x) / d, z: (w.z - h.z) / d });
-      return avant[Math.max(0, avant.length - 16)];
-    });
-    return { chemin, tours };
-  }
-  test('au contact il s’arrête : il ne pousse pas le loup et ne tourne pas autour', () => {
-    const s = arena([{ x: 0.4, z: 1.6 }]);
-    s.wolves[0].mode = 'chase';
-    selectTarget(s, s.wolves[0].id);
-    const { chemin, tours } = pousse(s, 10);
-    assert.ok(chemin < 2.5 && tours < 0.2, `${chemin.toFixed(1)} m, ${tours.toFixed(2)} tour`);
-    const d = Math.hypot(s.wolves[0].x - s.hero.x, s.wolves[0].z - s.hero.z);
-    assert.ok(d > 1.15 && d < SOLDAT.portee, `à ${d.toFixed(2)} m`);
+describe('bouton « cible suivante »', () => {
+  test('passe d’un loup à l’autre, du plus proche au plus loin, et fait le tour', () => {
+    const s = arena([{ x: 0, z: 9 }, { x: 2, z: 5 }, { x: -3, z: 13 }, { x: 0, z: 40 }]);
+    const vus = [];
+    for (let i = 0; i < 6; i++) { assert.ok(cycleTarget(s, 0)); vus.push(s.hero.targetId); }
+    assert.deepEqual(vus, [2, 1, 3, 2, 1, 3]);
   });
-  test('mais il peut toujours tourner autour, reculer, et traverser en Tourbillon', () => {
+  test('dans un combat, seulement ceux qui attaquent', () => {
+    const s = arena([{ x: 0, z: 3 }, { x: 2, z: 2 }, { x: -3, z: 4 }, { x: 1, z: 1 }]);
+    s.wolves[0].mode = s.wolves[1].mode = s.wolves[2].mode = 'chase';
+    const vus = new Set();
+    for (let i = 0; i < 9; i++) { cycleTarget(s, 0); vus.add(s.hero.targetId); }
+    assert.deepEqual([...vus].sort(), [1, 2, 3]);
+  });
+  test('hors combat, les loups à l’écran passent avant ceux de derrière ; personne : rien', () => {
+    const s = arena([{ x: 0, z: -9 }, { x: 0, z: 15 }]);
+    cycleTarget(s, 0);
+    assert.equal(s.hero.targetId, 2);
+    const seul = arena([{ x: 0, z: 9 }]);
+    assert.ok(cycleTarget(seul, 0));
+    assert.equal(cycleTarget(seul, 0), false);
+    assert.equal(seul.hero.targetId, 1);
+  });
+});
+
+describe('Bolas', () => {
+  test('se lancent même en tournant le dos : on peut ralentir et fuir', () => {
+    const s = arena([{ x: 0, z: -6 }]);
+    selectTarget(s, 1);
+    assert.equal(faitFace(s), false);
+    assert.ok(castSpell(s, 'bolas').ok);
+    run(s, 1, AVANCE);
+    assert.ok(s.wolves[0].slow);
+  });
+  const lance = (z = 10) => {
+    const s = arena([{ x: 0, z }]);
+    s.wolves[0].mode = 'chase';
+    selectTarget(s, 1);
+    assert.ok(castSpell(s, 'bolas').ok);
+    return s;
+  };
+  test('touche après un court vol, ralentit de 60 % pendant 6 s, puis c’est fini', () => {
+    const s = lance(15), w = s.wolves[0];
+    const ev = run(s, 0.3);
+    assert.ok(ev.some((e) => e.type === 'bolas_throw') && !w.slow);
+    ev.push(...run(s, 0.7));
+    assert.ok(w.slow && ev.some((e) => e.type === 'slow_start') && hits(ev, 'bolas').length === 1);
+    s.hero.z = -60; w.homeZ = 0;
+    run(s, 0.3);
+    assert.ok(Math.abs(w.speed - LOUP.vitesseCourse * SORTS.bolas.vitesseCible) < 0.05, `${w.speed} m/s`);
+    w.homeZ = w.z;
+    const t0 = s.time;
+    while (w.slow && s.time < 20) { w.homeZ = w.z; run(s, DT); }
+    assert.ok(Math.abs(s.time - t0 - (SORTS.bolas.duree - 0.55)) < 0.5, `${s.time - t0}`);
+    run(s, 0.2);
+    assert.ok(w.speed > LOUP.vitesseCourse * 0.95);
+  });
+  test('trop loin : ne part pas ; loup mort ou reparti : plus de corde', () => {
+    const s = arena([{ x: 0, z: 17 }]);
+    selectTarget(s, 1);
+    assert.equal(castSpell(s, 'bolas').code, 'trop_loin');
+    const m = lance(8);
+    run(m, 1);
+    assert.ok(m.wolves[0].slow);
+    m.wolves[0].homeZ = 100;
+    const ev = run(m, 0.1);
+    assert.ok(!m.wolves[0].slow && ev.some((e) => e.type === 'slow_end'));
+  });
+  test('on peut tenir un loup à distance : saignement, bolas, course, et il ne mord plus', () => {
+    const s = arena([{ x: 0, z: 2 }], { passive: false }), w = s.wolves[0];
+    w.mode = 'chase'; w.biteCd = 1.2;
+    selectTarget(s, 1);
+    castSpell(s, 'entaille');
+    run(s, 0.5);
+    assert.ok(castSpell(s, 'bolas').ok);
+    run(s, 0.5);
+    const pv = s.hero.hp, avant = w.hp;
+    w.homeZ = -15;
+    s.hero.yaw = Math.PI;                                       // il a fait demi-tour
+    const ev = run(s, 5, AVANCE);
+    assert.equal(s.hero.hp, pv);
+    assert.ok(avant - w.hp >= 20, `${avant - w.hp} dégâts en fuyant`);
+    assert.ok(Math.hypot(w.x - s.hero.x, w.z - s.hero.z) > 10);
+    assert.ok(!ev.some((e) => e.type === 'hit' && e.target === 'hero'));
+  });
+});
+
+describe('contre un loup', () => {
+  test('il s’arrête au contact sans pousser le loup, même s’il vise jusqu’à 35° à côté', () => {
+    for (const a of [0, -0.35, 0.35, -0.6, 0.6]) {
+      const s = arena([{ x: 0, z: 1.75 }]), w = s.wolves[0];
+      w.mode = 'chase';
+      s.hero.yaw = a;
+      selectTarget(s, w.id);
+      run(s, 5, AVANCE);
+      const d = Math.hypot(w.x - s.hero.x, w.z - s.hero.z);
+      assert.ok(d > 1.15 && d < SOLDAT.portee && faitFace(s), `${a} rad : à ${d.toFixed(1)} m`);
+      assert.ok(Math.hypot(w.x, w.z - 1.75) < 0.6, 'le loup n’est pas poussé');
+    }
+  });
+  test('mais il peut passer à côté, reculer, et traverser en Tourbillon', () => {
     const cote = arena([{ x: 0, z: 1.6 }]);
     selectTarget(cote, cote.wolves[0].id);
-    run(cote, 0.5, { x: 1, z: 0 });
+    cote.hero.yaw = Math.PI / 2;
+    run(cote, 0.5, AVANCE);
     assert.ok(cote.hero.x > 1.5, `côté ${cote.hero.x}`);
     const recul = arena([{ x: 0, z: 1.6 }]);
     selectTarget(recul, recul.wolves[0].id);
-    run(recul, 0.5, { x: 0, z: -1 });
+    run(recul, 0.8, RECULE);
     assert.ok(recul.hero.z < -1.5, `recul ${recul.hero.z}`);
     const tourne = arena([{ x: 0, z: 1.6 }]);
     selectTarget(tourne, tourne.wolves[0].id);
     castSpell(tourne, 'tourbillon');
-    run(tourne, 1, { x: 0, z: 1 });
+    run(tourne, 1, AVANCE);
     assert.ok(tourne.hero.z > 3, `Tourbillon ${tourne.hero.z}`);
   });
 });
@@ -181,9 +302,9 @@ describe('Tourbillon', () => {
   test('sans cible c’est possible, et on bouge pendant', () => {
     const s = arena();
     assert.ok(castSpell(s, 'tourbillon').ok);
-    run(s, 2.5, { x: 1, z: 0 });
+    run(s, 2.5, AVANCE);
     assert.ok(s.hero.whirl);
-    assert.ok(s.hero.x > SOLDAT.vitesse * 2.2);
+    assert.ok(s.hero.z > SOLDAT.vitesse * 2.2);
   });
   test('pendant le tourbillon : ni attaque auto, ni charge, ni entaille, mais le bouclier oui', () => {
     const s = arena([{ x: 0, z: 2 }]);
@@ -357,20 +478,21 @@ describe('loups', () => {
     s.wolves[0].mode = 'chase'; s.wolves[0].biteCd = 0; s.wolves[0].yaw = Math.PI;
     let ev = [];
     while (!ev.some((e) => e.type === 'bite_start')) ev = update(s, NO, DT);
-    ev = run(s, 0.5, { x: 0, z: -1 });
+    s.hero.yaw = Math.PI; s.hero.vz = -SOLDAT.vitesse;          // il court déjà, dos au loup
+    ev = run(s, 0.5, AVANCE);
     assert.ok(ev.some((e) => e.type === 'bite_miss'));
     assert.equal(s.hero.hp, SOLDAT.pv);
   });
-  test('reculer tout droit évite des morsures, mais pas toutes', () => {
+  test('s’enfuir évite des morsures, mais pas toutes', () => {
     let touche = 0, vide = 0;
     for (let seed = 0; seed < 60; seed++) {
-      const s = arena([{ x: 0, z: 1.45 }], { passive: false });
+      const s = arena([{ x: 0, z: 1.3 }], { passive: false });
       s.rng = createRng(seed + 1);
       const w = s.wolves[0];
       w.mode = 'chase'; w.biteCd = 0; w.yaw = Math.PI;
       selectTarget(s, w.id);
-      s.hero.vz = -SOLDAT.vitesse * SOLDAT.vitesseRecul;        // il reculait déjà
-      const ev = run(s, 0.6, { x: 0, z: -1 });
+      s.hero.yaw = Math.PI; s.hero.vz = -SOLDAT.vitesse;
+      const ev = run(s, 0.6, AVANCE);
       if (ev.some((e) => e.type === 'bite_miss')) vide++;
       if (ev.some((e) => e.type === 'hit' && e.target === 'hero')) touche++;
     }

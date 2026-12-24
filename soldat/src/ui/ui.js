@@ -1,7 +1,7 @@
 // L'interface : cadres, barre de sorts, joystick dessiné, aides, titre, menu, mort.
 // Elle lit l'état du jeu et n'écrit dans la page que quand une valeur affichée change.
 import { SOLDAT, SORTS, ORDRE_SORTS, RAISONS } from '../core/data.js';
-import { spellStatus, getTarget, targetDistance } from '../core/game.js';
+import { spellStatus, getTarget, targetDistance, faitFace } from '../core/game.js';
 import * as icones from './icons.js';
 
 const PAS = 1 / 31;                  // l'interface est relue ~30 fois par seconde de jeu
@@ -51,6 +51,7 @@ function auToucher(b, f) {
 /**
  * @param {HTMLElement} root conteneur vide au-dessus du canvas
  * @param {{
+ *   onNextTarget?: () => boolean,
  *   onSpell: (id:string) => {ok:boolean, code?:string, reason?:string},
  *   onPlay?: () => void, onRevive?: () => void, onRestart?: () => void,
  *   onReleaseTarget?: () => void, onPause?: (paused:boolean) => void,
@@ -96,14 +97,16 @@ export function createUi(root, on = {}) {
   const cible = el('div', 'cadre cible', { role: 'group', 'aria-label': 'La cible' }, `
     <div class="portrait">${icones.portraitLoup()}</div>
     <div class="corps">
-      <div class="entete"><span class="nom">Loup</span><span class="puce saigne">${icones.iconeSaignement()}<b></b></span></div>
+      <div class="entete"><span class="nom">Loup</span><span class="puce saigne">${icones.iconeSaignement()}<b></b></span><span class="puce ralenti">${icones.iconeBolas()}<b></b></span></div>
       <div class="jauge pv" role="img"><i class="perte"></i><i class="plein"></i><span class="nombre"></span></div>
       <div class="ligne"><span class="puce portee"></span></div>
     </div>`);
   const lacher = bouton('rond lacher', 'Lâcher la cible', icones.iconeFermer());
   cible.append(lacher);
   const btnMenu = bouton('rond btn-menu', 'Menu', icones.iconeMenu());
-  jeu.append(cadre, cible, btnMenu);
+  // à droite, sous le pouce : passer au loup suivant
+  const echange = bouton('echange', 'Cible suivante', `<span class="medaillon">${icones.medaillonCible()}</span>`);
+  jeu.append(cadre, cible, btnMenu, echange);
 
   const un = (p, s) => p.querySelector(s);
   /** Barre de vie : le vert part d'un coup, la part perdue se vide juste après (transition CSS). */
@@ -136,8 +139,9 @@ export function createUi(root, on = {}) {
   const enCombat = classe(cadre, 'en-combat'), pvBas = classe(root, 'pv-bas'), pvMoyen = classe(cadre, 'pv-moyen');
   const cibleVisible = memo((v) => { cible.classList.toggle('visible', v); cible.inert = !v; });
   const cibleMorte = classe(cible, 'morte');
-  const aPortee = classe(cible, 'a-portee'), porteeTxt = texte(un(cible, '.portee'));
+  const malTourne = classe(cible, 'mal-tourne'), aPortee = classe(cible, 'a-portee'), porteeTxt = texte(un(cible, '.portee'));
   const saigne = classe(cible, 'saigne-on'), saigneTxt = texte(un(cible, '.saigne b'));
+  const ralenti = classe(cible, 'ralenti-on'), ralentiTxt = texte(un(cible, '.ralenti b'));
   cibleVisible(false);
 
   // ───────────────────────── Barre de sorts ─────────────────────────
@@ -263,13 +267,23 @@ export function createUi(root, on = {}) {
   });
 
   auToucher(lacher, () => on.onReleaseTarget?.());
+  let echangeT = -1e9;                                   // dès que le doigt se pose : en plein combat, chaque instant compte
+  const suivante = (e) => {
+    if (ecran !== 'jeu' || e.timeStamp - echangeT < 60) return;
+    echangeT = e.timeStamp;
+    if (on.onNextTarget?.() === false) dit('Pas d’autre loup');
+    joue(echange, [{ transform: 'scale(.86)' }, { transform: 'scale(1.06)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 230, easing: 'ease-out' });
+    force = true;
+  };
+  echange.addEventListener('pointerdown', (e) => { if (e.button) return; if (e.cancelable) e.preventDefault(); suivante(e); });
+  echange.addEventListener('click', (e) => { if (e.timeStamp - echangeT > 700) suivante(e); });
   auToucher(btnMenu, () => ouvreMenu());
 
   // ───────────────────────── Aides de la première fois ─────────────────────────
   const aides = {
-    marcher: el('div', 'aide aide-marcher', {}, '<span>Glisse ton pouce pour marcher</span>'),
+    marcher: el('div', 'aide aide-marcher', {}, '<span>Pousse pour avancer, de côté pour tourner</span>'),
     loup: el('div', 'aide aide-loup', {}, `${icones.iconeMain()}<span>Touche un loup pour l’attaquer</span>`),
-    approche: el('div', 'aide aide-approche', {}, '<span>Approche-toi\u00a0: tu frappes tout seul</span>'),
+    approche: el('div', 'aide aide-approche', {}, '<span>Approche et fais-lui face\u00a0: tu frappes tout seul</span>'),
     camera: el('div', 'aide aide-loup', {}, '<span>Glisse à droite pour regarder autour</span>'),
     sort: el('div', 'aide aide-sort', {}, '<span>Touche un sort pour le lancer</span>'),
   };
@@ -285,7 +299,7 @@ export function createUi(root, on = {}) {
   function aideFaite(nom) { faites.add(nom); }
   function choisisAide(state, loup, dist, loupVu) {
     const h = state.hero, regarde = h.inCombat || faites.has('camera') ? null : 'camera';
-    if (loup) { faites.add('loup'); if (dist <= SOLDAT.portee) faites.add('approche'); }
+    if (loup) { faites.add('loup'); if (dist <= SOLDAT.portee && faitFace(state)) faites.add('approche'); }
     if (!faites.has('marcher')) aide = 'marcher';
     else if (!faites.has('loup')) aide = loupVu ? 'loup' : regarde;
     else if (!faites.has('approche')) aide = loup ? 'approche' : null;
@@ -333,7 +347,7 @@ export function createUi(root, on = {}) {
   const colonne = el('div', 'colonne');
   colonne.append(reprendre, reglage, rangee);
   const rappel = el('ul', 'rappel', { 'aria-label': 'Tes sorts' }, ORDRE_SORTS.map((id) => `<li><i>${icones.medaillonSort(id)}</i><span><b>${SORTS[id].nom}</b>${insecable(SORTS[id].texte)}</span></li>`).join('')
-    + `<li class="gestes"><span>Glisse${nb}: tourner la caméra. Pince${nb}: zoomer.</span></li>`);
+    + `<li class="gestes"><span>Joystick${nb}: avancer, reculer, tourner. Glisse à droite${nb}: regarder autour. Pince${nb}: zoomer.</span></li>`);
   planche.append(colonne, rappel);
   menu.append(planche);
   // voile sombre qui s'ouvre (le soldat se relève, nouvelle partie) et message quand l'image ne peut pas s'afficher
@@ -511,17 +525,19 @@ export function createUi(root, on = {}) {
       pvCible.met(loup.hp, loup.maxHp, neuf);
       if (loup.hp < cibleHp - 0.5) joue(portraitC, [0, 3, -3, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })), { duration: 200 });
       cibleHp = loup.hp;
-      const ok = d <= SOLDAT.portee;
-      aPortee(ok);
+      const pres = d <= SOLDAT.portee, ok = pres && faitFace(state);
+      aPortee(ok); malTourne(pres && !ok);
       if (Math.abs(d - metres) > 0.6) metres = d;       // le chiffre ne tremble pas entre deux valeurs
-      porteeTxt(ok ? 'À portée' : `Trop loin · ${Math.round(metres)}${nb}m`);
+      porteeTxt(ok ? 'À portée' : pres ? 'Pas en face' : `Trop loin · ${Math.round(metres)}${nb}m`);
       saigne(!!loup.bleed);
       if (loup.bleed) saigneTxt(`${Math.ceil(loup.bleed.t)}${nb}s`);
+      ralenti(!!loup.slow);
+      if (loup.slow) ralentiTxt(`${Math.ceil(loup.slow.t)}${nb}s`);
     } else if (cibleId != null) {
       // la cible vient de mourir : on laisse voir la barre vide un instant
       const w = state.wolves.find((x) => x.id === cibleId);
       if (w && w.mode === 'dead' && w.deadT < 0.9 && h.alive) {
-        if (!adieu) { adieu = 1; pvCible.met(0, w.maxHp, false); cibleMorte(true); saigne(false); aPortee(false); porteeTxt('Vaincu'); }
+        if (!adieu) { adieu = 1; pvCible.met(0, w.maxHp, false); cibleMorte(true); saigne(false); ralenti(false); aPortee(false); malTourne(false); porteeTxt('Vaincu'); }
       } else { cibleId = null; adieu = 0; cibleVisible(false); }
     }
 
@@ -553,7 +569,7 @@ export function createUi(root, on = {}) {
 
   return {
     update,
-    /** Lance un sort comme si on touchait son bouton (index 0-3 ou nom). */
+    /** Lance un sort comme si on touchait son bouton (index 0-4 ou nom). */
     pressSpell,
     /** Joystick : `stick.zone` et `stick.draw` se branchent sur createTouch. */
     stick,

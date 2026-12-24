@@ -218,7 +218,7 @@ export function createTouch(surface, on = {}) {
     if (e.code === 'Escape') { if (!e.repeat) on.onMenu?.(); return; }
     if (!actif) return;
     if (TOUCHES[e.code]) { bloque(e); clavier.add(e.code); if (!doigtManche) lisClavier(); return; }
-    const n = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+    const n = /^(?:Digit|Numpad)([1-5])$/.exec(e.code);
     if (n) { bloque(e); if (!e.repeat) on.onSpellKey?.(Number(n[1]) - 1); return; }
     if (e.code === 'Tab' && !e.shiftKey) { bloque(e); if (!e.repeat) on.onNextTarget?.(); }
   });

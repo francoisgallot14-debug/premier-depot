@@ -78,7 +78,7 @@ async function scenario(browser, nom) {
     __jeu.fx.onEvent = (e, ...a) => { __vus.push({ ...e }); f(e, ...a); };
     window.__lis = () => {
       const { hero: h, wolves, time, kills } = __jeu.state, t = wolves.find((w) => w.id === h.targetId);
-      return { time, x: h.x, z: h.z, yaw: h.yaw, hp: h.hp, alive: h.alive, cible: h.targetId, combat: h.inCombat, kills, cam: __jeu.cam.yaw,
+      return { time, x: h.x, z: h.z, yaw: h.yaw, dos: Math.abs(Math.atan2(Math.sin(__jeu.cam.yaw - h.yaw), Math.cos(__jeu.cam.yaw - h.yaw))), hp: h.hp, alive: h.alive, cible: h.targetId, combat: h.inCombat, kills, cam: __jeu.cam.yaw,
         d: t ? Math.hypot(t.x - h.x, t.z - h.z) : null, pvCible: t?.hp, bouclier: h.shield?.amount ?? null, whirl: !!h.whirl, charge: !!h.charge, ecran: __jeu.ui.screen, axes: { ...__jeu.touch.axes } };
     };
   });
@@ -112,16 +112,28 @@ async function scenario(browser, nom) {
   const p0 = { x: e.x, z: e.z };
   e = await avance(0.4);
   assert.ok(Math.abs(e.cam - cam0) > 0.25, `la caméra tourne (${(e.cam - cam0).toFixed(2)} rad)`);
+  assert.equal(e.yaw, avantMarche.yaw, 'regarder autour ne tourne pas le soldat');
   assert.ok(Math.hypot(e.x - p0.x, e.z - p0.z) > 1.6, 'il marche toujours pendant que la caméra tourne');
   await capture('marche-et-camera');
-  await glisse(2, W * 0.75, H * 0.4);
+  assert.ok((await avance(1)).dos > 0.25, 'doigt posé : la caméra ne revient pas');
   await leve(2);
+  assert.ok((await avance(1.6)).dos < 0.05, 'doigt levé et il avance : elle revient dans son dos');
+  await glisse(1, manche[0] + 60, manche[1]);              // à droite : il tourne sur place, vers la droite de l'image
+  await avance(0.3);
+  const q0 = await avance(0.01), q1 = await avance(0.5);
+  assert.ok(q0.yaw - q1.yaw > 1.2 && Math.hypot(q1.x - q0.x, q1.z - q0.z) < 0.1, `il tourne à droite sur place (${(q1.yaw - q0.yaw).toFixed(2)} rad)`);
+  assert.ok(q1.dos < 0.35, 'la caméra tourne avec lui');
+  await page.evaluate(() => { const h = __jeu.state.hero; h.x = 0; h.z = 0; h.vx = h.vz = 0; });   // clairière : rien derrière lui
+  await glisse(1, manche[0], manche[1] + 60);              // en bas : il recule sans se retourner
+  await avance(0.3);
+  const r0 = await avance(0.01), r1 = await avance(0.5);
+  assert.ok((r1.x - r0.x) * Math.sin(r0.yaw) + (r1.z - r0.z) * Math.cos(r0.yaw) < -1.2 && Math.abs(r1.yaw - r0.yaw) < 0.05, `il recule (${JSON.stringify([r0, r1])})`);
   await leve(1);
   e = await avance(0.5);
   assert.deepEqual([e.axes.x, e.axes.y], [0, 0]);
   const arret = await avance(0.3);
   assert.ok(Math.hypot(arret.x - e.x, arret.z - e.z) < 0.05, 'doigt levé : il s’arrête');
-  dit('joystick + caméra à deux doigts : ok');
+  dit('avancer, reculer, tourner, regarder autour à deux doigts : ok');
 
   // ───── toucher un loup trop loin : cible, garde, mais aucun coup ─────
   await page.evaluate(() => {   // premier loup, au bout du sentier : on se place à 11 m, face à lui
@@ -174,6 +186,37 @@ async function scenario(browser, nom) {
   await jusque((s, v) => v.filter((x) => x.type === 'swing' && x.kind === 'auto').length >= 3, 5, 'trois coups automatiques sans rien toucher');
   dit('Charge et attaque automatique : ok');
 
+  // ───── dos au loup : il ne frappe pas, et le jeu le dit ─────
+  await page.evaluate(() => { const s = __jeu.state; s.wolves[0].hp = s.wolves[0].maxHp; s.hero.hp = 160; s.hero.yaw += Math.PI; s.hero.rappelT = -99; });
+  await avance(0.7);
+  await vide();
+  await jusque((s, v) => v.some((x) => x.type === 'pas_en_face'), 3, 'prévenu qu’il ne lui fait pas face');
+  assert.equal(await page.evaluate(() => document.querySelector('.raison').textContent), 'Tu ne lui fais pas face');
+  await page.waitForTimeout(300);
+  await capture('pas-en-face');
+  assert.equal(await compte('swing'), 0, 'dos tourné : aucun coup');
+  // ───── Bolas en fuyant, dos au loup ─────
+  await sort('bolas');
+  await jusque((s, v) => v.some((x) => x.type === 'bolas_throw'), 1, 'les bolas partent');
+  await jusque((s, v) => v.some((x) => x.type === 'slow_start'), 1, 'le loup est ralenti');
+  await pose(1, ...manche);
+  await glisse(1, manche[0], manche[1] - 60);
+  await avance(1);
+  await pose(2, W * 0.8, H * 0.4);
+  await glisse(2, W * 0.8 - Math.min(W * 0.75, 540), H * 0.4, 8);   // regarder derrière lui en courant
+  e = await avance(1);
+  assert.ok(e.dos > 1.4 && e.d > 6, `il s'éloigne en regardant derrière (${e.d.toFixed(1)} m, ${e.dos.toFixed(1)} rad)`);
+  await page.waitForTimeout(200);
+  await capture('bolas-et-fuite');
+  await leve(2); await leve(1);
+  dit('dos au loup, Bolas, fuite en regardant derrière : ok');
+  await page.evaluate(() => {
+    const { hero: h, wolves } = __jeu.state, w = wolves[0];
+    Object.assign(w, { x: h.x + 1.8, z: h.z, homeX: h.x, homeZ: h.z, mode: 'chase', slow: null }); h.yaw = Math.PI / 2; h.targetId = 1; h.hp = 160;
+    __jeu.cam.snap(__jeu.state);
+  });
+  await avance(0.5);
+
   // ───── Entaille ─────
   await page.evaluate(() => { const w = __jeu.state.wolves[0]; w.hp = w.maxHp; __jeu.state.hero.hp = 160; });
   await vide();
@@ -225,6 +268,9 @@ async function scenario(browser, nom) {
   });
   await avance(1.6);
   await capture('trois-loups');
+  const cibles = new Set();
+  for (let i = 0; i < 3; i++) { await toucheEl('.echange'); cibles.add((await avance(0.05)).cible); }
+  assert.ok(cibles.size >= 2, `le bouton change de cible (${[...cibles]})`);
   const mesure = await page.evaluate(() => { const r = __jeu.stage.renderer.info.render; return [r.calls, r.triangles]; });
   assert.ok(mesure[0] <= 120 && mesure[1] <= 220000, `trop lourd : ${mesure[0]} appels, ${mesure[1]} triangles`);
   await page.evaluate(() => { for (const w of __jeu.state.wolves) if (w.mode === 'chase') w.hp = Math.min(w.hp, 30); });
