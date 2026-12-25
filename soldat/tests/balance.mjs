@@ -8,7 +8,7 @@
 //   node tests/balance.mjs terrain marais   le maladroit attaque chaque groupe de la zone là où il vit, sur la vraie carte (une à deux minutes)
 //                                            ensuite, au choix : une spécialisation (ou « toutes »), et le nombre d'essais (4)
 import {
-  createGame, createMap, update, selectTarget, castSpell, spellStatus, getTarget, targetDistance, poseMob, creeMobs, recalcule, prendTalent,
+  createGame, createMap, update, selectTarget, basculeAttaque, castSpell, spellStatus, getTarget, targetDistance, poseMob, creeMobs, recalcule, prendTalent,
   BESTIAIRE, CLASSES, SPECIALISATIONS, SORTS, ZONES, scoreAttendu, EMPLACEMENTS, equiper, createRng,
 } from '../src/core/index.js';
 import { dansForme } from '../src/core/techniques.js';
@@ -124,6 +124,7 @@ export function joue(s, r) {
   }
   if (!w || (w.mode === 'return' && pres)) { if (!pres) return _i; selectTarget(s, pres.id); w = pres; }
   if (renfort && !w.renfort) { selectTarget(s, renfort.id); w = renfort; }       // d'abord les renforts : ils tombent vite
+  if (!h.attaque) basculeAttaque(s, true);                                             // le bouton Attaque reste allumé tant qu'il se bat
   const d = targetDistance(s), dyaw = Math.atan2(w.x - h.x, w.z - h.z) - h.yaw, ecart = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
 
   // se tourner, avec un petit retard

@@ -2,7 +2,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, createMap, createRng, update, selectTarget, castSpell, revive, spellStatus, getTarget, targetDistance,
+  createGame, createMap, createRng, update, selectTarget, basculeAttaque, castSpell, revive, spellStatus, getTarget, targetDistance,
   poseMob, creeMobs, recalcule, tireObjet, donneObjet, nouvelObjet, puissanceDe, scoresDe, forcesDe, effetObjet, scoreAttendu, peutPorter, nomObjet, scoreNormal,
   SOLDAT, LOUP, BUTIN, SAC, EQUIPEMENT_DEPART, RAISONS, RARETES, RANGS, CLASSES, PROGRESSION, ZONES,
   EMPLACEMENTS, NOMS_EMPLACEMENTS, ENSEMBLES, OBJETS, baseDe, avecArticle, scoreGlobal, rangeEquipement,
@@ -129,6 +129,7 @@ describe('butin des loups', () => {
       const ev = [];
       for (let t = 0; t < 60; t += DT) {
         if (!getTarget(s)) selectTarget(s, s.mobs.find((w) => w.mode !== 'dead')?.id ?? null);
+        if (getTarget(s)) basculeAttaque(s, true);
         for (const id of ['bouclier', 'charge', 'tourbillon', 'entaille']) if (spellStatus(s, id).usable && t > 1) castSpell(s, id);
         const w = getTarget(s);
         if (w && !h.charge) h.yaw = Math.atan2(w.x - h.x, w.z - h.z);

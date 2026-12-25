@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createRng } from '../../core/rng.js';
 import { shared } from '../materials.js';
-import { QUALITES, SOLEIL, CALQUE_OMBRE, AVANCE_OMBRE, bordDuMonde, poserVeille, poserVague } from '../scene.js';
+import { QUALITES, SOLEIL, CALQUE_OMBRE, AVANCE_OMBRE, bordDuMonde, poserRecul, poserVeille, poserVague } from '../scene.js';
 import { THEMES } from './themes.js';
 import { palette, fois, sin, cos, abs, min, max, hypot, floor, sqrt, PI, doux, grainSol, grainNeige, grainDecor } from './outils.js';
 import { ARBRES } from './arbres.js';
@@ -11,7 +11,8 @@ import { matiereDecor } from './matieres.js';
 import { cuireCarte, cuireEau, matiereSol, creerSol } from './sol.js';
 import { creerEau } from './eau.js';
 import { matiereSemis, geosSousBois, semer, PLACES } from './sousbois.js';
-import { Lot, Semis, Tampon, CASE, N_CASES, BORD } from './lots.js';
+import { regleRond, TRONC } from './cime.js';
+import { Lot, Semis, Tampon, sansCime, CASE, N_CASES, BORD } from './lots.js';
 import { axesSoleil, matSilhouette, disqueFeuillu, OMBRE_SERIE, OMBRE_SIMPLE } from './ombres.js';
 import { creerRais, creerPoussieres, creerNappes, creerVolants } from './air.js';
 import { batir, basculer } from './accessoires.js';
@@ -122,11 +123,12 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   // ───── ce qui se répète
   const lots = [];
   for (const f of Object.values(familles)) {
+    const fin = garder(f.M.fab(C, f.v, 0));
     lots.push(new Lot(group, `${f.type}${f.v}`, f.l, [
-      { geo: garder(f.M.fab(C, f.v, 0)), mat: pres, jusque: 15 },
+      { geo: fin, mat: pres, jusque: 15 },
       { geo: garder(f.M.fab(C, f.v, 1)), mat: pres, jusque: 26 },   // s'efface aussi : il peut être entre la caméra et le soldat
       ...(f.M.deuxNiveaux ? [] : [{ geo: garder(f.M.fab(C, f.v, 2)), mat: loinM, jusque: Infinity }]),
-    ], { haut: f.M.haut, rayon: f.M.rayon, arbre: true }));
+    ], { haut: f.M.haut, rayon: f.M.rayon, arbre: true, nu: { geo: garder(sansCime(fin, TRONC[1] * 1.15)), mat: pres } }));
   }
   const pierres = map.rocks.filter((r) => !r.mur), murs = map.rocks.filter((r) => r.mur);
   for (let v = 0; v < 3; v++) {
@@ -206,6 +208,8 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   const cam2 = new THREE.PerspectiveCamera(75, 1.9, 0.2, 170), frustum = new THREE.Frustum(), VP = new THREE.Matrix4();
   const oeil = new THREE.Vector3(1e9, 0, 0), regard = new THREE.Vector3(), e2 = new THREE.Vector3(), r2 = new THREE.Vector3();
   let hx0 = 1e9, hz0 = 1e9, ox0 = 1e9, oz0 = 1e9, fov0 = 0, asp0 = 0;
+  let plafond = Infinity;                             // les arbres plus loin que ça n'ont pas droit au modèle détaillé
+  let recul = 0;                                      // de combien l'œil est plus loin du héros que dans la vue proche
   const MARGE = 1.6, proches = new Float32Array(16);
   const vue = (x, y, z, r) => {
     const pl = frustum.planes;
@@ -215,42 +219,45 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   /** Jusqu'où l'on voit ici : la brume du monde compte. */
   const portee = () => min(R * 1.6, Q.vue * T.lumiere.vue);
 
-  function decouper(cam, hx, hz) {
+  const garnir = (l) => l.remplir(Q === QUALITES.belle ? 1 : 0.5, l.arbre ? plafond : Infinity, recul * (l.arbre ? 0.5 : 0.25));
+  function decouper(cam, hx, hz, dt) {
     VP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     frustum.setFromProjectionMatrix(VP);
-    const belle = Q === QUALITES.belle, demi = belle ? 1 : 0.5, loin = portee();
+    const belle = Q === QUALITES.belle, loin = portee() + recul;
     for (const m of sol.children) {                  // morceaux perdus dans la brume : cachés ; lointains : allégés
       const { x, z, demi: c, fin, total } = m.userData, d = hypot(max(0, abs(x - oeil.x) - c), max(0, abs(z - oeil.z) - c));
       m.visible = d < loin || c > 50;
-      if (d > 27) m.geometry.setDrawRange(fin, total - fin); else m.geometry.setDrawRange(0, fin);
+      if (d > 27 + recul * 0.5) m.geometry.setDrawRange(fin, total - fin); else m.geometry.setDrawRange(0, fin);
     }
     for (const p of paquets) {
       const d = hypot(p.x - oeil.x, p.z - oeil.z) - p.r;
       p.m.visible = d < loin && (vue(p.x, p.y, p.z, p.r) || hypot(p.x - hx, p.z - hz) < p.r + 6);
-      p.geo.setDrawRange(0, d > (belle ? 24 : 12) ? p.gros : p.total);
-      p.m.castShadow = Q.ombres && d < 14;
+      p.geo.setDrawRange(0, d > (belle ? 24 : 12) - min(4, recul) ? p.gros : p.total);
+      p.m.castShadow = Q.ombres && d < 14 + recul * 0.3;
     }
-    for (const l of lots) l.trier(vue, oeil.x, oeil.z, loin);
+    for (const l of lots) { l.trier(vue, oeil.x, oeil.z, loin); if (l.arbre) l.cimer(dt, oeil.x, oeil.y, oeil.z); }
     // jamais plus de N arbres détaillés à la fois, même dans un fourré
     proches.fill(99);
     for (const l of lots) {
       if (!l.arbre) continue;
       for (let j = 0; j < l.nb && l.dist[j] < proches[proches.length - 1]; j++) {
+        if (l.cimes[l.ordre[j]] >= 1) continue;
         let k = proches.length - 1;
         while (k > 0 && proches[k - 1] > l.dist[j]) { proches[k] = proches[k - 1]; k--; }
         proches[k] = l.dist[j];
       }
     }
-    const plafond = proches[belle ? 7 : 5];
-    for (const l of lots) l.remplir(demi, l.arbre ? plafond : Infinity);
+    plafond = proches[recul > 2 ? 3 : belle ? 7 : 5];
+    for (const l of lots) garnir(l);
     const P = Q.sousBois, i0 = max(0, floor((hx - P + BORD) / CASE)), i1 = min(N_CASES - 1, floor((hx + P + BORD) / CASE));
     const j0 = max(0, floor((hz - P + BORD) / CASE)), j1 = min(N_CASES - 1, floor((hz + P + BORD) / CASE));
+    const serre = Q.densite * (1 - 0.45 * min(1, recul / 6));      // de haut on en voit bien plus, et plus petites : un peu moins serrées, l'œil ne le voit pas
     for (const s of semis) s.n = 0;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
         const k = j * N_CASES + i, cx = (i + 0.5) * CASE - BORD, cz = (j + 0.5) * CASE - BORD, d = Math.sqrt((cx - hx) * (cx - hx) + (cz - hz) * (cz - hz)) - CASE * 0.71 - 0.8;
         if (d > P || !vue(cx, caseHaut[k] + 0.3, cz, CASE * 0.71 - MARGE + 1.4)) continue;
-        for (const s of semis) s.case(k, d, P, Q.densite);
+        for (const s of semis) s.case(k, d, P, serre);
       }
     }
     for (const s of semis) s.finir();
@@ -315,12 +322,15 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
       cam.updateMatrixWorld(); cam.updateProjectionMatrix();
     }
     e2.setFromMatrixPosition(cam.matrixWorld); cam.getWorldDirection(r2);
+    poserRecul(recul = max(0, e2.distanceTo(shared.uHero.value) - 7.7));
+    regleRond(r2.x, r2.z);
     const bouge = e2.distanceToSquared(oeil) > 0.36 || r2.dot(regard) < 0.9995 || hypot(heroX - hx0, heroZ - hz0) > 0.6 || abs(cam.projectionMatrix.elements[5] - fov0) > 0.02 || cam.projectionMatrix.elements[0] !== asp0 && abs(cam.projectionMatrix.elements[0] - asp0) > 0.02;
     if (bouge) {
+      const saut = e2.distanceToSquared(oeil) > 9;     // l'œil a changé d'endroit d'un coup (une porte, un relevé) : pas de fondu, tout est déjà en place
       oeil.copy(e2); regard.copy(r2); hx0 = heroX; hz0 = heroZ;
       fov0 = cam.projectionMatrix.elements[5]; asp0 = cam.projectionMatrix.elements[0];
-      decouper(cam, heroX, heroZ);
-    }
+      decouper(cam, heroX, heroZ, saut ? 1 : dt);
+    } else for (const l of lots) if (l.arbre && l.cimer(dt, e2.x, e2.y, e2.z)) garnir(l);
     if (Q.ombres) {                                   // même décalage que stage.follow
       const l = hypot(r2.x, r2.z) || 1, cx = heroX + (r2.x / l) * AVANCE_OMBRE, cz = heroZ + (r2.z / l) * AVANCE_OMBRE;
       if (hypot(cx - ox0, cz - oz0) > 1.2) { ox0 = cx; oz0 = cz; majOmbres(cx, cz); }

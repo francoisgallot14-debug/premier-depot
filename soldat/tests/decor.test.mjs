@@ -13,6 +13,9 @@ import { GENRES, creerFeux } from '../src/render/decor/feux.js';
 import { creerTresors, dessinDe } from '../src/render/decor/tresors.js';
 import { geoTour, TOUR } from '../src/render/decor/veilleuse.js';
 import { cuireEau } from '../src/render/decor/sol.js';
+import { ecartCime, regleRond, TRONC } from '../src/render/decor/cime.js';
+import { Lot, sansCime } from '../src/render/decor/lots.js';
+import { shared } from '../src/render/materials.js';
 
 const MONDES = Object.keys(THEMES), CARTES = Object.fromEntries(Object.keys(ZONES).map((id) => [id, createMap(id)]));
 const saine = (geo, nom) => { for (const cle of ['position', 'normal', 'color']) for (const v of geo.attributes[cle].array) assert.ok(Number.isFinite(v), `${nom} : ${cle} abîmé`); };
@@ -97,4 +100,48 @@ test('la carte de l’eau : mouillée au milieu des mares, sèche loin des berge
   const m = CARTES.foret, cote = 220, t = cuireEau({ ...m, height: m.terrain }, m.eaux, cote), n = t.image.width, lire = (x, z) => t.image.data[Math.floor((z / cote + 0.5) * n) * n + Math.floor((x / cote + 0.5) * n)] / 255;
   assert.ok(m.eaux.length); for (const e of m.eaux) assert.ok(lire(e.x, e.z) > 0.5, 'le milieu est sous l’eau');
   assert.ok(lire(0, 0) < 0.4, 'le refuge est au sec');
+});
+
+// ───── vu de haut : les cimes qui cachent le combat s'effacent, les autres restent
+/** Le héros en (0, 0) regarde vers +z ; l'œil est derrière lui, à cette distance et sous cet angle. */
+const oeilDe = (dist, angle) => { const a = angle * Math.PI / 180; shared.uHero.value.set(0, 1, 0); regleRond(0, 1); return [0, 1 + Math.sin(a) * dist, -Math.cos(a) * dist]; };
+
+test('vue du dos, aucune cime ne s’efface : la forêt est comme avant', () => {
+  const o = oeilDe(7.7, 22);
+  for (let x = -20; x <= 20; x += 4) for (let z = -7; z <= 40; z += 4) if (z > o[2] + 1) assert.ok(ecartCime(x, 0, z, 1, ...o) > 0, `arbre en ${x}, ${z}`);
+});
+
+test('vues hautes : rien au-dessus du héros ni des monstres proches, mais la forêt garde ses cimes au loin', () => {
+  for (const [dist, angle] of [[11.5, 39], [12.5, 39], [16, 49], [20, 63]]) {
+    const o = oeilDe(dist, angle);
+    // pour chaque endroit où l'on peut se battre : un arbre dont la cime passe devant lui est effacé
+    for (const [gx, gz] of [[0, 0], [0, 3], [5, 2], [-5, 6], [3, 12], [-8, 8], [0, 15]]) for (const h of [4, 6, 8.5]) {
+      if (o[1] <= h + 0.5) continue;
+      const t = 1 - h / o[1], x = o[0] + (gx - o[0]) * t, z = o[2] + (gz - o[2]) * t;      // là où le regard vers ce point passe à la hauteur h
+      assert.ok(ecartCime(x, 0, z, 1, ...o) < 0, `${dist} m, ${angle}° : un arbre en ${x.toFixed(1)}, ${z.toFixed(1)} cache ${gx}, ${gz}`);
+    }
+    for (const [x, z] of [[0, 26], [10, 24], [-12, 22]]) assert.ok(ecartCime(x, 0, z, 1, ...o) > 0, `${dist} m, ${angle}° : l'arbre en ${x}, ${z} devait garder sa cime`);
+  }
+});
+
+test('le pied d’un arbre sans sa cime : plus de feuilles, bien moins de triangles, les mêmes sommets', () => {
+  for (const id of MONDES) for (const nom of new Set([...Object.values(THEMES[id].arbres).flat(), ...THEMES[id].dehors])) {
+    const g = ARBRES[nom].fab(palette(THEMES[id].couleurs), 0, 0), n = sansCime(g, TRONC[1]), k = g.attributes.aUvk;
+    assert.equal(n.attributes.position, g.attributes.position); assert.ok(n.index.count >= 60 && n.index.count < g.index.count * 0.75, `${id}/${nom} : ${n.index.count} sur ${g.index.count}`);
+    for (const i of n.index.array) assert.ok(k.getZ(i) > 0.5, `${nom} : une feuille`);
+  }
+});
+
+test('une cime s’efface et revient en douceur ; dès qu’on s’arrête, chaque arbre est entier ou effacé', () => {
+  const geo = () => { const g = new THREE.BoxGeometry(); g.setAttribute('aUvk', new THREE.BufferAttribute(new Float32Array(72).fill(1), 3)); return g; }, mat = new THREE.MeshBasicMaterial(), objets = [];
+  for (let x = -12; x <= 12; x += 3) for (let z = -8; z <= 30; z += 3) objets.push({ x, y: 0, z, sx: 1, rot: 0 });
+  const l = new Lot(new THREE.Group(), 'essai', objets, [{ geo: geo(), mat, jusque: 15 }, { geo: geo(), mat, jusque: Infinity }], { haut: 5, rayon: 5, arbre: true, nu: { geo: geo(), mat } });
+  const partout = () => true, finis = () => l.cimes.every((c) => c === 0 || c === 1), pas = (o, dt) => { const change = l.cimer(dt, ...o); l.remplir(1, 10); return change; }, nus = () => l.maille[2].n;
+  let o = oeilDe(7.7, 22); l.trier(partout, o[0], o[2], 60); pas(o, 0);
+  assert.ok(finis() && nus() === objets.filter((q, k) => l.nus[k]).length, 'en arrivant, tout est déjà en place'); const avant = nus();
+  o = oeilDe(12.5, 39); assert.ok(pas(o, 0.05)); assert.ok(!finis(), 'le fondu a commencé'); assert.equal(nus(), avant, 'on ne perd ses feuilles qu’à la fin');
+  for (let t = 0; t < 0.5; t += 0.05) pas(o, 0.05);
+  assert.ok(finis() && nus() > avant + 10, `${nus()} arbres sans cime`); assert.equal(pas(o, 0.05), false, 'puis plus rien ne bouge');
+  assert.equal(l.maille.reduce((s, m) => s + m.n, 0), objets.length, 'aucun arbre ne manque');
+  o = oeilDe(7.7, 22); for (let t = 0; t < 0.5; t += 0.05) pas(o, 0.05); assert.ok(finis() && nus() === avant, 'de retour en bas, la forêt est entière');
 });

@@ -103,6 +103,10 @@ export default async function aventure(o, { classe, genre, nom }) {
   await o.touche(loup[0] + 7, loup[1] - 5);
   e = await avance(0.3);
   assert.equal(e.cible, await ev(() => __loup), 'toucher le loup le prend pour cible');
+  await avance(1);
+  assert.equal(await ev(() => __jeu.state.hero.attaque), false, 'le choisir ne suffit pas à frapper');
+  await appuie('.attaque'); e = await avance(0.1);
+  assert.ok(await ev(() => __jeu.state.hero.attaque), 'le bouton Attaque s’allume');
   const sorts = await ev(() => [...document.querySelectorAll('.sort[data-sort]')].filter((b) => !b.className.includes('verrou') && !/niveau/i.test(b.getAttribute('aria-label') || '')).map((b) => b.dataset.sort));
   let photo = false;
   for (let i = 0; i < 40 && await ev(() => __jeu.state.mobs.find((m) => m.id === __loup)?.mode !== 'dead' && __jeu.state.hero.alive); i++) {

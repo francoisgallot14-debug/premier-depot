@@ -21,7 +21,7 @@ import { rangeGestes } from './gestes.js';
 import { initMonde, stepMonde, surEvenementMonde } from './monde.js';
 
 export { angleDiff } from './outils.js';
-export { commandes, cycleTarget, faitFace, getTarget, porteeAuto, selectTarget, soigne, targetDistance } from './heros.js';
+export { basculeAttaque, commandes, cycleTarget, faitFace, getAmi, getTarget, porteeAuto, selectTarget, soigne, targetDistance } from './heros.js';
 export { castSpell, detailsSort, porteeSort, spellStatus } from './sorts.js';
 export { creeMobs, getWolf, poseMob } from './mobs.js';
 

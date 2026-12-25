@@ -1,27 +1,40 @@
 // Caméra à la 3e personne, dans le dos du soldat. Le joystick droit les tourne ensemble, et lève ou baisse le regard.
 // Un doigt qui glisse au-dessus des joysticks permet de regarder autour, même derrière, sans tourner le soldat, tant
 // qu'il reste posé ; une fois levé, la caméra revient dans le dos dès que le soldat bouge. Elle ne se tourne jamais
-// vers la cible : c'est le joueur qui s'oriente. Au corps à corps elle monte un peu, pour voir le loup par-dessus le soldat,
-// mais seulement tant que le joueur n'a pas réglé la hauteur lui-même : après, plus rien ne la change à sa place.
+// vers la cible : c'est le joueur qui s'oriente. Quatre vues au choix (VUES), de la plus proche à la plus haute : chacune a son
+// recul, sa hauteur et son cadrage, et la hauteur ou le zoom que le joueur règle partent d'elle. En vue proche, au corps à corps,
+// elle monte un peu pour voir le loup par-dessus le soldat, tant que le joueur n'a pas réglé la hauteur lui-même : après, plus
+// rien ne la change à sa place. Les vues hautes montrent déjà tout : elles ne bougent jamais d'elles-mêmes.
 import { Vector3 } from 'three';
 import { getTarget, angleDiff } from '../core/game.js';
 import { gabarit } from './betes/especes.js';
 
 const RAD = Math.PI / 180;
 
+/** Les vues que le joueur peut choisir, dans l'ordre où on les propose. Leurs chiffres sont dans CAMERA.vues. */
+export const VUES = [{ id: 'proche', nom: 'Proche' }, { id: 'haute', nom: 'Haute' }, { id: 'tres_haute', nom: 'Très haute' }, { id: 'ciel', nom: 'Du ciel' }];
+export const VUE_PAR_DEFAUT = 'haute';
+
 /** Tous les réglages de la caméra. Distances en mètres, angles en degrés. */
 export const CAMERA = {
   // dist : recul ; fov : ouverture ; haut/avant : point regardé, par rapport aux pieds du soldat
   // monte : décale toute l'image vers le haut (part de sa hauteur), pour que la barre de sorts ne cache pas le soldat
-  paysage: { dist: 6.4, fov: 43, haut: 1.3, avant: 1.1, monte: 0.05 },
-  portrait: { dist: 7.7, fov: 62, haut: 1.25, avant: 1.9 },
+  // angle : de combien on regarde d'en haut ; distMax : le plus loin où l'on peut dézoomer
+  // aide : 1 = au corps à corps elle monte, recule et se recentre toute seule ; 0 = on voit déjà tout, elle ne bouge pas
+  vues: {
+    proche: { angle: 22, distMax: 13, aide: 1, paysage: { dist: 6.4, fov: 43, haut: 1.3, avant: 1.1, monte: 0.05 }, portrait: { dist: 7.7, fov: 62, haut: 1.25, avant: 1.9, monte: 0 } },
+    haute: { angle: 39, distMax: 17, aide: 0, paysage: { dist: 11.5, fov: 43, haut: 1, avant: 2, monte: 0.03 }, portrait: { dist: 12.5, fov: 62, haut: 1, avant: 2, monte: 0 } },
+    tres_haute: { angle: 49, distMax: 21, aide: 0, paysage: { dist: 15.5, fov: 43, haut: 1, avant: 2.6, monte: 0.02 }, portrait: { dist: 16, fov: 62, haut: 1, avant: 2.4, monte: 0 } },
+    ciel: { angle: 63, distMax: 26, aide: 0, paysage: { dist: 19.5, fov: 43, haut: 1, avant: 2.4, monte: 0.03 }, portrait: { dist: 20, fov: 62, haut: 1, avant: 2.6, monte: 0 } },
+  },
   // écran titre : plus près, plus bas ; cote : décale le soldat vers la droite de l'image
   titrePaysage: { dist: 5, fov: 40, haut: 1.05, avant: 0, cote: 1.05, angle: 7 },
   titrePortrait: { dist: 6.2, fov: 50, haut: 1.15, avant: 0, cote: 0, angle: 8 },
-  angle: 22, angleMin: -22, angleMax: 68,
+  angleMin: -22, angleMax: 78,
   angleSol: 0,            // plus bas que ça, la caméra ne descend plus : elle lève le nez vers le ciel
   aMoi: 4,                // le joueur a bougé la hauteur de plus que ça (degrés) : elle est à lui, plus aucune aide automatique
-  distMin: 4.5, distMax: 13,
+  distMin: 4.5,
+  passe: 0.9,             // secondes pour passer d'une vue à l'autre
   tourTitre: [0.07, 0.36], // rad/s : lent quand on voit son visage, plus vite dans son dos
   // corps à corps : la caméra monte (sinon le soldat cache le loup devant lui) et regarde entre lui et la meute
   duelPaysage: { angle: 21, meute: 0.45, monte: 0.05 },
@@ -76,7 +89,8 @@ export function loupEnFace(state) {
 export function createCameraRig(camera, map, opts = {}) {
   const reduced = opts.reduced ?? !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   let ready = false, orbiting = false, startOrbit = false;
-  let yaw = 0, yawGoal = 0, pitch = CAMERA.angle * RAD, pitchGoal = pitch;
+  let vue = VUE_PAR_DEFAUT, V = CAMERA.vues[vue], passe = 0;     // la vue choisie, ses chiffres ; passe : 1 → 0 pendant qu'on y va
+  let yaw = 0, yawGoal = 0, pitch = V.angle * RAD, pitchGoal = pitch;
   const zooms = [1, 1];               // rapprochement choisi : téléphone couché, téléphone debout. Chaque sens garde le sien
   let sienne = null;                  // la hauteur choisie par le joueur : elle survit aux portes, à la mort et au titre
   let dos = 0;                        // direction du dos du soldat, adoucie ; yaw = dos + regard
@@ -94,8 +108,8 @@ export function createCameraRig(camera, map, opts = {}) {
   let wide = 0, back = 0;             // élan : ouverture et recul pendant Charge et Tourbillon
   let trauma = 0, shakeT = 0, terre = 0, corpsX = 0, corpsZ = 0;             // terre : 0 → 1 quand il est tombé ; corps : milieu du corps couché
   let lastHp = null, lastKills = null, lastCharge = false;
-  const cur = { dist: 0, fov: 0, haut: 0, avant: 0, cote: 0, monte: 0 };
-  const goal = { dist: 0, fov: 0, haut: 0, avant: 0, cote: 0, monte: 0 };
+  const cur = { dist: 0, fov: 0, haut: 0, avant: 0, cote: 0, monte: 0, max: 0 };
+  const goal = { dist: 0, fov: 0, haut: 0, avant: 0, cote: 0, monte: 0, max: 0 };      // max : le recul le plus grand de cette vue
   const cadre = camera.view = { enabled: true, fullWidth: 1, fullHeight: 1, offsetX: 0, offsetY: 0, width: 1, height: 1 };
   const foc = { x: 0, y: 0, z: 0 }, prev = { x: 0, y: 0, z: 0 };
   const _look = new Vector3(), _t = new Vector3();
@@ -105,14 +119,15 @@ export function createCameraRig(camera, map, opts = {}) {
 
   function computeGoal() {
     const p = portraitness();
-    const a = orbiting ? CAMERA.titrePaysage : CAMERA.paysage;
-    const b = orbiting ? CAMERA.titrePortrait : CAMERA.portrait;
+    const a = orbiting ? CAMERA.titrePaysage : V.paysage;
+    const b = orbiting ? CAMERA.titrePortrait : V.portrait;
     goal.fov = lerp(a.fov, b.fov, p);
     goal.haut = lerp(a.haut, b.haut, p);
     goal.cote = lerp(a.cote || 0, b.cote || 0, p);
     goal.monte = lerp(a.monte || 0, b.monte || 0, p) + cadreAuto * lerp(CAMERA.duelPaysage.monte, CAMERA.duelPortrait.monte, p) * (1 - grand) + grand * lerp(CAMERA.grand.monte, CAMERA.grand.montePortrait, p);
     const base = lerp(a.dist, b.dist, p);
-    goal.dist = orbiting ? base : clamp(base * lerp(zooms[0], zooms[1], p), CAMERA.distMin, CAMERA.distMax);
+    goal.dist = orbiting ? base : clamp(base * lerp(zooms[0], zooms[1], p), CAMERA.distMin, V.distMax);
+    goal.max = V.distMax;
     goal.avant = lerp(a.avant, b.avant, p) * (goal.dist / base);
   }
 
@@ -125,7 +140,7 @@ export function createCameraRig(camera, map, opts = {}) {
   function computePack(state) {
     const h = state.hero;
     packX = packZ = packN = 0;
-    if (!h.alive || h.charge || orbiting) return;
+    if (!h.alive || h.charge || orbiting || !V.aide) return;
     for (const w of state.wolves) {
       if (w.mode !== 'chase' && !(w.id === h.targetId && w.mode !== 'dead')) continue;
       const dx = w.x - h.x, dz = w.z - h.z, k = 1 - smooth(3.2, 5, Math.hypot(dx, dz));
@@ -144,7 +159,7 @@ export function createCameraRig(camera, map, opts = {}) {
     const borne = (v) => clamp(v, CAMERA.angleMin * RAD, CAMERA.angleMax * RAD);
     pitchGoal = borne(pitchGoal + d);
     if (aLui) { sienne = pitchGoal; return; }
-    if (Math.abs(pitchGoal - CAMERA.angle * RAD) < CAMERA.aMoi * RAD) return;
+    if (Math.abs(pitchGoal - V.angle * RAD) < CAMERA.aMoi * RAD) return;
     const a = aide();
     aLui = true;
     pitch = borne(pitch + a); pitchGoal = sienne = borne(pitchGoal + a);
@@ -177,17 +192,31 @@ export function createCameraRig(camera, map, opts = {}) {
     /** Pincement : facteur > 1 (doigts qui s'écartent) = on se rapproche. */
     zoom(factor) {
       if (orbiting || !(factor > 0)) return;
-      const p = portraitness(), base = lerp(CAMERA.paysage.dist, CAMERA.portrait.dist, p), z = clamp(lerp(zooms[0], zooms[1], p) / factor, CAMERA.distMin / base, CAMERA.distMax / base);
+      const p = portraitness(), base = lerp(V.paysage.dist, V.portrait.dist, p), z = clamp(lerp(zooms[0], zooms[1], p) / factor, CAMERA.distMin / base, V.distMax / base);
       if (p < 1) zooms[0] = z; if (p > 0) zooms[1] = z;       // un écran presque carré règle les deux
     },
 
-    /** Ce que le joueur a choisi (hauteur, rapprochement couché et debout), à garder d'une zone à l'autre et d'un jour à l'autre. */
-    get reglages() { return { hauteur: sienne, zooms: [...zooms] }; },
-    /** À donner avant snap(). Tout ce qui n'est pas un nombre raisonnable est ignoré. */
+    /** La vue choisie (un identifiant de VUES). */
+    get vue() { return vue; },
+    /** Passe en douceur à cette vue, avec sa hauteur et son recul à elle : ce que le joueur avait réglé dans l'autre est oublié. Rend la vue en place. */
+    choisitVue(id) {
+      if (!CAMERA.vues[id]) return vue;
+      const vu = pitch + aide();
+      vue = id; V = CAMERA.vues[id];
+      zooms[0] = zooms[1] = 1; sienne = null; aLui = false;
+      if (!ready) return vue;
+      if (!orbiting) { pitch = vu - aide(); pitchGoal = V.angle * RAD; passe = 1; }      // l'aide en cours repart d'où l'on est : aucun saut
+      return vue;
+    },
+
+    /** Ce que le joueur a choisi (vue, hauteur, rapprochement couché et debout), à garder d'une zone à l'autre et d'un jour à l'autre. */
+    get reglages() { return { vue, hauteur: sienne, zooms: [...zooms] }; },
+    /** À donner avant snap(). Tout ce qui n'est pas un nombre raisonnable est ignoré. Des réglages d'avant les vues (sans `vue`) sont oubliés. */
     reprend(r) {
-      const n = (v) => typeof v === 'number' && Number.isFinite(v);
-      sienne = n(r?.hauteur) ? clamp(r.hauteur, CAMERA.angleMin * RAD, CAMERA.angleMax * RAD) : null;
-      for (let i = 0; i < 2; i++) { const base = (i ? CAMERA.portrait : CAMERA.paysage).dist, z = r?.zooms?.[i]; zooms[i] = n(z) ? clamp(z, CAMERA.distMin / base, CAMERA.distMax / base) : 1; }
+      const n = (v) => typeof v === 'number' && Number.isFinite(v), connue = typeof r?.vue === 'string' && Object.hasOwn(CAMERA.vues, r.vue);
+      vue = connue ? r.vue : VUE_PAR_DEFAUT; V = CAMERA.vues[vue];
+      sienne = connue && n(r.hauteur) ? clamp(r.hauteur, CAMERA.angleMin * RAD, CAMERA.angleMax * RAD) : null;
+      for (let i = 0; i < 2; i++) { const base = (i ? V.portrait : V.paysage).dist, z = connue ? r.zooms?.[i] : null; zooms[i] = n(z) ? clamp(z, CAMERA.distMin / base, V.distMax / base) : 1; }
       return rig;
     },
 
@@ -217,10 +246,10 @@ export function createCameraRig(camera, map, opts = {}) {
       const h = state.hero;
       if (sienne != null) sienne = Math.max(sienne, CAMERA.angleSol * RAD);      // lever le nez vers le ciel est un geste, pas un réglage : il s'arrête là
       yaw = yawGoal = h.yaw;
-      pitch = pitchGoal = sienne ?? CAMERA.angle * RAD;
+      pitch = pitchGoal = sienne ?? V.angle * RAD;
       capH = dos = h.yaw;
       regard = regardGoal = revient = 0; tenu = false; aLui = sienne != null; cadreAuto = 0;
-      turnRate = souple = trauma = wide = back = settle = terre = corpsX = corpsZ = duelUp = meleeX = meleeZ = crowd = grand = parle = 0; enParole = false;
+      passe = turnRate = souple = trauma = wide = back = settle = terre = corpsX = corpsZ = duelUp = meleeX = meleeZ = crowd = grand = parle = 0; enParole = false;
       computeGoal();
       Object.assign(cur, goal);
       place(h);
@@ -255,12 +284,13 @@ export function createCameraRig(camera, map, opts = {}) {
         dos = yaw; regard = regardGoal = 0;
         yawGoal = yaw + angleDiff(yaw, h.yaw);
         if (sienne != null) sienne = Math.max(sienne, CAMERA.angleSol * RAD);
-        pitchGoal = sienne ?? CAMERA.angle * RAD; aLui = sienne != null;
+        pitchGoal = sienne ?? V.angle * RAD; aLui = sienne != null;
       }
       settle = Math.max(0, settle - dt / 1.6);
+      passe = Math.max(0, passe - dt / CAMERA.passe);
 
       const cible = loupEnFace(state);
-      const near = cible && h.alive && h.inCombat && !h.charge && !orbiting ? 1 - smooth(3.6, 5.5, Math.hypot(cible.x - h.x, cible.z - h.z)) : 0;
+      const near = V.aide && cible && h.alive && h.inCombat && !h.charge && !orbiting ? 1 - smooth(3.6, 5.5, Math.hypot(cible.x - h.x, cible.z - h.z)) : 0;
       // le tour de l'écran titre, et un très lent mouvement quand il est à terre
       const rate = orbiting ? lerp(CAMERA.tourTitre[0], CAMERA.tourTitre[1], 0.5 + 0.5 * Math.cos(yaw - h.yaw)) : h.alive ? 0 : 0.09;
       const er = Math.exp(-2 * dt), y0 = yawGoal;
@@ -283,17 +313,18 @@ export function createCameraRig(camera, map, opts = {}) {
       } else revient = 0;
       regard = ease(regard, regardGoal, CAMERA.inertie, dt);
       yaw = dos + regard;
-      pitch = clamp(ease(pitch, pitchGoal, CAMERA.dos, dt), CAMERA.angleMin * RAD, CAMERA.angleMax * RAD);
+      const doux = passe ? lerp(9, 1, smooth(0, 1, passe)) : 0;          // d'une vue à l'autre : on part doucement et on arrive sans traîner
+      pitch = clamp(ease(pitch, pitchGoal, doux || CAMERA.dos, dt), CAMERA.angleMin * RAD, CAMERA.angleMax * RAD);
 
       // élan
       const w = reduced ? 0 : h.charge ? 1 : h.whirl ? 0.55 : 0;
       wide = ease(wide, w, w > wide ? 7 : 3, dt);
       duelUp = ease(duelUp, near, 2, dt);
-      const pres = cible && h.alive && !orbiting ? 1 - smooth(CAMERA.grand.loin - 2, CAMERA.grand.loin, Math.hypot(cible.x - h.x, cible.z - h.z)) : 0;
+      const pres = V.aide && cible && h.alive && !orbiting ? 1 - smooth(CAMERA.grand.loin - 2, CAMERA.grand.loin, Math.hypot(cible.x - h.x, cible.z - h.z)) : 0;
       grand = ease(grand, pres && hautDe(cible) * pres, 1.6, dt);
       parle = ease(parle, enParole ? 1 : 0, enParole ? 4 : 6, dt);
       if (!enParole && parle < 1e-4) parle = 0;
-      if (!aLui) cadreAuto = duelUp;
+      if (!aLui) cadreAuto = passe ? ease(cadreAuto, duelUp, 6, dt) : duelUp;
       computePack(state);
       const kp = lerp(CAMERA.duelPaysage.meute, CAMERA.duelPortrait.meute, portraitness());
       meleeX = ease(meleeX, packX * kp, 3, dt);
@@ -307,7 +338,7 @@ export function createCameraRig(camera, map, opts = {}) {
       back = ease(back, b, 4, dt);
 
       computeGoal();
-      const kd = orbiting || settle > 0 ? 3 : 8;
+      const kd = orbiting || settle > 0 ? 3 : doux || 8;
       for (const key in cur) cur[key] = ease(cur[key], goal[key], kd, dt);
 
       const gy = map.height(h.x, h.z);
@@ -341,9 +372,9 @@ export function createCameraRig(camera, map, opts = {}) {
   function apply(force, dt = 0) {
     const P = CAMERA.parle, port = portraitness(), cap = yaw + parleYaw * parle;
     const fx = Math.sin(cap), fz = Math.cos(cap);        // devant ; la droite de l'image est (-fz, fx)
-    const d = lerp(clamp(cur.dist * (1 + back + crowd + grand * lerp(CAMERA.grand.recul, CAMERA.grand.reculPortrait, port)), CAMERA.distMin * 0.8, CAMERA.distMax * 1.15), lerp(P.distPaysage, P.distPortrait, port), parle);
+    const d = lerp(clamp(cur.dist * (1 + back + crowd + grand * lerp(CAMERA.grand.recul, CAMERA.grand.reculPortrait, port)), CAMERA.distMin * 0.8, cur.max * 1.15), lerp(P.distPaysage, P.distPortrait, port), parle);
     const vu = lerp(pitch + aide(), P.angle * RAD, parle);
-    const voulu = Math.min(lerp(vu, Math.max(vu, CAMERA.angle * RAD) + 12 * RAD, terre), CAMERA.angleMax * RAD);   // à terre, on le regarde toujours d'en haut
+    const voulu = Math.min(lerp(vu, Math.max(vu, Math.min(Math.max(vu, CAMERA.vues.proche.angle * RAD) + 12 * RAD, 55 * RAD)), terre), CAMERA.angleMax * RAD);   // à terre, on le regarde toujours d'en haut
     const p = Math.max(voulu, CAMERA.angleSol * RAD), nez = p - voulu;      // nez : ce qu'il reste à lever une fois au ras du sol
     const flat = Math.cos(p) * d;
     const cote = cur.cote;

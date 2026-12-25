@@ -82,27 +82,27 @@ export const ZONES = {
       { id: 'perrine', x: 7.2, z: -1.7, yaw: O + 0.2 },
     ],
     meutes: [
-      // tout près : une bête à la fois
-      { x: 9.5, z: 28.5, r: 6, n: 1, espece: 'loup', niveaux: [1, 1] },
-      { x: -25, z: 11, r: 6, n: 2, espece: 'renard', niveaux: [1, 1] },
-      { x: -14, z: -25, r: 6, n: 1, espece: 'loup', niveaux: [1, 2] },
-      { x: 27, z: 5, r: 6.5, n: 3, espece: 'renard', niveaux: [1, 2] },
-      { x: 18, z: -27, r: 6.5, n: 2, espece: 'loup', niveaux: [2, 2] },
+      // Des bêtes seules ou par deux, à une dizaine de mètres des sentiers, chacune avec de la place autour d'elle : on peut les emmener.
+      // tout près
+      { x: 19, z: 28, r: 5.5, n: 1, espece: 'loup', niveaux: [1, 1] },
+      { x: -16, z: 23, r: 5, n: 1, espece: 'renard', niveaux: [1, 1] },
+      { x: -26, z: -32, r: 5.5, n: 1, espece: 'loup', niveaux: [1, 2] },
+      { x: 30, z: -7, r: 5.5, n: 2, espece: 'renard', niveaux: [1, 2] },
+      { x: 6, z: -32, r: 5.5, n: 1, espece: 'loup', niveaux: [2, 2] },
       // à mi-chemin
-      { x: -40, z: -8, r: 6.5, n: 2, espece: 'loup', niveaux: [2, 3] },
-      { x: 25, z: 49, r: 7.5, n: 2, espece: 'loup', niveaux: [3, 3] },
-      { x: -29, z: 37, r: 7.5, n: 2, espece: 'cerf', niveaux: [3, 3] },
-      { x: 60, z: 25, r: 7, n: 2, espece: 'brigand', niveaux: [2, 3] },
-      { x: 36, z: -47, r: 6, n: 1, espece: 'brigand', niveaux: [2, 2], groupe: 'reserve' },
-      { x: 42, z: -42, r: 4, n: 1, espece: 'brigand_archer', niveaux: [3, 3], groupe: 'reserve' },
+      { x: -42, z: 8, r: 6, n: 2, espece: 'loup', niveaux: [2, 3] },
+      { x: 25, z: 49, r: 5.5, n: 1, espece: 'loup', niveaux: [3, 3] },
+      { x: -44, z: 36, r: 5.5, n: 2, espece: 'cerf', niveaux: [3, 3] },
+      { x: 62, z: 28, r: 5, n: 2, espece: 'brigand', niveaux: [2, 3] },
+      { x: 36, z: -50, r: 5, n: 1, espece: 'brigand', niveaux: [2, 2], groupe: 'reserve' },
+      { x: 42, z: -45, r: 4, n: 1, espece: 'brigand_archer', niveaux: [3, 3], groupe: 'reserve' },
       // au bout des sentiers
-      { x: -10, z: 63, r: 6, n: 2, espece: 'cerf', niveaux: [4, 4] },
-      { x: -47, z: 60, r: 7.5, n: 2, espece: 'cerf', niveaux: [4, 5] },
-      { x: 57, z: -13, r: 5, n: 2, espece: 'brigand', niveaux: [3, 3] },
-      { x: 66, z: -32, r: 4, n: 1, espece: 'brigand_archer', niveaux: [3, 4] },
-      { x: 68, z: -20, r: 5, n: 1, espece: 'chef_brigand', niveaux: [4, 4], rang: 'elite' },
+      { x: -10, z: 63, r: 5, n: 1, espece: 'cerf', niveaux: [4, 4] },
+      { x: -47, z: 61, r: 6, n: 1, espece: 'cerf', niveaux: [4, 5] },
+      { x: 62, z: -1, r: 5, n: 1, espece: 'brigand', niveaux: [3, 3] },
+      { x: 69, z: -21, r: 5, n: 1, espece: 'chef_brigand', niveaux: [4, 4], rang: 'elite' },
       { x: 50, z: 55, r: 6.5, n: 1, espece: 'loup', niveaux: [5, 5], rang: 'elite', nom: 'La Borgne' },
-      { x: -72, z: -6, r: 6, n: 3, espece: 'loup', niveaux: [4, 4] },
+      { x: -72, z: -6, r: 6, n: 2, espece: 'loup', niveaux: [4, 4] },
       { x: -66, z: -39, r: 7, n: 1, espece: 'croc_gris', niveaux: [5, 5], rang: 'chef' },
       // la première bête qui porte un nom, à mi-chemin de rien
       { x: 40, z: 35, r: 5.5, n: 1, espece: 'renard', niveaux: [3, 3], rang: 'elite', nom: 'Quatre-Heures' },
@@ -111,15 +111,16 @@ export const ZONES = {
     sentiers: [
       // le cœur de la forêt : le refuge et ses cinq départs
       [[0, 0], [1, 9], [4, 21], [11, 32], [15, 43], [12, 57], [5, 69], [3, 81]],
-      [[0, 0], [-11, 4], [-23, 10], [-32, 23], [-29, 37], [-38, 50], [-47, 60]],
-      [[0, 0], [12, -1], [25, 5], [42, 11], [59, 24]],
+      [[0, 0], [-11, 4], [-23, 10], [-32, 23], [-29, 37], [-38, 50]],
+      [[0, 0], [12, -1], [25, 5], [42, 11], [51, 21]],
       [[0, 0], [-5, -12], [-14, -23], [-28, -19], [-40, -8], [-53, -22], [-65, -37]],
       [[0, 0], [9, -12], [18, -26], [27, -38], [36, -46]],
       // le grand tour
       [[-14, -23], [-11, -36], [-8, -46]],
-      [[-8, -46], [6, -54], [22, -54], [36, -46], [50, -34], [66, -22], [66, 2], [59, 24]],
-      [[59, 24], [58, 40], [50, 53], [30, 61], [5, 69], [-10, 62], [-24, 52], [-29, 37]],
-      [[-40, -8], [-56, 3], [-65, 19], [-62, 40], [-47, 60]],
+      [[-8, -46], [6, -50], [18, -46], [27, -38], [42, -30], [48, -12], [51, 4], [51, 21]],      // elle passe à l'écart du camp…
+        [[42, -30], [54, -25], [66, -22]],                                                       // …où mène ce bout de chemin
+      [[51, 21], [53, 36], [43, 46], [30, 61], [5, 69], [-5, 52], [-20, 48], [-29, 37]],
+      [[-40, -8], [-56, 3], [-65, 19], [-62, 40], [-53, 49], [-38, 50]],
     ],
     coulees: [
       [[-66, -44], [-52, -58], [-30, -62], [-12, -57]],      // de la tanière à la tour, par le nord
@@ -259,20 +260,19 @@ export const ZONES = {
       { id: 'hermance', x: -5.4, z: -60, yaw: S + 0.25 },
     ],
     meutes: [
-      { x: 22, z: -45, r: 6, n: 2, espece: 'grenouille', niveaux: [5, 5] },
-      { x: -28, z: -45, r: 6, n: 3, espece: 'grenouille', niveaux: [5, 6] },
-      { x: 1, z: -12, r: 6.5, n: 3, espece: 'chauve_souris', niveaux: [5, 6] },
-      { x: 28, z: -4, r: 6, n: 3, espece: 'grenouille', niveaux: [6, 7] },
-      { x: 58, z: -30, r: 7, n: 3, espece: 'chauve_souris', niveaux: [6, 7] },
-      { x: -39, z: 3, r: 6.5, n: 2, espece: 'champignon', niveaux: [6, 7] },
-      { x: -61, z: -28, r: 7, n: 2, espece: 'noye', niveaux: [7, 8] },
-      { x: 47, z: 21, r: 6.5, n: 2, espece: 'champignon', niveaux: [7, 8] },
-      { x: 55, z: 47, r: 7, n: 2, espece: 'noye', niveaux: [8, 9] },
-      { x: -58, z: 41, r: 7.5, n: 2, espece: 'spectre', niveaux: [8, 9] },
+      { x: 19, z: -60, r: 5, n: 2, espece: 'grenouille', niveaux: [5, 5] },
+      { x: -31, z: -58, r: 5, n: 2, espece: 'grenouille', niveaux: [5, 6] },
+      { x: 13.5, z: -19, r: 5, n: 2, espece: 'chauve_souris', niveaux: [5, 6] },
+      { x: 32, z: 8, r: 5.5, n: 2, espece: 'grenouille', niveaux: [6, 7] },
+      { x: 69, z: -37, r: 5.5, n: 2, espece: 'chauve_souris', niveaux: [6, 7] },
+      { x: -29, z: 12, r: 5.5, n: 1, espece: 'champignon', niveaux: [6, 7] },
+      { x: -63, z: -28, r: 6, n: 2, espece: 'noye', niveaux: [7, 8] },
+      { x: 37, z: 27, r: 5.5, n: 1, espece: 'champignon', niveaux: [7, 8] },
+      { x: 57, z: 47, r: 6, n: 1, espece: 'noye', niveaux: [8, 9] },
+      { x: -61, z: 42, r: 6, n: 2, espece: 'spectre', niveaux: [8, 9] },
       { x: 0, z: 31, r: 4, n: 2, espece: 'spectre', niveaux: [8, 9] },
-      { x: -44, z: 56, r: 6, n: 2, espece: 'spectre', niveaux: [8, 9] },
-      { x: -27, z: 65, r: 6.5, n: 2, espece: 'noye', niveaux: [8, 9] },
-      { x: 31, z: 58, r: 6, n: 2, espece: 'champignon', niveaux: [8, 8] },
+      { x: -27, z: 53, r: 5.5, n: 1, espece: 'noye', niveaux: [8, 9] },
+      { x: 30, z: 50, r: 5, n: 2, espece: 'champignon', niveaux: [8, 8] },
       { x: 74, z: -10, r: 5, n: 1, espece: 'noye', niveaux: [9, 9], rang: 'elite', nom: 'Le Sonneur' },
       { x: 3, z: 69, r: 7, n: 1, espece: 'roi_vesse', niveaux: [10, 10], rang: 'chef' },
       { x: -71, z: 5, r: 5, n: 1, espece: 'grenouille', niveaux: [7, 7], rang: 'elite', nom: 'Grande-Gueule' },      // derrière l'Arbre aux rubans, là où aucun sentier ne va
@@ -280,11 +280,12 @@ export const ZONES = {
     largeurSentier: 1.4,
     sentiers: [
       [[0, -81], [1, -68], [-3, -54], [0, -40], [3, -26], [1, -12], [0, 0], [0, 14], [0, 20.5]],               // la Chaussée
-      [[1, -12], [-18, -6], [-38, 1], [-52, -8], [-61, -26], [-46, -42], [-28, -46], [-14, -50], [-3, -54]],  // la boucle de l'ouest
+      [[1, -12], [-18, -6], [-38, 1], [-51, -8], [-50, -26], [-46, -42], [-28, -46], [-14, -50], [-3, -54]],  // la boucle de l'ouest
       [[-3, -54], [10, -50], [22, -46], [38, -48], [56, -34], [62, -14], [50, 2], [28, -3], [1, -12]],        // la boucle de l'est
       [[50, 2], [66, 10], [81, 16]],
-      [[-38, 1], [-47, 20], [-58, 40], [-42, 58], [-22, 66], [3, 68]],
-      [[50, 2], [47, 20], [55, 46], [42, 58], [24, 63], [3, 68]],
+      [[-38, 1], [-47, 20], [-48, 40], [-42, 58], [-22, 66], [3, 68]],
+      [[50, 2], [48, 20], [45, 44], [42, 58], [24, 63], [3, 68]],
+      [[-50, -26], [-60, -27]], [[-48, 40], [-58, 41]], [[45, 44], [54, 46]],                               // trois bouts de chemin : le cimetière, l'abbaye, l'épave
       [[0, 20.5], [5, 25], [2, 44], [3, 68]],
     ],
     coulees: [
@@ -428,33 +429,32 @@ export const ZONES = {
       { id: 'vaur', x: 67.8, z: 6.6, yaw: O - 0.3, des: 'c8' },
     ],
     meutes: [
-      { x: -53, z: -14, r: 6.5, n: 3, espece: 'loup_blanc', niveaux: [10, 10] },
-      { x: -30, z: 9, r: 6, n: 2, espece: 'cerf_givre', niveaux: [10, 11] },
-      { x: -43, z: 40, r: 6.5, n: 3, espece: 'loup_blanc', niveaux: [10, 11] },
-      { x: -44, z: -34, r: 7, n: 2, espece: 'cerf_givre', niveaux: [11, 11] },
-      { x: -4, z: 37, r: 6, n: 2, espece: 'cerf_givre', niveaux: [11, 12] },
-      { x: -9, z: 2, r: 6.5, n: 3, espece: 'loup_blanc', niveaux: [11, 12] },
+      { x: -41, z: -19, r: 5.5, n: 2, espece: 'loup_blanc', niveaux: [10, 10] },
+      { x: -28, z: -3, r: 5, n: 1, espece: 'cerf_givre', niveaux: [10, 11] },
+      { x: -33, z: 34, r: 5, n: 2, espece: 'loup_blanc', niveaux: [10, 11] },
+      { x: -20, z: -29, r: 5.5, n: 2, espece: 'cerf_givre', niveaux: [11, 11] },
+      { x: -4, z: 37, r: 5.5, n: 1, espece: 'cerf_givre', niveaux: [11, 12] },
+      { x: -8, z: 13, r: 5.5, n: 2, espece: 'loup_blanc', niveaux: [11, 12] },
       // les yétis vivent seuls, chacun son coin de lac : deux à la fois, c'est trop
-      { x: -28, z: 50, r: 5, n: 1, espece: 'yeti', niveaux: [11, 11] },
-      { x: -13, z: 57, r: 5, n: 1, espece: 'yeti', niveaux: [11, 12] },
-      { x: -1, z: 65, r: 5, n: 1, espece: 'yeti', niveaux: [12, 12] },
-      { x: 11, z: 58, r: 5, n: 1, espece: 'yeti', niveaux: [12, 13] },
-      { x: -18, z: -49, r: 6.5, n: 3, espece: 'squelette_guerrier', niveaux: [12, 13] },
-      { x: 12, z: -7, r: 6, n: 2, espece: 'garde_dechu', niveaux: [12, 13], groupe: 'route' },
-      { x: 17, z: -12, r: 4, n: 1, espece: 'tireur_dechu', niveaux: [12, 13], groupe: 'route' },
-      { x: 8, z: -58, r: 6, n: 2, espece: 'garde_dechu', niveaux: [12, 13], groupe: 'veille' },
-      { x: 14, z: -55, r: 5, n: 1, espece: 'tireur_dechu', niveaux: [13, 13], groupe: 'veille' },
-      { x: 30, z: -55, r: 6, n: 3, espece: 'crane_errant', niveaux: [13, 14] },
-      { x: 29, z: 63, r: 6.5, n: 3, espece: 'squelette_guerrier', niveaux: [13, 14] },
+      { x: -29, z: 62, r: 5, n: 1, espece: 'yeti', niveaux: [11, 12] },
+      { x: -8, z: 70, r: 5, n: 1, espece: 'yeti', niveaux: [12, 12] },
+      { x: 12, z: 70, r: 5, n: 1, espece: 'yeti', niveaux: [12, 13] },
+      { x: -18, z: -52, r: 5.5, n: 2, espece: 'squelette_guerrier', niveaux: [12, 13] },
+      { x: 16, z: 3, r: 5, n: 1, espece: 'garde_dechu', niveaux: [12, 13], groupe: 'route' },
+      { x: 21, z: -1, r: 4, n: 1, espece: 'tireur_dechu', niveaux: [12, 13], groupe: 'route' },
+      { x: 8, z: -58, r: 5, n: 1, espece: 'garde_dechu', niveaux: [12, 13], groupe: 'veille' },
+      { x: 14, z: -60, r: 4, n: 1, espece: 'tireur_dechu', niveaux: [13, 13], groupe: 'veille' },
+      { x: 35, z: -58, r: 5, n: 2, espece: 'crane_errant', niveaux: [13, 14] },
+      { x: 26.5, z: 53, r: 5.5, n: 2, espece: 'squelette_guerrier', niveaux: [13, 14] },
       { x: -34, z: -69, r: 6, n: 1, espece: 'yeti', niveaux: [13, 13], rang: 'elite', nom: 'Vieux-Blanc' },
       { x: 55, z: 43, r: 8, n: 1, espece: 'vouivre', niveaux: [14, 14], rang: 'chef' },
       { x: 49, z: -29, r: 7, n: 1, espece: 'capitaine', niveaux: [15, 15], rang: 'chef', jusqua: 'c8' },
-      { x: 7, z: -72.6, r: 4.5, n: 1, espece: 'crane_errant', niveaux: [14, 14], rang: 'elite', nom: 'Le Crieur' },        // tout au fond, derrière le campement du nord
+      { x: 6, z: -77, r: 4.5, n: 1, espece: 'crane_errant', niveaux: [14, 14], rang: 'elite', nom: 'Le Crieur' },        // tout au fond, derrière le campement du nord
     ],
     largeurSentier: 1.6,
     sentiers: [
       [[-81, 12], [-68, 13], [-56, 14], [-44, 11], [-30, 8], [-10, 1], [10, -7], [24, -16], [36, -24], [48, -28]],  // la vieille route
-      [[-56, 14], [-55, -2], [-53, -15], [-44, -34], [-18, -48], [8, -56], [32, -52], [44, -40], [48, -28]],         // la vallée du nord
+      [[-56, 14], [-55, -2], [-53, -15], [-44, -34], [-30, -38], [-14, -39], [8, -46], [28, -46], [44, -40], [48, -28]],         // la vallée du nord
       [[-56, 14], [-52, 28], [-42, 40], [-20, 56], [4, 60], [30, 62], [46, 54], [55, 42]],                          // la vallée du sud
       [[48, -28], [57, -14], [59.2, -1], [58.6, 9], [62, 22], [55, 42]],                                                          // la crête
     ],

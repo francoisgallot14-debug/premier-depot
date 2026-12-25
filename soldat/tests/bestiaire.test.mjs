@@ -21,7 +21,7 @@ function duel(espece, { niveau = BESTIAIRE[espece].niveaux[1], d = 6, classe = '
   s.prochainMob = Math.max(s.prochainMob || 1, m.id + 1);
   if (pvMob) m.hp = m.maxHp = pvMob;
   m.mode = 'chase';
-  R.selectTarget(s, m.id);
+  R.selectTarget(s, m.id); R.basculeAttaque(s, true);
   return { s, m, h: s.hero };
 }
 function joue(s, t, input = IMMOBILE, chaque) {

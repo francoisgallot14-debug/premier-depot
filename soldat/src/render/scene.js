@@ -65,6 +65,9 @@ export function poserVeille(x, y, z, c, force, rayon, bleme) {
   AIR[b] = x; AIR[b + 1] = z; AIR[b + 2] = rayon; AIR[b + 3] = bleme;
 }
 
+/** L'œil est monté de tant de mètres plus loin que d'habitude (vues hautes) : la brume, les contours et les finesses comptent à partir de là, sinon le héros lui-même s'y noie. */
+export function poserRecul(m) { AIR[4 * L.versBas + 3] = shared.uRecul.value = m; }
+
 /** Vague de lumière au ras de tout, à `rayon` m de la Veilleuse. force 0 = aucune. */
 export function poserVague(rayon, force) { AIR[4 * L.veille + 3] = rayon; AIR[4 * L.teinte + 3] = force; }
 
@@ -113,12 +116,13 @@ function patchShaders() {
     uniform float fogFar;
   #endif
   ${BRUME_GLSL}
+  // uAir[3].w : l'œil est monté de tant de mètres, la brume commence d'autant plus loin
   // part de brume (0 à 1) : distance + nappe au ras du sol + bord du monde
   #ifndef PEU_DE_BRUME
     #define PEU_DE_BRUME 1.0
   #endif
   float partBrume(vec3 rel) {
-    float d = length(rel);
+    float d = max(length(rel) - uAir[3].w, 0.0);
     #ifdef FOG_EXP2
       float k = d * fogDensity * PEU_DE_BRUME;
     #else
@@ -149,7 +153,7 @@ function patchShaders() {
   gl_FragColor.rgb = mix(gl_FragColor.rgb, teinteBrume(fogColor, vFogPos / max(vFogDepth, 0.001)), brumeK);
   // la Bleme : une brume blanche et froide au pied d'une Veilleuse eteinte
   vec2 bl = mondeP.xz - uAir[8].xy;
-  float blK = uAir[8].w * smoothstep(uAir[8].z, uAir[8].z * 0.35, length(bl)) * smoothstep(9.0, -0.5, mondeP.y - uAir[6].z) * smoothstep(3.0, 16.0, vFogDepth);
+  float blK = uAir[8].w * smoothstep(uAir[8].z, uAir[8].z * 0.35, length(bl)) * smoothstep(9.0, -0.5, mondeP.y - uAir[6].z) * smoothstep(3.0, 16.0, vFogDepth - uAir[3].w);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.86, 0.92, 0.95), blK);
   // la vague de lumiere qui part d'une Veilleuse quand on la rallume
   if (uAir[15].w > 0.001) { float o = length(bl) - uAir[6].w; gl_FragColor.rgb += vec3(1.0, 0.70, 0.30) * uAir[15].w * (o > 0.0 ? exp(-o * o * 0.12) : exp(o * 0.16)); }
@@ -352,7 +356,7 @@ export function createStage(canvas, { quality = 'belle', theme = 'foret', render
     range(L.soleil, SOLEIL.x, SOLEIL.y, SOLEIL.z, l(A.versSoleil.fin, B.versSoleil.fin));
     melange(c, A.versSoleil.c, B.versSoleil.c, k, true); range(L.versSoleil, c.r, c.g, c.b, l(A.versSoleil.large, B.versSoleil.large));
     melange(c, A.versHaut.c, B.versHaut.c, k, true); range(L.versHaut, c.r, c.g, c.b, l(A.versHaut.force, B.versHaut.force));
-    range(L.versBas, ...A.versBas, 0);
+    range(L.versBas, ...A.versBas, AIR[4 * L.versBas + 3]);
     range(L.nappe, l(A.nappe.force, B.nappe.force), l(A.nappe.chute, B.nappe.chute), l(A.nappe.debut, B.nappe.debut), l(A.nappe.fin, B.nappe.fin));
     AIR[4 * L.bord + 2] = A.versHaut.debut; AIR[4 * L.bord + 3] = A.versHaut.fin;
     range(L.teinte, ...A.teinte.map((v, i) => l(v, B.teinte[i])), AIR[4 * L.teinte + 3]);

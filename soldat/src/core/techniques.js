@@ -3,6 +3,7 @@
 //
 // state.annonces : les formes au sol en ce moment, { uid, id, nom, de (id du monstre), forme, x, z, yaw, rayon, angle, longueur, largeur, t, delai }.
 // mob.technique  : { id, def, t, delai, reste, pause, ouvertes, touche, course, canal }, tant que le monstre est occupé par elle.
+import { POURSUITE } from './data.js';
 import { angleDiff, clamp, dist, emit, entre, turn, yawTo } from './outils.js';
 import { poseEffet } from './effets.js';
 import { hurtHero } from './heros.js';
@@ -20,7 +21,7 @@ const DEUX_TOURS = Math.PI * 2;
 export function choisitTechnique(state, w, d, dt) {
   const f = w.fiche;
   if (w.entree) { const def = w.entree; w.entree = null; commence(state, w, def); return true; }
-  if ((w.repos -= dt) > 0 || w.effets.racine) return false;
+  if ((w.repos -= dt * w.allant ** 2) > 0 || w.effets.racine) return false;
   const tour = f.tours[w.phase] || f.tours[0], h = state.hero;
   for (const i of tour) {
     const def = f.liste[i];
@@ -51,9 +52,22 @@ function commence(state, w, def) {
   annonce(state, w, def);
 }
 
+/**
+ * Où il vise : là où tu es. Mais un chef (ou un élite) qu'on promène depuis un moment sans qu'il touche vise là où tu vas :
+ * courir toujours du même côté ne suffit plus, il faut regarder le sol et changer de direction (voir POURSUITE).
+ */
+const _vise = { x: 0, z: 0 };
+function viseDevant(state, w, def) {
+  const h = state.hero;
+  if (w.rang === 'normal' || w.promene < POURSUITE.reprend[w.rang]) return h;
+  const t = Math.min(def.delai, 1.4) * POURSUITE.devine;
+  _vise.x = h.x + h.vx * t; _vise.z = h.z + h.vz * t;
+  return collide(state.map, _vise, 0.4);
+}
+
 /** Dessine la ou les formes au sol. Elles ne bougent plus ensuite : ce qu'on voit est ce qui va frapper. */
 function annonce(state, w, def) {
-  const h = state.hero, n = def.n || 1, face = yawTo(w, h) + (def.arriere ? Math.PI : 0), tour = n > 1 && def.forme === 'cercle' ? state.rng.range(0, DEUX_TOURS) : 0;
+  const h = viseDevant(state, w, def), n = def.n || 1, face = yawTo(w, h) + (def.arriere ? Math.PI : 0), tour = n > 1 && def.forme === 'cercle' ? state.rng.range(0, DEUX_TOURS) : 0;
   for (let i = 0; i < n; i++) {
     let x = w.x, z = w.z, yaw = face;
     if (def.forme === 'cercle') {

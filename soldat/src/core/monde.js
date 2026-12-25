@@ -30,7 +30,7 @@ export const MONDE = {
     lueur: 15,                      // l'image lui donne une lueur discrète à moins de 15 m
     xp: 0.12, objets: 2, raretes: { rare: 72, legendaire: 28 },
   },
-  rentre: 12,                       // un monstre qui n'a pas retrouvé son coin au bout de 12 s y est remis (24 s si on le regarde)
+  rentre: 12,                       // un monstre qui rentre et n'avance plus pendant 12 s est remis chez lui (24 s si on le regarde)
   rare: 28,                         // une bête unique (La Borgne, Le Sonneur…) s'annonce à moins de 28 m
   salut: 5,                         // les gens se tournent vers toi à moins de 5 m
 };
@@ -114,7 +114,8 @@ export function changeZone(state, id) {
   h.z = porte ? porte.z + Math.cos(arrivee(porte)) * PORTE_ENTREE : Z.depart.z;
   h.yaw = porte ? arrivee(porte) : y;
   h.vx = h.vz = h.speed = h.tourneV = 0;
-  h.targetId = h.blow = h.whirl = h.charge = h.bond = h.incante = h.queued = null;
+  h.attaque = false;
+  h.targetId = h.amiId = h.blow = h.whirl = h.charge = h.bond = h.incante = h.queued = null;
   h.inCombat = false; h.lastFight = -99;
   state.tirs = []; state.zonesSol = [];
   state.butins = state.monde.butins[id] || [];
@@ -221,9 +222,10 @@ export function stepMonde(state, dt) {
     if (state.map.ouvert(h.x, h.z)) { m.sur.x = h.x; m.sur.z = h.z; } else if (loin2(h, m.sur) > 4) { h.x = m.sur.x; h.z = m.sur.z; h.vx = h.vz = 0; emit(state, 'ramene', { x: h.x, z: h.z }); }
   }
   for (const w of state.mobs) {
-    // un monstre rentre chez lui tout droit : si un mur l'arrête, on l'y remet, sinon il resterait coincé et une quête avec lui
+    // un monstre rentre chez lui par où il est venu (mobs.js) : si quelque chose l'arrête quand même, on l'y remet, sinon il resterait coincé et une quête avec lui
     if (w.mode !== 'return') w.rentre = 0;
-    else if ((w.rentre = (w.rentre || 0) + t) > (loin2(h, w) > 18 ** 2 ? MONDE.rentre : MONDE.rentre * 2) || !state.map.ouvert(w.x, w.z)) { w.x = w.homeX; w.z = w.homeZ; w.rentre = 0; }
+    else if ((w.rentre = (w.rentre || 0) + t) > (loin2(h, w) > 30 ** 2 ? MONDE.rentre : MONDE.rentre * 2) || (!w.fiche.traverse && !state.map.ouvert(w.x, w.z))) {
+      w.trajet.length = 0; w.x = w.homeX; w.z = w.homeZ; w.rentre = 0; }
     // Aubin Vaur, une fois arrêté, est assis près du feu : il ne revient pas se battre dans la cour (voir `jusqua` dans les meutes)
     const fin = w.meute?.jusqua;
     if (fin && (state.quetes.faites.includes(fin) || (w.mode !== 'dead' && estPrete(state, fin)))) w.parti = true;

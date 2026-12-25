@@ -1,6 +1,9 @@
 // Ce qui se répète : chaque sorte d'objet est un seul appel de dessin ; on ne recopie dans les tampons que ce que la caméra voit.
 import * as THREE from 'three';
 import { min, max, hypot, floor } from './outils.js';
+import { ecartCime } from './cime.js';
+
+const FONDU = 0.3;       // secondes pour qu'une cime s'efface ou revienne
 
 /** On voit jusque-là en « belle » (mètres) : sert à raccourcir les portées en « économie ». */
 const VUE_BELLE = 62;
@@ -21,28 +24,41 @@ export class Tampon {
   }
 }
 
+/** Le pied d'un arbre sans sa cime : les mêmes sommets, moins de triangles. haut : on ne garde que ce qui est plus bas (m, à l'échelle 1). */
+export function sansCime(geo, haut) {
+  const g = new THREE.BufferGeometry(), { array } = geo.index, y = geo.attributes.position, k = geo.attributes.aUvk, garde = [];
+  for (let i = 0; i < array.length; i += 3) if ([0, 1, 2].every((j) => k.getZ(array[i + j]) > 0.5) && [0, 1, 2].some((j) => y.getY(array[i + j]) < haut)) garde.push(array[i], array[i + 1], array[i + 2]);
+  for (const n in geo.attributes) g.setAttribute(n, geo.attributes[n]);
+  g.setIndex(garde);
+  return g;
+}
+
 /**
  * Un modèle répété : objets = [{x, y, z, sx, sy, rot, tilt?, col?}], niveaux = [{geo, mat, jusque}] (du plus près au plus loin).
+ * nu : { geo, mat } pour les arbres dont la cime est effacée (voir cime.js) : on ne dessine que leur pied.
  */
 export class Lot {
-  constructor(groupe, nom, objets, niveaux, { haut, rayon, ordre = 1, portee = Infinity, arbre = false }) {
+  constructor(groupe, nom, objets, niveaux, { haut, rayon, ordre = 1, portee = Infinity, arbre = false, nu = null }) {
     const n = objets.length;
-    Object.assign(this, { n, nb: 0, haut, rayon, portee, niveaux, arbre });
+    Object.assign(this, { n, nb: 0, haut, rayon, portee, niveaux, arbre, fins: niveaux.length });
     this.pos = new Float32Array(n * 4); this.mats = new Float32Array(n * 16); this.cols = new Float32Array(n * 3);
     objets.forEach((o, k) => {
       this.pos.set([o.x, o.y, o.z, o.sx], k * 4);
       _m4.compose(_p.set(o.x, o.y, o.z), _q.setFromEuler(_e.set(o.tilt || 0, o.rot, o.tilt2 || 0)), _s.set(o.sx, o.sy ?? o.sx, o.sx)).toArray(this.mats, k * 16);
       this.cols.set(o.col || [1, 1, 1], k * 3);
     });
-    this.maille = niveaux.map((l, q) => {
-      const im = new THREE.InstancedMesh(l.geo, l.mat, max(1, n));
+    this.maille = (nu ? [...niveaux, nu] : niveaux).map((l, q) => {
+      const im = new THREE.InstancedMesh(l.geo, l.mat, max(1, n)), cime = nu && new THREE.InstancedBufferAttribute(new Float32Array(max(1, n)), 1);
+      if (cime) l.geo.setAttribute('aCime', cime);
       im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max(1, n) * 3), 3);
       im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = true;
       im.renderOrder = ordre + q * 0.1; im.name = `${nom}-${q}`; im.matrixAutoUpdate = false;
       groupe.add(im);
-      return { im, t: new Tampon(im.instanceMatrix), tc: new Tampon(im.instanceColor), n: 0 };
+      return { im, t: new Tampon(im.instanceMatrix), tc: new Tampon(im.instanceColor), tk: cime && new Tampon(cime), n: 0 };
     });
-    this.ordre = new Uint16Array(n); this.dist = new Float32Array(n);
+    this.ordre = new Uint16Array(n); this.dist = new Float32Array(n); 
+    this.nus = nu && new Uint8Array(n); this.cimes = nu && new Float32Array(n).fill(-1);      // nus : 1 = sa cime doit s'effacer ; cimes : où elle en est (1 = effacée, -1 = hors de vue)
+    this.vus = nu && new Uint8Array(n);
   }
 
   /** Garde ce que la caméra voit, du plus proche au plus loin. */
@@ -59,23 +75,42 @@ export class Lot {
       dist[j] = d; ordre[j] = k;
     }
     this.nb = nb;
+    if (!this.nus) return;
+    this.vus.fill(0);
+    for (let j = 0; j < nb; j++) this.vus[ordre[j]] = 1;
+    for (let k = 0; k < this.n; k++) if (!this.vus[k]) this.cimes[k] = -1;
   }
 
-  /** Remplit les tampons. `demi` raccourcit toutes les distances, `plafond` celle du modèle détaillé. */
-  remplir(demi, plafond) {
-    const { ordre, dist, maille, nb } = this;
+  /** Chaque cime en vue s'efface ou revient, en douceur ; celle qui entre dans l'image y entre déjà comme il faut. Rend vrai si quelque chose a changé. */
+  cimer(dt, ex, ey, ez) {
+    const { pos, ordre, nus, cimes, nb } = this, pas = dt / FONDU; let change = false;
+    for (let j = 0; j < nb; j++) {
+      const k = ordre[j], i = k * 4, e = ecartCime(pos[i], pos[i + 1], pos[i + 2], pos[i + 3], ex, ey, ez), c = cimes[k];
+      const but = nus[k] = e < (nus[k] && c >= 0 ? 0.8 : 0) ? 1 : 0;      // un peu de marge pour revenir : pas d'aller-retour sur le bord
+      if (c === but) continue;
+      cimes[k] = c < 0 ? but : but > c ? min(1, c + pas) : max(0, c - pas);
+      change = true;
+    }
+    return change;
+  }
+
+  /** Remplit les tampons. `demi` raccourcit toutes les distances, `plafond` celle du modèle détaillé, `recul` les allonge toutes (l'œil est monté). */
+  remplir(demi, plafond, recul = 0) {
+    const { ordre, dist, maille, nb, fins, cimes } = this;
     for (const l of maille) l.n = 0;
     for (let j = 0; j < nb; j++) {
       const k = ordre[j];
       let q = 0;
-      while (q < maille.length - 1 && dist[j] > (q ? this.niveaux[q].jusque * demi : min(this.niveaux[0].jusque * demi, plafond))) q++;
+      if (cimes && cimes[k] >= 1) q = fins;
+      else while (q < fins - 1 && dist[j] > (q ? this.niveaux[q].jusque * demi + recul : min(this.niveaux[0].jusque * demi + recul, plafond))) q++;
       const l = maille[q], i = l.n++, M = l.im.instanceMatrix.array, T = l.im.instanceColor.array;
       for (let a = 0; a < 16; a++) M[i * 16 + a] = this.mats[k * 16 + a];
       for (let a = 0; a < 3; a++) T[i * 3 + a] = this.cols[k * 3 + a];
+      if (cimes) l.tk.a.array[i] = max(0, cimes[k]);
     }
     for (const l of maille) {
       l.im.count = l.n; l.im.visible = l.n > 0;
-      if (l.n) { l.t.envoyer(l.n); l.tc.envoyer(l.n); }
+      if (l.n) { l.t.envoyer(l.n); l.tc.envoyer(l.n); l.tk?.envoyer(l.n); }
     }
   }
 }

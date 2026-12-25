@@ -37,8 +37,10 @@ function joue(s, t, input = IMMOBILE, chaque) {
   return ev;
 }
 /** Tient les sacs de sable à leur place, pour mesurer. */
-const fige = (s) => { const p = s.mobs.map((m) => [m, m.x, m.z]); return () => { for (const [m, x, z] of p) { m.x = x; m.z = z; m.semeT = 0; m.homeX = x; m.homeZ = z; } }; };
+const fige = (s) => { const p = s.mobs.map((m) => [m, m.x, m.z]); return () => { for (const [m, x, z] of p) { m.x = x; m.z = z; m.semeT = m.buteT = 0; m.homeX = x; m.homeZ = z; } }; };
 const degats = (ev, source, cible) => ev.filter((e) => e.type === 'hit' && e.target !== 'hero' && (!source || e.source === source) && (!cible || e.target === cible)).reduce((a, e) => a + e.amount, 0);
+/** Choisir ne frappe plus : on choisit, puis on allume l'attaque. */
+const vise = (s, id) => { R.selectTarget(s, id); R.basculeAttaque(s, true); };
 const lance = (s, id) => { const o = R.castSpell(s, id); assert.ok(o.ok, `${id} : ${o.reason}`); return o; };
 const proche = (a, b, tol, quoi = '') => assert.ok(Math.abs(a - b) <= tol, `${quoi} ${a} au lieu de ${b}`);
 
@@ -65,20 +67,20 @@ describe('les classes', () => {
   test('le rôdeur et le mage touchent de loin, chacun avec son projectile ; le soldat au contact', () => {
     for (const [classe, genre] of [['rodeur', 'fleche'], ['mage', 'etincelle']]) {
       const s = pre({ classe }), m = sac(s, 0, 12);
-      R.selectTarget(s, m.id);
+      vise(s, m.id);
       const ev = joue(s, 4, IMMOBILE, fige(s));
       assert.ok(ev.some((e) => e.type === 'tir' && e.genre === genre), `${classe} tire`);
       assert.ok(degats(ev) > 0, `${classe} touche`);
     }
     const s = pre(), m = sac(s, 0, 12);
-    R.selectTarget(s, m.id);
+    vise(s, m.id);
     assert.equal(degats(joue(s, 4, IMMOBILE, fige(s))), 0);
   });
 
   test('rien n’oriente le joueur à sa place : dos à la cible, ni attaque ni sort', () => {
     for (const classe of Object.keys(CLASSES)) {
       const s = pre({ classe, niveau: 4 }), m = sac(s, 0, -CLASSES[classe].portee + 1);
-      R.selectTarget(s, m.id);
+      vise(s, m.id);
       const ev = joue(s, 3, IMMOBILE, fige(s));
       assert.equal(s.hero.yaw, 0, classe);
       assert.equal(degats(ev), 0, classe);
@@ -92,7 +94,7 @@ describe('incanter et tirer', () => {
   test('on incante en marchant, moins vite ; la flèche part à la fin de la visée', () => {
     const marche = (id) => {
       const s = pre({ classe: 'rodeur' }), m = sac(s, 0, 14);
-      R.selectTarget(s, m.id);
+      vise(s, m.id);
       if (id) lance(s, id);
       joue(s, 0.3, { avance: 0, cote: 1, tourne: 0 });
       const x = s.hero.x;
@@ -101,7 +103,7 @@ describe('incanter et tirer', () => {
     };
     proche(marche('tir_appuye') / marche(null), VITESSE_INCANTE, 0.03, 'vitesse en visant');
     const s = pre({ classe: 'rodeur' }), m = sac(s, 0, 14);
-    R.selectTarget(s, m.id);
+    vise(s, m.id);
     lance(s, 'tir_appuye');
     const avant = joue(s, SORTS.tir_appuye.incantation - 0.1, IMMOBILE, fige(s));
     assert.ok(avant.some((e) => e.type === 'incante') || s.hero.incante);
@@ -111,7 +113,7 @@ describe('incanter et tirer', () => {
 
   test('un projectile suit sa cible', () => {
     const s = pre({ classe: 'mage' }), m = sac(s, 0, 14);
-    R.selectTarget(s, m.id);
+    vise(s, m.id);
     lance(s, 'eclat_givre');
     const ev = joue(s, 1.2, IMMOBILE, () => { m.x += 3 * DT; m.z = 14; });
     assert.ok(degats(ev, 'eclat_givre') > 0);
@@ -122,7 +124,7 @@ describe('incanter et tirer', () => {
     for (const [classe, ralentit] of [['rodeur', 'fleche_plombee'], ['mage', 'eclat_givre']]) {
       const s = pre({ classe }), m = poseMob(s, 'loup', 0, 9, { niveau: 1 });
       m.mode = 'chase'; m.hp = m.maxHp = 1e5;
-      R.selectTarget(s, m.id);
+      vise(s, m.id);
       lance(s, ralentit);
       let mini = 99;
       const ev = joue(s, 5, { avance: -1, cote: 0, tourne: 0 }, () => { m.homeX = m.x; m.homeZ = m.z; if (s.time > 1) mini = Math.min(mini, R.targetDistance(s)); });
@@ -160,18 +162,18 @@ describe('les sorts du rôdeur', () => {
   });
   test('la Pluie de flèches touche tout ce qui entoure la cible, six fois', () => {
     const s = pre({ classe: 'rodeur', niveau: 4 }), a = sac(s, 0, 12), b = sac(s, 2, 13), c = sac(s, 12, 12);
-    R.selectTarget(s, a.id);
+    vise(s, a.id);
     lance(s, 'pluie_fleches');
     const ev = joue(s, 5, IMMOBILE, fige(s)), n = (id) => ev.filter((e) => e.type === 'hit' && e.source === 'pluie_fleches' && e.target === id).length;
     assert.equal(n(a.id), 6); assert.equal(n(b.id), 6); assert.equal(n(c.id), 0);
   });
   test('la Nasse immobilise et empoisonne tout un groupe ; le Perce-cœur marque sa cible', () => {
     const s = pre({ classe: 'rodeur', spe: 'trappeur', niveau: 10 }), a = sac(s, 0, 12), b = sac(s, 2, 12);
-    R.selectTarget(s, a.id);
+    vise(s, a.id);
     lance(s, 'nasse'); joue(s, 1.5, IMMOBILE, fige(s));
     for (const m of [a, b]) assert.ok(m.effets.racine && m.effets.poison);
     const t = pre({ classe: 'rodeur', spe: 'traqueur', niveau: 10 }), m = sac(t, 0, 12);
-    R.selectTarget(t, m.id);
+    vise(t, m.id);
     lance(t, 'perce_coeur'); joue(t, 2.4, IMMOBILE, fige(t));
     assert.equal(m.effets.marque.k, 1.15);
   });
@@ -180,7 +182,7 @@ describe('les sorts du rôdeur', () => {
 describe('les sorts du mage', () => {
   test('la Boule de braise fait brûler ; le Voile encaisse à sa place', () => {
     const s = pre({ classe: 'mage', niveau: 2 }), m = sac(s, 0, 12);
-    R.selectTarget(s, m.id);
+    vise(s, m.id);
     lance(s, 'boule_braise');
     const ev = joue(s, 9, IMMOBILE, fige(s));
     proche(degats(ev, 'brulure'), 18 * s.hero.force, 5, 'brûlure');
@@ -203,12 +205,12 @@ describe('les sorts du mage', () => {
   });
   test('la Colonne de feu jaillit une seconde plus tard ; le Tombeau de glace se brise au coup suivant', () => {
     const s = pre({ classe: 'mage', spe: 'braise', niveau: 10 }), m = sac(s, 0, 12);
-    R.selectTarget(s, m.id);
+    vise(s, m.id);
     lance(s, 'colonne_feu');
     assert.equal(degats(joue(s, 0.9, IMMOBILE, fige(s)), 'colonne_feu'), 0);
     assert.ok(degats(joue(s, 1, IMMOBILE, fige(s)), 'colonne_feu') >= SORTS.colonne_feu.degats[0]);
     const g = pre({ classe: 'mage', spe: 'givre', niveau: 10 }), o = sac(g, 0, 12);
-    R.selectTarget(g, o.id);
+    vise(g, o.id);
     lance(g, 'tombeau_glace');
     const ev = joue(g, 5, IMMOBILE, fige(g));
     assert.ok(ev.some((e) => e.type === 'brise'), 'la glace se brise');
@@ -362,14 +364,14 @@ describe('des talents qui changent la façon de jouer', () => {
   test('Lame : l’Entaille large saigne tout le monde, l’Élan rouge rend la Charge', () => {
     const [un, tous] = compare({ spe: 'lame', niveau: 15 }, { entaille_large: 1 }, (s) => {
       const l = [sac(s, 0, 2), sac(s, 1.2, 1.7), sac(s, -1.2, 1.7)];
-      R.selectTarget(s, l[0].id); lance(s, 'entaille'); joue(s, 0.4, IMMOBILE, fige(s));
+      vise(s, l[0].id); lance(s, 'entaille'); joue(s, 0.4, IMMOBILE, fige(s));
       return l.filter((m) => m.effets.saigne).length;
     });
     assert.deepEqual([un, tous], [1, 3]);
     const [a, b] = compare({ spe: 'lame', niveau: 15 }, { elan_rouge: 1 }, (s) => {
       const m = sac(s, 0, 12, { pv: 1 });
-      R.selectTarget(s, m.id); lance(s, 'charge'); joue(s, 3);
-      const o = sac(s, s.hero.x, s.hero.z + 10); R.selectTarget(s, o.id);
+      vise(s, m.id); lance(s, 'charge'); joue(s, 3);
+      const o = sac(s, s.hero.x, s.hero.z + 10); vise(s, o.id);
       return R.spellStatus(s, 'charge').usable;
     });
     assert.deepEqual([a, b], [false, true]);
@@ -397,7 +399,7 @@ describe('des talents qui changent la façon de jouer', () => {
       return !!m.effets.racine;
     }), [false, true]);
     assert.deepEqual(compare({ classe: 'mage', niveau: 5 }, { etincelle_joueuse: 1 }, (s) => {
-      const a = sac(s, 0, 12), b = sac(s, 3, 12); R.selectTarget(s, a.id); joue(s, 4, IMMOBILE, fige(s));
+      const a = sac(s, 0, 12), b = sac(s, 3, 12); vise(s, a.id); joue(s, 4, IMMOBILE, fige(s));
       return b.hp < b.maxHp;
     }), [false, true]);
   });
@@ -408,7 +410,7 @@ describe('des talents qui changent la façon de jouer', () => {
 // Une scène reçoit la partie et renvoie [ce qu'on mesure, dans quel sens c'est mieux]. `min` : l'écart le plus petit qui se sent (5 % par défaut).
 
 const RONDE = [[0, 1.6], [1.3, 1], [-1.3, 1]];                    // trois monstres au contact
-const FACE = (s, x = 0, z = 12, o = {}) => { const m = sac(s, x, z, o); if (s.hero.targetId == null) R.selectTarget(s, m.id); return m; };
+const FACE = (s, x = 0, z = 12, o = {}) => { const m = sac(s, x, z, o); if (s.hero.targetId == null) vise(s, m.id); return m; };
 /** Lance ce sort chaque fois qu'il est prêt, pendant t secondes. */
 const enBoucle = (s, id, t, input = IMMOBILE) => { const f = fige(s); return joue(s, t, input, () => { f(); if (R.spellStatus(s, id).usable && !s.hero.queued) R.castSpell(s, id); }); };
 const auto = (s, t = 60) => joue(s, t, IMMOBILE, fige(s));

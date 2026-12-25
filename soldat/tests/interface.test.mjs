@@ -429,6 +429,26 @@ test('nouveau sort : ce qu’il fait, il brille jusqu’au premier usage, sa fic
   assert.deepEqual(erreurs, []);
 });
 
+test('un ami choisi : son cadre à la place de celui de l’ennemi, son métier, sa distance, et il suffit de le toucher pour lui parler', { skip }, async () => {
+  for (const [w, h] of [[390, 844], [640, 360]]) {
+    await ouvre(w, h);
+    const lit = () => dans(() => {
+      const a = document.querySelector('.ami'), e = document.querySelector('.cible:not(.ami)'), v = (x) => getComputedStyle(x).visibility === 'visible';
+      return { ami: v(a), ennemi: v(e), nom: a.querySelector('.nom').textContent, role: a.querySelector('.ruban-ami').textContent, portee: a.querySelector('.portee').textContent.replace(/\s/g, ' '), attaque: document.querySelector('.attaque').dataset.etat };
+    });
+    await dans(() => { const s = __partie({ niveau: 6 }); const p = s.pnj.find((q) => q.id === 'tancrede'); Object.assign(s.hero, { x: p.x + 9, z: p.z }); __coeur.selectTarget(s, 'tancrede'); __avance(0.3); });
+    await page.waitForTimeout(350);
+    assert.deepEqual(await lit(), { ami: true, ennemi: false, nom: 'Tancrède', role: 'Gardien de la Veilleuse', portee: 'À 9 m', attaque: 'eteint' });
+    await dans(() => { const s = __etat(), p = s.pnj.find((q) => q.id === 'tancrede'); Object.assign(s.hero, { x: p.x + 1.8, z: p.z }); __avance(0.1); });
+    assert.equal((await lit()).portee, 'Parle-lui');
+    // un ennemi choisi reprend la place
+    await dans(() => { const s = __etat(); __coeur.selectTarget(s, s.mobs.find((m) => m.mode !== 'dead').id); __avance(0.1); });
+    await page.waitForTimeout(350);
+    const l = await lit(); assert.deepEqual([l.ami, l.ennemi], [false, true]);
+  }
+  assert.deepEqual(erreurs, []);
+});
+
 test('aides : une seule à la fois, chacune une seule fois, gardées sur le téléphone', { skip }, async () => {
   await ouvre(390, 844, `${url}#aides`);
   const joue = () => dans(() => {
@@ -445,6 +465,7 @@ test('aides : une seule à la fois, chacune une seule fois, gardées sur le tél
   assert.equal(new Set(vues).size, vues.length, vues.join());
   assert.deepEqual(vues.slice(0, 5), ['marcher', 'tourner', 'loup', 'talent', 'quetes']);
   assert.ok(vues.includes('face') && vues.includes('sort'), vues.join());
+  assert.ok(vues.includes('attaque') && vues.indexOf('attaque') > vues.indexOf('loup'), `choisir, puis le bouton Attaque : ${vues}`);
   for (const v of vues) assert.ok(gardees.includes(v), `${v} pas gardée`);
   // la fois suivante, sur le même téléphone : plus aucune de celles-là
   await ouvre(390, 844, `${url}#aides=${gardees.join()}`);

@@ -2,7 +2,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, createMap, update, selectTarget, cycleTarget, faitFace, commandes, castSpell, spellStatus, revive, getTarget, poseMob, creeMobs,
+  createGame, createMap, update, selectTarget, basculeAttaque, cycleTarget, faitFace, commandes, castSpell, spellStatus, revive, getTarget, poseMob, creeMobs,
   SOLDAT, SORTS, LOUP, ZONES, CLASSES, collide, steer, createRng, ORDRE_SORTS,
 } from '../src/core/index.js';
 
@@ -38,6 +38,10 @@ function run(s, sec, input = NO, dt = DT) {
   for (let t = 0; t < sec - 1e-9; t += dt) ev.push(...update(s, typeof input === 'function' ? input(s) : input, dt));
   return ev;
 }
+/** Choisir ne frappe plus (voir attaque.test.mjs) : ici on choisit et on allume l'attaque, comme un joueur qui appuie sur les deux. */
+const attaque = (s, id) => { const ok = selectTarget(s, id); if (ok) basculeAttaque(s, true); return ok; };
+/** Plus un coup échangé depuis longtemps : il ne tient plus à nous. */
+const oublie = (w) => { w.lien = 99; };
 const hits = (ev, source) => ev.filter((e) => e.type === 'hit' && e.source === source);
 
 describe('forêt', () => {
@@ -105,7 +109,7 @@ describe('déplacement', () => {
   });
   test('il tourne autour d’un loup avec les deux joysticks, en le frappant', () => {
     const s = arena([{ x: 0, z: 2 }]), w = s.wolves[0];
-    selectTarget(s, w.id);
+    attaque(s, w.id);
     let tour = 0, a = Math.atan2(s.hero.x - w.x, s.hero.z - w.z);
     const ev = run(s, 6, (g) => {
       const h = g.hero, b = Math.atan2(h.x - w.x, h.z - w.z), d = Math.hypot(h.x - w.x, h.z - w.z);
@@ -161,15 +165,15 @@ describe('déplacement', () => {
 describe('cible et attaque automatique', () => {
   test('cible trop loin : il ne se passe rien', () => {
     const s = arena([{ x: 0, z: 15 }]);
-    assert.ok(selectTarget(s, s.wolves[0].id));
+    assert.ok(attaque(s, s.wolves[0].id));
     const ev = run(s, 5);
     assert.equal(ev.filter((e) => e.type === 'swing').length, 0);
     assert.equal(s.wolves[0].hp, 1000);
     assert.equal(getTarget(s).id, s.wolves[0].id);
   });
-  test('à portée : attaque toute seule, à la bonne cadence et aux bons dégâts', () => {
+  test('à portée, attaque allumée : il frappe à la bonne cadence et aux bons dégâts', () => {
     const s = arena([{ x: 0, z: 2 }]);
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     const h = hits(run(s, 14), 'auto');
     assert.ok(h.length >= 10 && h.length <= 11, `${h.length} coups`);
     for (const e of h) assert.ok(e.amount >= SOLDAT.degats[0] && e.amount <= SOLDAT.degats[1]);
@@ -180,7 +184,7 @@ describe('cible et attaque automatique', () => {
   });
   test('il ne se tourne jamais tout seul vers sa cible, et mal tourné il ne frappe pas', () => {
     const s = arena([{ x: 0, z: -2 }]);                         // derrière lui
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     const ev = run(s, 5);
     assert.equal(s.hero.yaw, 0);
     assert.equal(ev.filter((e) => e.type === 'swing').length, 0);
@@ -193,14 +197,14 @@ describe('cible et attaque automatique', () => {
   test('il frappe jusqu’à 70° de chaque côté, pas plus loin', () => {
     for (const [deg, oui] of [[0, true], [65, true], [-65, true], [75, false], [-75, false], [180, false]]) {
       const a = (deg * Math.PI) / 180, s = arena([{ x: 2 * Math.sin(a), z: 2 * Math.cos(a) }]);
-      selectTarget(s, s.wolves[0].id);
+      attaque(s, s.wolves[0].id);
       assert.equal(hits(run(s, 1.2), 'auto').length > 0, oui, `${deg}°`);
     }
   });
   test('Entaille et Charge demandent aussi de faire face, et disent pourquoi', () => {
     for (const [id, z] of [['entaille', -2], ['charge', -12]]) {
       const s = arena([{ x: 0, z }]);
-      selectTarget(s, s.wolves[0].id);
+      attaque(s, s.wolves[0].id);
       const r = castSpell(s, id);
       assert.deepEqual([r.ok, r.code, r.reason], [false, 'pas_en_face', 'Tu ne lui fais pas face'], id);
       s.hero.yaw = Math.PI;
@@ -209,11 +213,11 @@ describe('cible et attaque automatique', () => {
   });
   test('un loup mort ne peut plus être ciblé ; on enchaîne sur celui qui attaque', () => {
     const s = arena([{ x: 0, z: 2, hp: 5 }, { x: 1.5, z: 1.5 }]);
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     const ev = run(s, 2);
     assert.ok(ev.some((e) => e.type === 'wolf_death'));
     assert.equal(s.hero.targetId, s.wolves[1].id);
-    assert.equal(selectTarget(s, s.wolves[0].id), false);
+    assert.equal(attaque(s, s.wolves[0].id), false);
   });
 });
 
@@ -245,7 +249,7 @@ describe('bouton « cible suivante »', () => {
 describe('Bolas', () => {
   test('se lancent même en tournant le dos : on peut ralentir et fuir', () => {
     const s = arena([{ x: 0, z: -6 }]);
-    selectTarget(s, 1);
+    attaque(s, 1);
     assert.equal(faitFace(s), false);
     assert.ok(castSpell(s, 'bolas').ok);
     run(s, 1, AVANCE);
@@ -254,7 +258,7 @@ describe('Bolas', () => {
   const lance = (z = 10) => {
     const s = arena([{ x: 0, z }]);
     s.wolves[0].mode = 'chase';
-    selectTarget(s, 1);
+    attaque(s, 1);
     assert.ok(castSpell(s, 'bolas').ok);
     return s;
   };
@@ -276,19 +280,19 @@ describe('Bolas', () => {
   });
   test('trop loin : ne part pas ; loup mort ou reparti : plus de corde', () => {
     const s = arena([{ x: 0, z: 17 }]);
-    selectTarget(s, 1);
+    attaque(s, 1);
     assert.equal(castSpell(s, 'bolas').code, 'trop_loin');
     const m = lance(8);
     run(m, 1);
     assert.ok(m.wolves[0].slow);
-    m.wolves[0].homeZ = 100;
+    m.wolves[0].homeZ = 100; oublie(m.wolves[0]);
     const ev = run(m, 0.1);
     assert.ok(!m.wolves[0].slow && ev.some((e) => e.type === 'slow_end'));
   });
   test('on peut tenir un loup à distance : saignement, bolas, course, et il ne mord plus', () => {
     const s = arena([{ x: 0, z: 2 }], { passive: false }), w = s.wolves[0];
     w.mode = 'chase'; w.biteCd = 1.2;
-    selectTarget(s, 1);
+    attaque(s, 1);
     castSpell(s, 'entaille');
     run(s, 0.5);
     assert.ok(castSpell(s, 'bolas').ok);
@@ -310,7 +314,7 @@ describe('contre un loup', () => {
       const s = arena([{ x: 0, z: 1.75 }]), w = s.wolves[0];
       w.mode = 'chase';
       s.hero.yaw = a;
-      selectTarget(s, w.id);
+      attaque(s, w.id);
       run(s, 5, AVANCE);
       const d = Math.hypot(w.x - s.hero.x, w.z - s.hero.z);
       assert.ok(d > 1.15 && d < SOLDAT.portee && faitFace(s), `${a} rad : à ${d.toFixed(1)} m`);
@@ -319,16 +323,16 @@ describe('contre un loup', () => {
   });
   test('mais il peut passer à côté, reculer, et traverser en Tourbillon', () => {
     const cote = arena([{ x: 0, z: 1.6 }]);
-    selectTarget(cote, cote.wolves[0].id);
+    attaque(cote, cote.wolves[0].id);
     cote.hero.yaw = Math.PI / 2;
     run(cote, 0.5, AVANCE);
     assert.ok(cote.hero.x > 1.5, `côté ${cote.hero.x}`);
     const recul = arena([{ x: 0, z: 1.6 }]);
-    selectTarget(recul, recul.wolves[0].id);
+    attaque(recul, recul.wolves[0].id);
     run(recul, 0.8, RECULE);
     assert.ok(recul.hero.z < -1.5, `recul ${recul.hero.z}`);
     const tourne = arena([{ x: 0, z: 1.6 }]);
-    selectTarget(tourne, tourne.wolves[0].id);
+    attaque(tourne, tourne.wolves[0].id);
     castSpell(tourne, 'tourbillon');
     run(tourne, 1, AVANCE);
     assert.ok(tourne.hero.z > 3, `Tourbillon ${tourne.hero.z}`);
@@ -357,7 +361,7 @@ describe('Tourbillon', () => {
   });
   test('pendant le tourbillon : ni attaque auto, ni charge, ni entaille, mais le bouclier oui', () => {
     const s = arena([{ x: 0, z: 2 }]);
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     castSpell(s, 'tourbillon');
     const ev = run(s, 1);
     assert.equal(ev.filter((e) => e.type === 'swing').length, 0);
@@ -401,7 +405,7 @@ describe('Charge', () => {
   test('refusée sans cible, trop près et trop loin', () => {
     const s = arena([{ x: 0, z: 30 }]);
     assert.equal(castSpell(s, 'charge').code, 'sans_cible');
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     assert.equal(castSpell(s, 'charge').code, 'trop_loin');
     s.hero.z = 25.5;
     assert.equal(castSpell(s, 'charge').code, 'trop_pres');
@@ -409,7 +413,7 @@ describe('Charge', () => {
   });
   test('fonce jusqu’à la cible en moins d’une seconde puis attaque', () => {
     const s = arena([{ x: 3, z: 15 }]);
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     assert.ok(castSpell(s, 'charge').ok);
     const ev = run(s, 1);
     assert.ok(ev.find((e) => e.type === 'charge_end').reached);
@@ -418,7 +422,7 @@ describe('Charge', () => {
   test('Entaille ou Tourbillon demandés pendant la Charge partent à l’arrivée', () => {
     for (const id of ['entaille', 'tourbillon']) {
       const s = arena([{ x: 0, z: 14 }]);
-      selectTarget(s, s.wolves[0].id);
+      attaque(s, s.wolves[0].id);
       castSpell(s, 'charge');
       run(s, 0.1);
       assert.deepEqual(castSpell(s, id), { ok: true, queued: true });
@@ -431,7 +435,7 @@ describe('Charge', () => {
     }
     const s = arena([{ x: 0, z: 14 }]);
     s.hero.cds.entaille = 4;
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     castSpell(s, 'charge');
     assert.equal(castSpell(s, 'entaille').ok, false, 'en recharge : refusé');
     assert.equal(castSpell(s, 'charge').ok, false);
@@ -448,7 +452,7 @@ describe('Charge', () => {
       const w = poseMob(s, 'loup', q.x, q.z);
       Object.assign(w, { x: q.x, z: q.z, homeX: q.x, homeZ: q.z, modeT: 1e9 });
       Object.assign(s.hero, p);
-      selectTarget(s, w.id);
+      attaque(s, w.id);
       if (Math.hypot(p.x, p.z) < 22 || s.map.estRefuge(q.x, q.z)) continue;   // la palissade du refuge, elle, arrête bien une charge
       if (!castSpell(s, 'charge').ok) continue;
       n++;
@@ -461,12 +465,12 @@ describe('Charge', () => {
 describe('Entaille', () => {
   test('refusée hors de portée', () => {
     const s = arena([{ x: 0, z: 8 }]);
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     assert.equal(castSpell(s, 'entaille').code, 'trop_loin');
   });
   test('un coup tout de suite, puis 8 fois 5 dégâts', () => {
     const s = arena([{ x: 0, z: 2 }]);
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     assert.ok(castSpell(s, 'entaille').ok);
     const ev = run(s, 0.3);
     assert.equal(hits(ev, 'entaille').length, 1);
@@ -478,7 +482,7 @@ describe('Entaille', () => {
   });
   test('le saignement continue si on s’éloigne et peut tuer', () => {
     const s = arena([{ x: 0, z: 2, hp: 30 }]);
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     castSpell(s, 'entaille');
     run(s, 0.3);
     selectTarget(s, null);
@@ -491,7 +495,7 @@ describe('barre de sorts', () => {
   test('chaque sort a une recharge et se relance ensuite', () => {
     for (const id of ORDRE_SORTS) {
       const s = arena([{ x: 0, z: id === 'charge' ? 12 : 2 }]);
-      selectTarget(s, s.wolves[0].id);
+      attaque(s, s.wolves[0].id);
       assert.ok(castSpell(s, id).ok, id);
       assert.equal(castSpell(s, id).ok, false, id);
       run(s, SORTS[id].recharge + 0.1);
@@ -543,7 +547,7 @@ describe('loups', () => {
         s.rng = createRng(seed + 1);
         const w = s.wolves[0];
         w.mode = 'chase'; w.biteCd = 0; w.yaw = Math.PI;
-        selectTarget(s, w.id);
+        attaque(s, w.id);
         s.hero.yaw = yaw; s.hero.vz = -v;
         const ev = run(s, 0.6, ordre);
         if (ev.some((e) => e.type === 'bite_miss')) vide++;
@@ -591,11 +595,11 @@ describe('loups', () => {
   });
   test('un loup qui rentre chez lui ne saigne plus et ne garde pas le soldat en combat', () => {
     const s = arena([{ x: 0, z: 2, hp: 200 }]);
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     castSpell(s, 'entaille');
     run(s, 0.5);
     assert.ok(s.wolves[0].bleed);
-    s.wolves[0].homeZ = 40;                                     // trop loin de chez lui
+    s.wolves[0].homeZ = 40; oublie(s.wolves[0]);                // trop loin de chez lui, et plus frappé
     const ev = run(s, 0.1);
     assert.ok(ev.some((e) => e.type === 'wolf_return') && ev.some((e) => e.type === 'bleed_end'));
     assert.equal(s.wolves[0].bleed, null);
@@ -615,7 +619,7 @@ describe('loups', () => {
   });
   test('réapparaissent, mais pas à côté du soldat', () => {
     const s = arena([{ x: 0, z: 2, hp: 1 }]);
-    selectTarget(s, s.wolves[0].id);
+    attaque(s, s.wolves[0].id);
     run(s, LOUP.reapparition + 5);
     s.wolves[0].homeX = 0; s.wolves[0].homeZ = 5;
     assert.equal(s.wolves[0].mode, 'dead');

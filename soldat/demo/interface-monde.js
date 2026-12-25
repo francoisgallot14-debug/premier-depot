@@ -5,7 +5,9 @@ import * as quetes from '../src/core/quetes.js';
 import { createUi } from '../src/ui/ui.js';
 import { peint } from './interface-decor.js';
 
-const { createGame, update, selectTarget, castSpell, ZONES } = coeur;
+const { createGame, update, selectTarget, basculeAttaque, castSpell, ZONES } = coeur;
+const VUES = [['proche', 'Proche'], ['haute', 'Haute'], ['tres_haute', 'Très haute'], ['ciel', 'Du ciel']].map(([id, nom]) => ({ id, nom }));     // les mêmes que render/camera.js, sans charger la 3D
+let vue = 'haute';
 const canvas = document.getElementById('c'), root = document.getElementById('ui');
 if (/encoche/.test(location.hash)) { root.style.cssText = innerWidth > innerHeight ? '--sg:47px;--sd:47px;--sb:21px' : '--sh:47px;--sb:34px'; }
 const H = innerHeight, W = innerWidth, debout = H >= W, suffixe = debout ? '-portrait' : '-paysage';
@@ -15,10 +17,11 @@ const perso = { nom: 'Maël' };
 const neutre = { x: 0, y: 0 };
 
 let state;
-const ui = createUi(root, { onSpell: (id) => castSpell(state, id), onNextTarget: () => coeur.cycleTarget(state), onReleaseTarget: () => selectTarget(state, null), onZone: (id) => { window.__zones.push([id, root.dataset.ecran]); },
+const ui = createUi(root, { onSpell: (id) => castSpell(state, id), onAttaque: () => basculeAttaque(state), vues: VUES, vue: () => vue, onVue: (id) => { vue = id; }, portraitPnj: () => window.__image,
+  onNextTarget: () => coeur.cycleTarget(state), onReleaseTarget: () => selectTarget(state, null), onZone: (id) => { window.__zones.push([id, root.dataset.ecran]); },
   vignette: () => window.__image, aides: (/#aides=([\w,]+)/.exec(location.hash)?.[1] || '').split(',').filter(Boolean), onAides: (l) => { window.__aides = l; } });
 // #aides : comme sur un téléphone neuf ; #aides=marcher,sort : celles-là sont déjà vues. Sinon, aucune ne vient.
-if (!/#aides/.test(location.hash)) for (const a of ['marcher', 'tourner', 'loup', 'approche', 'sort', 'face', 'cible', 'butin', 'mieux', 'talent', 'fiche', 'quetes']) ui.helpDone(a);
+if (!/#aides/.test(location.hash)) for (const a of ['marcher', 'tourner', 'loup', 'attaque', 'approche', 'sort', 'face', 'cible', 'butin', 'mieux', 'talent', 'fiche', 'quetes']) ui.helpDone(a);
 
 /** Une partie à ce moment de l'histoire. */
 function partie(opts, encours = []) {
@@ -40,7 +43,7 @@ function devant(espece, d, plus = {}) {
   const h = state.hero, m = state.mobs.find((w) => w.espece === espece) || state.mobs[0];
   Object.assign(m, { x: h.x + Math.sin(h.yaw) * d, z: h.z + Math.cos(h.yaw) * d, mode: 'chase' }, plus);
   m.homeX = m.x; m.homeZ = m.z;
-  selectTarget(state, m.id);
+  selectTarget(state, m.id); basculeAttaque(state, true);
   return m;
 }
 const piece = (base, rarete) => (coeur.OBJETS[base] ? coeur.nouvelObjet(state, base, 40, rarete) : null);
@@ -61,6 +64,8 @@ const shots = [
     await fige();
   } },
   { name: 'calme', run: async () => { partie(milieu, ['m5', 'm6']); pose('hermance'); avance(0.5); await fige(); } },
+  { name: 'ami', run: async () => { partie(milieu, ['m5', 'm6']); pose('hermance'); selectTarget(state, 'hermance'); avance(0.5); await fige(); } },
+  { name: 'ami-loin', run: async () => { partie({ niveau: 6 }); pose('tancrede', 9, 4); selectTarget(state, 'tancrede'); avance(0.5); await fige(); } },
   { name: 'tiroir', run: async () => { root.querySelector('.btn-menu').click(); await fige(300); } },
   { name: 'chef', run: async () => { partie({ ...milieu, classe: 'mage', spe: 'givre', niveau: 10, talents: {}, zone: 'marais' }, ['m8']); const m = devant('roi_vesse', 9); m.hp = m.maxHp * 0.64; avance(0.4); castSpell(state, 'boule_braise'); avance(0.75); await fige(); } },
   { name: 'dialogue', run: async () => { partie({ classe: 'rodeur', niveau: 1 }); parle('tancrede'); await fige(600); } },

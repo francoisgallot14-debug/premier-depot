@@ -16,6 +16,8 @@ export const PARTIES = {
   mage: ['aventure', PORTRAIT, { classe: 'mage', genre: 'Femme', nom: 'Mahaut' }],
   combat: ['combat', PORTRAIT, {}],
   'combat-paysage': ['combat', PAYSAGE, {}],
+  attaque: ['attaque', PORTRAIT, {}],
+  'attaque-paysage': ['attaque', PAYSAGE, {}],
   zones: ['zones', PORTRAIT, {}],
   moments: ['moments', PAYSAGE, {}],
   gestes: ['gestes', PORTRAIT, {}],

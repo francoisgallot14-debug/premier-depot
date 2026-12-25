@@ -4,7 +4,7 @@ import { commandes, update } from '../core/index.js';
 import { gabarit } from '../render/betes/especes.js';
 import { loupEnFace } from '../render/camera.js';
 import { shared } from '../render/materials.js';
-import { pickWolf } from '../render/picking.js';
+import { pickQui } from '../render/picking.js';
 
 const DEGAGE = 14;          // le décor s'efface aussi devant le monstre qu'on combat, jusqu'à cette distance (m)
 const RETARD_DOIGT = 0.12;  // temps entre l'image que l'œil a vue et le doigt qui se pose
@@ -134,11 +134,11 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
     image(dt = 0) { anime(dt || 1 / 60); dessine(dt); },
     oublie() { ralenti = 0; face.x = face.z = face.combat = 0; for (const f of film) f.matrixWorld.copy(jeu.stage.camera.matrixWorld); },
     /**
-     * Le monstre sous le doigt, ou null. Quand la caméra tourne vite, le doigt vise l'image d'il y a un instant :
+     * Qui est sous le doigt (le numéro d'un monstre, le nom de code d'une personne), ou null. Quand la caméra tourne vite, le doigt vise l'image d'il y a un instant :
      * s'il n'y a personne dessous maintenant, on regarde qui était là à ce moment-là.
      */
     sousLeDoigt(x, y) {
-      const { state, stage, canvas } = jeu, r = canvas.getBoundingClientRect(), qui = (c) => pickWolf(state, c, x - r.left, y - r.top, r.width, r.height, state.hero.targetId);
+      const { state, stage, canvas } = jeu, r = canvas.getBoundingClientRect(), qui = (c) => pickQui(state, c, x - r.left, y - r.top, r.width, r.height, state.hero.targetId ?? state.hero.amiId);
       const vue = film.reduce((a, f) => (Math.abs(horloge - f.t - RETARD_DOIGT) < Math.abs(horloge - a.t - RETARD_DOIGT) ? f : a));
       vue.projectionMatrix = stage.camera.projectionMatrix;
       return qui(stage.camera) ?? qui(vue);

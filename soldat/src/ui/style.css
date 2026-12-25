@@ -103,7 +103,7 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .en-combat .feu { opacity: 1; }
 
 .cible { left: 50%; top: calc(var(--sh) + 9px); transform: translate(-50%, -14px); opacity: 0; visibility: hidden; transition: opacity .18s, transform .22s cubic-bezier(.2, .9, .3, 1), visibility 0s .22s; }
-.cible.visible { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
+.cible.visible { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; z-index: 1; }      /* au-dessus du suivi, qui glisse pour lui laisser la place */
 .debout .cible { left: calc(var(--sg) + 10px); top: calc(var(--sh) + 84px); transform: translateY(-14px); }
 .debout .cible.visible { transform: none; }
 .cible .portrait { width: 48px; height: 48px; }
@@ -137,6 +137,17 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .mal-tourne .portee { background: #b8342a; color: #fff1e2; }
 .cible.morte .portrait { filter: grayscale(1) brightness(.7); }
 
+/* un ami : du vert, son métier à la place de la barre de vie, et le cadre entier se touche */
+.ami .jauge { display: none; }
+.ui .ami-parle { display: flex; align-items: center; text-align: left; border-radius: 26px 10px 10px 26px; }
+.ami .corps { gap: 3px; align-items: flex-start; }
+.ami .nom { height: 19px; padding-left: 14px; display: flex; align-items: center; }
+.ruban-ami { min-width: 96px; min-height: 21px; padding: 3px 14px 4px 15px; border-radius: 3px 11px 11px 3px; background: linear-gradient(#6f9d43, #456f2c 55%, #2e4f1f); box-shadow: 0 0 0 1.5px var(--encre), inset 0 1.5px 0 rgba(226, 255, 180, .45), 0 3px 6px 1px rgba(5, 15, 10, .4); font-size: 12.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(calc(100vw - 150px), 230px); color: #f6ffe0; text-shadow: 0 1px 1px rgba(15, 30, 8, .8); }
+.ami .puce { margin-left: 14px; margin-top: 2px; }
+.ami.a-portee .portee { background: #dff2b4; color: #24400f; box-shadow: 0 0 0 1.5px #2e4f1f; }
+.ami .portrait { box-shadow: 0 0 0 2.5px #8cc152, 0 3px 5px rgba(5, 15, 10, .45); }
+.ami-parle.appui { filter: brightness(1.2); }
+
 .rond { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
 .ui .rond svg { width: 17px; height: 17px; }
 .rond::before { content: ''; position: absolute; inset: 4px; z-index: -1; border-radius: 50%; background: rgba(24, 18, 13, .62); border: 2px solid rgba(247, 236, 210, .55); box-shadow: 0 2px 4px rgba(5, 15, 10, .35); transition: transform .12s, background .12s; }
@@ -145,12 +156,43 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .ui .btn-menu { position: absolute; right: calc(var(--sd) + 8px); top: calc(var(--sh) + 8px); }
 .ui .btn-menu svg { width: 20px; height: 20px; }
 
-/* ───────── Cible suivante ───────── */
-/* au-dessus du joystick droit : le pouce monte d'un cran */
-.ui .echange { position: absolute; right: calc(var(--sd) + 14px); bottom: calc(var(--sb) + var(--m) + 48px); width: 62px; height: 62px; border-radius: 50%; }
-.debout .echange { bottom: calc(var(--sb) + var(--b) + var(--m) + 82px); width: 66px; height: 66px; }
-.echange::before { content: ''; position: absolute; inset: -9px; border-radius: 50%; }   /* zone de toucher plus large que le dessin */
+/* ───────── Attaque, et cible suivante ───────── */
+/* sous le pouce droit, juste au-dessus du joystick : le plus gros bouton de l'écran */
+.ui { --a: clamp(76px, 21.5vmin, 90px); --ab: calc(var(--sb) + var(--m) + 46px); }      /* sa taille ; à quelle hauteur il commence */
+.ui.debout { --ab: calc(var(--sb) + var(--b) + var(--m) + 80px); }
+.ui .attaque { position: absolute; right: calc(var(--sd) + 12px); bottom: var(--ab); width: var(--a); height: var(--a); border-radius: 50%; --e1: #9d6a5c; --e2: #64382f; --e3: #281310; --halo: #ff8a3c; }
+.attaque::before { content: ''; position: absolute; inset: -8px -10px -11px -8px; border-radius: 50%; }      /* zone de toucher plus large que le dessin */
+.attaque > span, .attaque > small { position: absolute; pointer-events: none; }
+.ui .attaque .dessin { inset: 10%; transition: opacity .15s; }
+.attaque .reste { inset: -6px; color: #fff3c4; }      /* le temps qui reste avant le prochain coup */
+.attaque small { left: 50%; top: calc(100% - 13px); transform: translateX(-50%); padding: 3px 9px 4px; border-radius: 4px; background: linear-gradient(#fbf2dc, #ecd9ad); box-shadow: 0 0 0 1.5px #6d4526, 0 2px 4px rgba(5, 15, 10, .4); color: #3a2312; font-size: 12.5px; font-weight: 750; line-height: 1.1; white-space: nowrap; }
+.attaque.appui .medaillon { transform: scale(.93); }
+/* allumé : l'émail rougeoie */
+.attaque:not([data-etat='eteint']) { --e1: #ffb35c; --e2: #e2481c; --e3: #7a1406; }
+.attaque[data-etat='frappe'] .medaillon { box-shadow: 0 0 17px 8px rgba(255, 122, 40, .85); }
+.attaque[data-etat='frappe'] .reste { opacity: 1; }
+.attaque[data-etat='frappe'] small { background: linear-gradient(#e2654c, #a92a1f); box-shadow: 0 0 0 1.5px #ffd98a, 0 2px 4px rgba(5, 15, 10, .4); color: #fff4dc; }
+/* allumé, mais ça ne peut pas frapper : l'arme pâlit, et une flèche dit quoi faire */
+.fleche { inset: 20%; opacity: 0; }
+.attaque:is([data-etat='loin'], [data-etat='tourne']) .dessin { opacity: .26; }
+.attaque:is([data-etat='loin'], [data-etat='tourne']) .medaillon { box-shadow: 0 0 0 3px #f0a83c, 0 3px 5px 1px rgba(5, 15, 10, .45); }
+.attaque:is([data-etat='loin'], [data-etat='tourne']) small { background: linear-gradient(#ffd98a, #e9a63c); box-shadow: 0 0 0 1.5px #5d3407, 0 2px 4px rgba(5, 15, 10, .4); }
+.attaque[data-etat='loin'] .avance { opacity: 1; animation: pousse .7s ease-in-out infinite alternate; }
+.attaque[data-etat='tourne'] .tourne { opacity: 1; animation: penche .6s ease-in-out infinite alternate; }
+.attaque[data-etat='tourne'][data-cote='gauche'] .tourne { animation-name: penche-g; }
+@keyframes pousse { from { transform: translateY(5%); } to { transform: translateY(-11%); } }
+@keyframes penche { from { transform: rotate(-14deg); } to { transform: rotate(12deg); } }
+@keyframes penche-g { from { transform: scaleX(-1) rotate(-14deg); } to { transform: scaleX(-1) rotate(12deg); } }
+.ui .echange { position: absolute; right: calc(var(--sd) + var(--a) + 24px); bottom: calc(var(--ab) - 2px); width: 52px; height: 52px; border-radius: 50%; }
+.debout .echange { right: calc(var(--sd) + 20px); bottom: calc(var(--ab) + var(--a) + 14px); }      /* debout, au-dessus : à côté, il cacherait le personnage */
+.echange::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
 .echange .medaillon { position: absolute; }
+
+/* ───────── La vue ───────── */
+.ui .btn-vue { position: absolute; right: calc(var(--sd) + 8px); top: calc(var(--sh) + 49px); opacity: .85; }
+.ui .btn-vue svg { width: 21px; height: 21px; }
+.btn-vue::before { inset: 5px; }
+.vue-nom { position: absolute; right: calc(var(--sd) + 54px); top: calc(var(--sh) + 58px); padding: 4px 11px 5px; border-radius: 13px; background: #2b1a10; box-shadow: 0 0 0 1.5px #c9a26b, 0 3px 6px rgba(5, 15, 10, .4); font: 700 16px/1.05 var(--titre); color: #ffe9bd; white-space: nowrap; opacity: 0; z-index: 3; }
 
 /* ───────── Barre de sorts ───────── */
 .barre { position: absolute; left: calc(50% + (var(--sg) - var(--sd)) / 2); transform: translateX(-50%); bottom: 0; display: flex; gap: var(--jeu); padding: 10px 10px calc(var(--sb) + 14px); pointer-events: auto; touch-action: none; }
@@ -280,6 +322,8 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .choix { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 0; padding: 3px; border-radius: 9px; background: #2a180d; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .5); }
 .ui .choix button { min-height: 44px; border-radius: 7px; font-weight: 650; font-size: 14.5px; color: #dcc89d; }
 .ui .choix button[aria-checked='true'] { background: linear-gradient(#fbf2dc, #e6d0a0); color: #3a2312; box-shadow: 0 1px 0 #fff8e6 inset, 0 2px 3px rgba(0, 0, 0, .4); }
+.vues .choix { grid-template-columns: 1fr .9fr 1.25fr 1.05fr; }
+.ui .vues button { font-size: 13.5px; }
 .rangee { display: flex; gap: 10px; }
 /* le texte de la partie, à copier à la main */
 .copie-main { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: calc(var(--sh) + 14px) calc(var(--sd) + 14px) calc(var(--sb) + 14px) calc(var(--sg) + 14px); background: rgba(8, 18, 14, .72); }
@@ -318,15 +362,15 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 /* Couché, elles tiennent en haut, entre le cadre du soldat et la boussole ; avec une cible, au-dessus du pouce gauche : l'ennemi et le soldat restent visibles. */
 .ui { --entre: calc(100vw - 2 * (max(var(--sg), var(--sd)) + max(var(--jauge), 121px) + 63px)); }
 .ui:not(.debout) .jeu > .aide { top: calc(var(--sh) + 14px); max-width: var(--entre); }
-.ui:not(.debout) .avec-cible > .aide:not(.aide-cible, .aide-butin) { left: calc(var(--sg) + 14px); top: auto; bottom: calc(var(--sb) + 168px); transform: none; max-width: calc(50vw - var(--sg) - 50px); }
+.ui:not(.debout) .avec-cible > .aide:not(.aide-cible, .aide-attaque, .aide-butin) { left: calc(var(--sg) + 14px); top: auto; bottom: calc(var(--sb) + 168px); transform: none; max-width: calc(50vw - var(--sg) - 50px); }
 /* celles d'un bouton se posent juste au-dessus de lui */
-.ui .jeu > .aide.aide-cible { left: auto; right: calc(var(--sd) + 14px); top: auto; bottom: calc(var(--sb) + var(--m) + 122px); transform: none; max-width: 200px; }
-.ui.debout .jeu > .aide.aide-cible { bottom: calc(var(--sb) + var(--b) + var(--m) + 162px); }
-.ui .jeu > .aide.aide-butin { left: auto; right: calc(var(--sd) + 14px); top: auto; bottom: calc(var(--sb) + var(--m) + 128px); transform: none; max-width: 230px; }
-.ui.debout .jeu > .aide.aide-butin { right: auto; left: 50%; bottom: calc(var(--sb) + var(--b) + 114px + var(--m) / 2); transform: translateX(-50%); max-width: calc(100% - 40px); }
+.ui:not(.debout) .jeu > .aide.aide-attaque, .ui .jeu > .aide:is(.aide-cible, .aide-butin) { left: auto; right: calc(var(--sd) + 54px); top: auto; bottom: calc(var(--ab) + var(--a) + 12px); transform: none; max-width: 290px; }
+.ui.debout .jeu > .aide.aide-cible {      /* celle du bouton Attaque reste en haut : ici, elle cacherait le combat */
+  right: calc(var(--sd) + 12px); bottom: calc(var(--ab) + var(--a) + 67px); }
+.ui.debout .jeu > .aide.aide-butin { right: auto; left: calc(var(--sg) + 12px); bottom: calc(var(--ab) + 14px); max-width: calc(100vw - var(--sg) - var(--sd) - var(--a) - 36px); }
 .ui .barre .aide { left: 50%; top: auto; bottom: calc(100% + 2px); transform: translateX(-50%); max-width: calc(100vw - 40px); pointer-events: none; }
 .parle .aide-sort { opacity: 0; transition: none; }
-.barre.invite .sort[data-etat='pret'] .medaillon, .echange.invite .medaillon, .tiroir[data-montre='sac'] [data-id='sac'] .jeton, .tiroir[data-montre='talents'] [data-id='talents'] .jeton { animation: vit .6s ease-in-out infinite alternate; }
+.barre.invite .sort[data-etat='pret'] .medaillon, .echange.invite .medaillon, .attaque.invite .medaillon, .tiroir[data-montre='sac'] [data-id='sac'] .jeton, .tiroir[data-montre='talents'] [data-id='talents'] .jeton { animation: vit .6s ease-in-out infinite alternate; }
 .btn-menu.invite::before { background: var(--cire); animation: appelle .7s ease-in-out infinite alternate; }
 @keyframes appelle { to { transform: scale(1.14); box-shadow: 0 0 0 5px rgba(255, 217, 138, .55); } }
 
@@ -395,10 +439,10 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .ui:not(.debout) .suivi-quete:nth-child(3) { display: none; }          /* couché, deux suffisent : le pouce gauche a besoin de la place */
 
 /* ───────── Bouton d'action ───────── */
-.ui .action { position: absolute; right: calc(var(--sd) + 92px); bottom: calc(var(--sb) + var(--m) + 52px); width: 64px; height: 64px; border-radius: 50%; opacity: 0; visibility: hidden; transform: scale(.7); transition: opacity .15s, transform .2s cubic-bezier(.2, .9, .3, 1.35), visibility 0s .2s; }
+.ui .action { position: absolute; right: calc(var(--sd) + var(--a) + 90px); bottom: calc(var(--ab) + 4px); width: 64px; height: 64px; border-radius: 50%; opacity: 0; visibility: hidden; transform: scale(.7); transition: opacity .15s, transform .2s cubic-bezier(.2, .9, .3, 1.35), visibility 0s .2s; }
 .ui .action.la { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
 .debout .action { right: calc(50% - 33px); bottom: calc(var(--sb) + var(--b) + 62px + var(--m) / 2 - 26px); width: 66px; height: 66px; }
-.action::before { content: ''; position: absolute; inset: -9px -11px -16px; border-radius: 30px; }
+.action::before { content: ''; position: absolute; inset: -9px -7px -16px -11px; border-radius: 30px; }
 .action .medaillon { position: absolute; }
 .action > i { position: absolute; inset: 22%; }
 .action small { position: absolute; left: 50%; top: calc(100% - 9px); transform: translateX(-50%); padding: 3px 9px 4px; border-radius: 4px; background: linear-gradient(#fbf2dc, #ecd9ad); box-shadow: 0 0 0 1.5px #6d4526, 0 2px 4px rgba(5, 15, 10, .4); color: #3a2312; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
@@ -916,9 +960,8 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
   .ui:not(.debout) .titre p { margin-top: 6px; font-size: 14px; }
   .ui .gros { min-height: 50px; font-size: 24px; }
   .ui:not(.debout) .manche { bottom: calc(var(--sb) + 18px); }
-  .ui:not(.debout) .echange { bottom: calc(var(--sb) + var(--m) + 32px); }
-  .ui:not(.debout) .avec-cible > .aide:not(.aide-cible, .aide-butin) { bottom: calc(var(--sb) + 152px); }
-  .ui .jeu > .aide.aide-cible, .ui .jeu > .aide.aide-butin { bottom: calc(var(--sb) + var(--m) + 106px); }
+  .ui:not(.debout) { --a: 68px; --ab: calc(var(--sb) + var(--m) + 30px); }
+  .ui:not(.debout) .avec-cible > .aide:not(.aide-cible, .aide-attaque, .aide-butin) { bottom: calc(var(--sb) + 152px); }
 }
 
 /* ───────── Solidité ───────── */

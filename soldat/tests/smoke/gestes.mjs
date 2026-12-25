@@ -30,7 +30,7 @@ export default async function gestes(o) {
   assert.equal(await ev(() => { window.dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem('petit-soldat.partie.0')).gestes?.capitaine; }), 2, 'gardé dans le téléphone');
   dit('pastille et sauvegarde : ok');
   await jusquEcran('menu'); await appuie('.menu .gros', 'Reprendre'); await jusquEcran('jeu');      // quitter l'application met en pause
-  await o.videVus(); await face(undefined, 1);
+  await o.videVus(); await face(undefined, 1); await avance(0.05); await appuie('.attaque');
   await jusque((s, v) => v.some((x) => x.type === 'mob_mort'), 15, 'le capitaine tombe');
   await avance(1); await attends(500); await capture('battu');
   assert.equal(await ev(() => __jeu.state.gestes.capitaine), undefined, 'remis à zéro');

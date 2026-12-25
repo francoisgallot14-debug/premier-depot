@@ -14,6 +14,8 @@ export const SOLDAT = {
   rappelFace: 2,            // « Tu ne lui fais pas face » : au plus toutes les 2 s
   oubliCible: 4,            // après 4 s sans l'utiliser, il repart du loup le plus proche
   porteeCible: 25,          // le bouton « cible suivante » cherche les loups jusqu'à cette distance
+  attaqueCherche: 12,       // le bouton Attaque, sans cible : il prend l'ennemi le plus proche devant nous, jusqu'à cette distance
+  oublieLoin: 40,           // une cible (ou un ami) plus loin que ça n'est plus choisie
   contact: 1.5,             // il ne s'approche pas plus de sa cible, même joystick poussé vers elle
   cadence: 1.4,             // une attaque automatique toutes les 1,4 s
   degats: [12, 17],         // dégâts d'une attaque automatique (min, max)
@@ -189,6 +191,18 @@ export const RARETES = {
   legendaire: { nom: 'Légendaire', bonus: 22, couleur: '#f0a83c' },
 };
 
+/**
+ * La poursuite : tant qu'on le frappe (ou que lui nous touche), un monstre ne lâche pas, aussi loin qu'on l'emmène : on peut le kiter.
+ * Sans aucun coup d'un côté ni de l'autre pendant `tient` secondes, il redevient comme les autres : il abandonne si on le sème, ou trop loin de chez lui.
+ * Et s'il est seul à toucher, il finit par se lasser aussi (`vain` secondes) : qui court sans frapper s'en sort toujours. Ceux de son groupe restent avec lui. Ce qui saigne, brûle ou empoisonne ne compte pas pour un coup : on peut toujours s'enfuir.
+ * Mais il ne se laisse pas promener pour rien : frappé de loin sans avoir pu toucher personne pendant `reprend` secondes, il retrouve son souffle et sprinte de nouveau.
+ * C'est le moment de le ralentir ou de s'écarter. Un élite ou un chef, lui, ne s'essouffle plus tant qu'il n'a touché personne, et court de plus en plus vite
+ * (`parSeconde`, jusqu'à `gros` en plus), et ses grosses attaques visent là où l'on va (`devine` : 1 = exactement, 0 = là où l'on est).
+ * Tiré depuis un endroit où il ne peut pas venir, il renonce au bout de `bute` secondes : il rentre, et rien ne le touche pendant `renonce` secondes.
+ * Contre lui, courir toujours tout droit ne suffit donc plus : il faut lire le sol, changer de côté, garder un ralenti ou un bond en réserve.
+ */
+export const POURSUITE = { tient: 7, vain: 15, reprend: { normal: 9, elite: 6, chef: 6 }, parSeconde: 0.05, gros: 0.35, devine: 0.9, retour: 0.4, bute: 5, renonce: 6 };   // retour : part de regenRetour quand il rentre et qu'on est resté dehors
+
 /** Un élite ou un chef ne lâche pas pour quelques pas en arrière : il perd ta trace bien plus loin qu'un monstre normal. */
 export const GROS = { laisse: 46, semeA: 22, semeEn: 5 };
 
@@ -255,6 +269,7 @@ export const RAISONS = {
   recharge: 'Pas encore prêt',
   pas_appris: 'Tu ne connais pas encore ce sort',
   sans_cible: 'Touche un ennemi d’abord',
+  ami: 'C’est un ami',
   trop_pres: 'Trop près',
   trop_loin: 'Trop loin',
   pas_en_face: 'Tu ne lui fais pas face',

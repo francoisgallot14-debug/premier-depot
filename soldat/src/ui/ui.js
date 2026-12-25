@@ -1,4 +1,4 @@
-// L'interface : cadres, barre de sorts, joysticks dessinés, quêtes suivies, boussole, bouton d'action, écrans.
+// L'interface : cadres (soi, l'ennemi ou l'ami choisi), bouton Attaque, barre de sorts, joysticks dessinés, quêtes suivies, boussole, bouton d'action, écrans.
 // Elle lit l'état du jeu et n'écrit dans la page que quand une valeur affichée change.
 // Elle ne connaît aucune règle : tout vient de src/core (voir REGLES).
 import * as coeur from '../core/index.js';
@@ -34,7 +34,10 @@ const ORDRE_EFFETS = ['etourdi', 'racine', 'gele', 'mur', 'ralenti', 'marque', '
  * @param {{
  *   regles?: object,                     voir REGLES
  *   onSpell: (id:string) => {ok:boolean, code?:string, reason?:string},
+ *   onAttaque?: () => {ok:boolean, reason?:string},   le bouton Attaque : l'allume ou l'éteint (basculeAttaque du cœur)
  *   onNextTarget?: () => boolean, onReleaseTarget?: () => void,
+ *   onParle?: (id) => void,              on parle à l'ami choisi en touchant son cadre : à montrer à l'image
+ *   vues?: {id, nom}[], vue?: () => string, onVue?: (id:string) => void,   les vues de la caméra, celle du moment, en choisir une ; sans elles, ni bouton ni réglage
  *   onInteract?: (quoi) => any,          remplace interagit(state) du cœur ; doit renvoyer la même chose
  *   onZone?: (id) => any,                derrière le rideau, juste après changeZone : refaire la 3D (peut être async)
  *   onSac?: () => void,                  « Sac » dans le tiroir : ouvrir la fiche
@@ -96,10 +99,24 @@ export function createUi(root, on = {}) {
     </div>`);
   const lacher = bouton('rond lacher', 'Lâcher la cible', icones.iconeFermer());
   cible.append(lacher);
+  // ───────────────────────── Cadre de l'ami choisi : à la même place que celui de l'ennemi, en vert, sans barre de vie ─────────────────────────
+  const ami = el('div', 'cadre cible ami', { role: 'group', 'aria-label': 'La personne choisie' });
+  const amiParle = bouton('ami-parle', 'Parler', `
+    <span class="portrait"><span class="peint"></span></span>
+    <span class="corps"><span class="nom"></span><span class="ruban-ami"></span><span class="puce portee"></span></span>`);
+  const quitter = bouton('rond lacher', 'Ne plus le choisir', icones.iconeFermer());
+  ami.append(amiParle, quitter);
+  // ───────────────────────── Bouton Attaque ─────────────────────────
+  // il reste allumé tant qu'on ne le touche pas encore : éteint, « frappe », « loin » ou « tourne » (allumé, mais ça ne peut pas frapper)
+  const attaque = bouton('attaque', 'Attaque', `<span class="onde"></span><span class="reste"><i class="d">${icones.demiAnneau()}</i><i class="g">${icones.demiAnneau()}</i></span>
+    <span class="medaillon">${icones.medaillonAttaque()}<span class="dessin"></span></span><span class="fleche avance">${icones.flecheAvance()}</span><span class="fleche tourne">${icones.flecheTourne()}</span><small></small>`);
+  // la vue de la caméra : un petit bouton sous le menu, son nom s'affiche un instant
+  const vues = on.vues || [], btnVue = bouton('rond btn-vue', 'Changer de vue', icones.iconeVue()), nomVue = el('b', 'vue-nom', { role: 'status' });
+  btnVue.hidden = vues.length < 2;
   // à droite, sous le pouce : passer à l'ennemi suivant
   const echange = bouton('echange', 'Cible suivante', `<span class="medaillon">${icones.medaillonCible()}</span>`);
   const tiroir = createTiroir(ouvrePage);
-  jeu.append(cadre, cible, tiroir.tiroir, tiroir.bouton, echange);
+  jeu.append(cadre, cible, ami, nomVue, btnVue, tiroir.tiroir, tiroir.bouton, echange, attaque);
   // un doigt posé ailleurs referme le tiroir
   addEventListener('pointerdown', (e) => { if (tiroir.ouvert && !tiroir.tiroir.contains(e.target) && !tiroir.bouton.contains(e.target)) tiroir.bascule(false); }, { signal: stop.signal, capture: true });
 
@@ -167,7 +184,8 @@ export function createUi(root, on = {}) {
   const metXp = memo((v) => { remplitXp.style.transform = `translateX(${v / 10 - 100}%)`; });
   const labelXp = memo((v) => barreXp.setAttribute('aria-label', v));
   // cible
-  const cibleVisible = memo((v) => { cible.classList.toggle('visible', v); jeu.classList.toggle('avec-cible', v); cible.inert = !v; });
+  const enHaut = memo((v) => { jeu.classList.toggle('avec-cible', v !== ''); });        // un cadre est affiché : le suivi et les aides descendent
+  const cibleVisible = memo((v) => { cible.classList.toggle('visible', v); cible.inert = !v; });
   const cibleMorte = classe(cible, 'morte');
   const malTourne = classe(cible, 'mal-tourne'), aPortee = classe(cible, 'a-portee'), porteeTxt = texte(un(cible, '.portee')), dangerTxt = texte(un(cible, '.danger'));
   const nomCible = texte(un(cible, '.nom')), gradeCible = memo((v) => { const g = un(cible, '.grade'); g.textContent = v || ''; g.hidden = !v; });
@@ -180,6 +198,26 @@ export function createUi(root, on = {}) {
   const gestesCible = memo((n) => { const g = un(cible, '.sait'); g.innerHTML = n ? `<span class="puce"><i>Tu connais ses gestes</i><i>Gestes</i>${nb}<b>▲${n}</b></span>` : ''; g.setAttribute('aria-label', n ? `Tu connais ses gestes, ${n} sur ${R.GESTES.max}` : ''); });
   const especeCible = memo((v) => { un(cible, '.peint').innerHTML = icones.portraitMob(v); });
   cibleVisible(false);
+  // ami
+  const amiVisible = memo((v) => { ami.classList.toggle('visible', v); ami.inert = !v; }), amiPres = classe(ami, 'a-portee');
+  const nomAmi = texte(un(ami, '.nom')), roleAmi = texte(un(ami, '.ruban-ami')), porteeAmi = texte(un(ami, '.portee'));
+  const imageAmi = memo((id) => {
+    const cadreAmi = un(ami, '.peint');
+    cadreAmi.innerHTML = icones.portraitInconnu();
+    if (id) Promise.resolve(on.portraitPnj?.(id)).then((url) => { if (url && amiId === id) cadreAmi.innerHTML = `${icones.cadreVide()}<img alt="" src="${propre(url)}">`; }).catch(() => {});
+  });
+  let amiId = null;
+  amiVisible(false);
+  // attaque
+  const armeAttaque = memo((c) => { un(attaque, '.dessin').innerHTML = icones.motifArme(c); });
+  const motAttaque = texte(un(attaque, 'small')), coteAttaque = memo((v) => { attaque.dataset.cote = v; });
+  const MOTS_ATTAQUE = { eteint: 'Attaque', frappe: 'Attaque', loin: 'Trop loin', tourne: 'Tourne-toi' };
+  const etatAttaque = memo((v) => {
+    attaque.dataset.etat = v;
+    motAttaque(MOTS_ATTAQUE[v]);
+    attaque.setAttribute('aria-pressed', String(v !== 'eteint'));
+    attaque.setAttribute('aria-label', { eteint: 'Attaque, éteinte', frappe: 'Attaque, allumée', loin: 'Attaque, allumée, trop loin', tourne: 'Attaque, allumée, pas en face' }[v]);
+  });
 
   // ───────────────────────── Boussole, quêtes suivies, bouton d'action ─────────────────────────
   const boussole = createBoussole();
@@ -459,6 +497,56 @@ export function createUi(root, on = {}) {
   });
 
   auToucher(lacher, () => on.onReleaseTarget?.());
+  auToucher(quitter, () => on.onReleaseTarget?.());
+  auToucher(amiParle, parleAmi);
+  auToucher(btnVue, vueSuivante);
+  const rebond = (b, creux = 0.88) => joue(b, [{ transform: `scale(${creux})` }, { transform: 'scale(1.05)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' });
+  const attente = horloge(un(attaque, '.reste .d svg'), un(attaque, '.reste .g svg'), null);      // ce qui reste avant le prochain coup
+  let attaqueT = -1e9, coupMax = 0, coupAvant = 0;
+  /** Le bouton Attaque (doigt ou barre d'espace) : il s'allume, il s'éteint, ou il dit pourquoi il refuse. */
+  function pressAttaque() {
+    if (ecran !== 'jeu' || !dernier) return null;
+    const allume = dernier.hero.attaque, res = on.onAttaque?.() || { ok: false };
+    rebond(attaque);
+    if (res.ok) {
+      if (allume) aideFaite('attaque');                  // allumée puis éteinte : tout est compris
+      else un(attaque, '.onde').animate([{ opacity: 0.95, transform: 'scale(.92)' }, { opacity: 0, transform: 'scale(1.5)' }], { duration: 380, easing: 'cubic-bezier(.15,.7,.3,1)' });
+      cacheRaison();
+    } else {
+      secoue(attaque, 6, 300);
+      if (res.reason) dit(res.reason);
+    }
+    force = true;
+    return res;
+  }
+  // dès que le doigt se pose, comme les sorts
+  attaque.addEventListener('pointerdown', (e) => { if (e.button) return; if (e.cancelable) e.preventDefault(); attaqueT = e.timeStamp; attaque.classList.add('appui'); pressAttaque(); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) attaque.addEventListener(t, () => attaque.classList.remove('appui'));
+  attaque.addEventListener('click', (e) => { if (e.timeStamp - attaqueT > 700) pressAttaque(); });      // lecteur d'écran
+  /** Toucher le cadre d'un ami : on lui parle si on est assez près. */
+  function parleAmi() {
+    const p = ecran === 'jeu' && dernier?.hero.alive ? R.getAmi(dernier) : null;
+    if (!p) return;
+    if (devant?.type === 'pnj' && devant.id === p.id) { agit(); return; }
+    if (Math.hypot(p.x - dernier.hero.x, p.z - dernier.hero.z) > R.MONDE.portee.pnj) { dit('Approche-toi pour lui parler'); return; }
+    const ecoute = !!R.attendParole(dernier, p.id);      // autre chose est plus près de nous : c'est quand même à lui qu'on parle
+    on.onParle?.(p.id);
+    parle({ ...R.dialogue(dernier, p.id), ecoute });
+    lentT = -1;
+  }
+
+  // ───────────────────────── La vue ─────────────────────────
+  let vueAnim = null;
+  /** Le petit bouton (ou V) : la vue suivante, et son nom à côté. */
+  function vueSuivante() {
+    if (ecran !== 'jeu' || vues.length < 2) return;
+    const v = vues[(vues.findIndex((x) => x.id === on.vue?.()) + 1) % vues.length];
+    on.onVue?.(v.id);
+    rebond(btnVue, 0.8);
+    nomVue.textContent = `Vue${nb}: ${v.nom}`;
+    vueAnim?.cancel();
+    vueAnim = nomVue.animate([{ opacity: 0, transform: 'translateX(8px)' }, { opacity: 1, transform: 'none', offset: 0.07 }, { opacity: 1, transform: 'none', offset: 0.85 }, { opacity: 0, transform: 'none' }], { duration: 2000 });
+  }
   let echangeT = -1e9;                                   // dès que le doigt se pose : en plein combat, chaque instant compte
   const suivante = (e) => {
     if (ecran !== 'jeu' || e.timeStamp - echangeT < 60) return;
@@ -479,10 +567,11 @@ export function createUi(root, on = {}) {
     marcher: { texte: `Joystick gauche${nb}:<br>avance, recule, pas de côté`, quand: () => true },
     tourner: { texte: `Joystick droit${nb}:<br>tourne et regarde autour de toi`, quand: () => true },
     face: { texte: `Joystick droit${nb}:<br>tourne-toi vers l’ennemi`, tant: 6, quand: () => deDos },
-    approche: { texte: `Approche et fais-lui face${nb}:<br>les coups partent d’eux-mêmes`, tant: 9, quand: () => !!moment.loup && !moment.aPortee },
+    attaque: { texte: 'Appuie sur Attaque pour frapper,<br>appuie encore pour arrêter', tant: 9, quand: () => !!moment.loup },
+    approche: { texte: `Approche et fais-lui face${nb}:<br>tes coups partent alors tout seuls`, tant: 9, quand: () => !!moment.loup && moment.attaque && !moment.aPortee },
     sort: { texte: 'Touche un sort pour le lancer', tant: 9, quand: () => moment.combat },
     cible: { texte: 'Ce bouton passe<br>à l’ennemi suivant', tant: 7, quand: () => moment.combat && !!moment.loup && moment.autour > 1 },
-    loup: { texte: 'Touche un ennemi<br>pour le viser', tant: 7, quand: () => !moment.loup && moment.vu && (moment.proche < 15 || moment.chasse) },
+    loup: { texte: 'Touche un ennemi<br>pour le choisir', tant: 7, quand: () => !moment.loup && moment.vu && (moment.proche < 15 || moment.chasse) },
     butin: { texte: 'Touche Ramasser<br>pour prendre ton butin', tant: 7, quand: () => devant?.type === 'butin' },
     mieux: { texte: 'Tu as trouvé un meilleur objet.<br>Ouvre le menu, puis Sac.', tant: 8, calme: true, quand: () => trouveMieux },
     talent: { texte: 'Tu as un point de talent.<br>Ouvre le menu, puis Talents.', tant: 8, calme: true, quand: () => dernier.hero.points > 0 },
@@ -493,7 +582,7 @@ export function createUi(root, on = {}) {
   const aides = Object.fromEntries(Object.entries(AIDES).map(([id, a]) => [id, el('div', `aide aide-${id}`, {}, `${id === 'loup' ? icones.iconeMain() : ''}<span>${a.texte}</span>`)]));
   const faites = new Set(on.aides || []);
   /** Ce que les aides regardent, relu à chaque passage. */
-  const moment = { loup: null, aPortee: false, combat: false, vu: false, proche: Infinity, autour: 0, chasse: false };
+  const moment = { loup: null, attaque: false, aPortee: false, combat: false, vu: false, proche: Infinity, autour: 0, chasse: false };
   let aide = null, tenue = 0, repit = AIDE.calme, aideT = 0, marche = 0, vire = 0, deDos = false, trouveMieux = false;
   for (const id in aides) if (id !== 'sort' && id !== 'fiche') jeu.append(aides[id]);      // ces deux-là vivent dans la barre
   const montre = memo((nom) => {
@@ -502,6 +591,7 @@ export function createUi(root, on = {}) {
     manches.droite.e.classList.toggle('invite', nom === 'tourner' || nom === 'face');
     barre.classList.toggle('invite', nom === 'sort');
     echange.classList.toggle('invite', nom === 'cible');
+    attaque.classList.toggle('invite', nom === 'attaque');
     tiroir.bouton.classList.toggle('invite', nom === 'mieux' || nom === 'talent');
     tiroir.tiroir.dataset.montre = { mieux: 'sac', talent: 'talents' }[nom] || '';
   });
@@ -514,9 +604,9 @@ export function createUi(root, on = {}) {
   function choisisAide(state, loup, dist, loupVu, portee) {
     const h = state.hero, dt = Math.max(0, Math.min(0.2, state.time - aideT));
     aideT = state.time;
-    moment.loup = loup; moment.combat = h.inCombat; moment.vu = loupVu;
+    moment.loup = loup; moment.attaque = h.attaque; moment.combat = h.inCombat; moment.vu = loupVu;
     moment.aPortee = !!loup && dist <= portee && R.faitFace(state);
-    // le geste n'éteint que l'aide qu'on lit : une cible venue toute seule n'apprend pas à viser
+    // le geste n'éteint que l'aide qu'on lit : une cible venue toute seule n'apprend pas à choisir
     if (loup && aide === 'loup') aideFaite('loup');
     if (moment.aPortee && aide === 'approche') aideFaite('approche');
     if (moment.aPortee || !loup) deDos = false;
@@ -562,6 +652,7 @@ export function createUi(root, on = {}) {
 
   const pause = createPause({
     quality: on.quality, onQuality: on.onQuality, signal: stop.signal, onReprend: () => fermeMenu(),
+    vues, vue: on.vue, onVue: on.onVue,
     onRestart: on.onRestart && (() => { va('jeu'); on.onRestart(); }), onTitre: on.onTitre, onCopie: on.onCopie,
   });
 
@@ -666,7 +757,7 @@ export function createUi(root, on = {}) {
     if (ECRANS[nom] && avant) veille(ECRANS[nom], nom === 'mort' ? 600 : 300);     // un double toucher n'agit pas sur l'écran qui s'ouvre
     if (nom !== 'jeu') { cacheRaison(); fermeSort(); repos(); tiroir.bascule(false); for (const s of sorts) s.b.classList.remove('appui'); appuis.clear(); }
     if (nom === 'titre' || nom === 'mort') montre(null);
-    if (nom !== 'menu') pause.pasSur();
+    if (nom !== 'menu') pause.pasSur(); else pause.relisVue();
     if (avant === 'carnet') carnet.quitte();
     annonces.gele(nom !== 'jeu' && nom !== 'zone');
     // le clavier arrive sur le bon bouton ; en jeu, plus rien n'est sélectionné
@@ -877,7 +968,9 @@ export function createUi(root, on = {}) {
 
     // cible
     const portee = R.porteeAuto(h), mobs = state.mobs;
-    const loup = R.getTarget(state), d = R.targetDistance(state);
+    const loup = R.getTarget(state), d = R.targetDistance(state), pnj = loup ? null : R.getAmi(state);
+    if (pnj) { cibleId = null; adieu = 0; cibleVisible(false); }      // un ami prend la place de l'ennemi, sans attendre
+    const pres = !!loup && d <= portee, ok = pres && R.faitFace(state);
     if (loup) {
       const neuf = loup.id !== cibleId;
       if (neuf) {
@@ -896,7 +989,6 @@ export function createUi(root, on = {}) {
       pvCible.met(loup.hp, loup.maxHp, neuf);
       if (loup.hp < cibleHp - 0.5) secoue(portraitC, 3, 200);
       cibleHp = loup.hp;
-      const pres = d <= portee, ok = pres && R.faitFace(state);
       aPortee(ok); malTourne(pres && !ok);
       if (Math.abs(d - metres) > 0.6) metres = d;       // le chiffre ne tremble pas entre deux valeurs
       porteeTxt(ok ? 'À portée' : pres ? 'Pas en face' : `Trop loin · ${Math.round(metres)}${nb}m`);
@@ -910,6 +1002,27 @@ export function createUi(root, on = {}) {
         if (!adieu) { adieu = 1; pvCible.met(0, w.maxHp, false); cibleMorte(true); effetsCible(null); aPortee(false); malTourne(false); porteeTxt('Vaincu'); dangerTxt(''); }
       } else { cibleId = null; adieu = 0; cibleVisible(false); }
     }
+    if (pnj) {
+      const loin = Math.hypot(pnj.x - h.x, pnj.z - h.z), parlable = loin <= R.MONDE.portee.pnj;
+      if (pnj.id !== amiId) { amiId = pnj.id; imageAmi(pnj.id); metres = loin; joue(un(ami, '.portrait'), [{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 260, easing: 'ease-out' }); }
+      nomAmi(pnj.nom); roleAmi((pnj.role || '').split(',')[0]);        // « Commande le Guet, une jambe dans le plâtre » : le début suffit ici
+      if (Math.abs(loin - metres) > 0.6) metres = loin;
+      porteeAmi(parlable ? 'Parle-lui' : `À ${Math.round(metres)}${nb}m`);
+      amiPres(parlable);
+    } else amiId = null;
+    amiVisible(!!pnj);
+    enHaut(pnj ? 'ami' : cible.classList.contains('visible') ? 'ennemi' : '');
+
+    // le bouton Attaque
+    armeAttaque(h.classe);
+    etatAttaque(!h.attaque || !loup ? 'eteint' : ok ? 'frappe' : pres ? 'tourne' : 'loin');
+    if (h.attaque && loup) {
+      const cote = R.angleDiff(h.yaw, Math.atan2(loup.x - h.x, loup.z - h.z));
+      if (Math.abs(cote) < 2.8) coteAttaque(cote > 0 ? 'gauche' : 'droite');       // juste derrière nous, la flèche n'hésite pas
+    }
+    if (h.swingCd > coupAvant + 0.02) coupMax = h.swingCd;
+    coupAvant = h.swingCd;
+    attente.suis(h.attaque && h.swingCd > 0 ? coupMax - h.swingCd : -1, avance, coupMax);
 
     // sorts
     for (const s of sorts) {
@@ -964,6 +1077,7 @@ export function createUi(root, on = {}) {
       case 'loot_take': aideFaite('butin');              // sans « break » : c'est aussi un objet de plus
       case 'coffre_ouvert': tiroir.pastille('sac', true); noteTrouvaille(e.objets, state); break;
       case 'pas_en_face': deDos = true; break;
+      case 'swing': if (e.kind === 'auto') joue(un(attaque, '.dessin'), [{ transform: 'none' }, { transform: 'rotate(-24deg) scale(1.1)', offset: 0.3 }, { transform: 'rotate(16deg) scale(1.04)', offset: 0.55 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' }); break;
       case 'hero_death': lecon.hidden = true; break;
       case 'gestes': lecon.hidden = false; lecon.innerHTML = `${e.crans > 1 ? 'Tu lis de mieux en mieux ses gestes.' : 'Tu commences à lire ses gestes.'} <b>▲${e.crans}</b><small>${propre(e.nom)}${nb}: la prochaine fois, tu frapperas plus fort et tu encaisseras mieux.</small>`; break;
       default:
@@ -982,6 +1096,8 @@ export function createUi(root, on = {}) {
     onEvent,
     /** Lance un sort comme si on touchait son bouton (index 0-5 ou nom). */
     pressSpell,
+    /** Le bouton Attaque (barre d'espace), la vue suivante (V). */
+    pressAttack: pressAttaque, nextView: vueSuivante,
     /** Le bouton d'action (touche E). */
     interact: agit,
     /** Joysticks : `stick.zone` et `stick.draw` se branchent sur createTouch. */

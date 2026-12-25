@@ -2,13 +2,13 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
-import { createCameraRig, CAMERA } from '../src/render/camera.js';
+import { createCameraRig, CAMERA, VUES, VUE_PAR_DEFAUT } from '../src/render/camera.js';
 import { pickWolf } from '../src/render/picking.js';
 import { groundHeight, angleDiff, createRng, createMap, SOLDAT } from '../src/core/index.js';
 
 const MAP = { height: groundHeight };
 const PLAT = { height: () => 0 };
-const PAYSAGE = [844, 390], PORTRAIT = [390, 844];
+const PAYSAGE = [844, 390], PORTRAIT = [390, 844], TOUTES = VUES.map((v) => v.id);
 const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg || ''} ${a} ≠ ${b} (±${eps})`);
 const clampAbs = (v, m) => Math.max(-m, Math.min(m, v));
 
@@ -20,9 +20,10 @@ function fake(hero = {}, wolves = [], map = PLAT) {
     wolves: wolves.map((w, i) => ({ id: i + 1, mode: 'chase', size: 1, ...w })),
   };
 }
-function setup([w, h] = PAYSAGE, map = PLAT, opts = {}) {
-  const camera = new PerspectiveCamera(50, w / h, 0.1, 200);
-  return { camera, rig: createCameraRig(camera, map, { reduced: true, ...opts }) };
+function setup([w, h] = PAYSAGE, map = PLAT, { vue = VUE_PAR_DEFAUT, ...opts } = {}) {
+  const camera = new PerspectiveCamera(50, w / h, 0.1, 200), rig = createCameraRig(camera, map, { reduced: true, ...opts });
+  rig.choisitVue(vue);
+  return { camera, rig };
 }
 const run = (rig, state, sec, fps, _, each) => {
   for (let i = 0; i < Math.round(sec * fps); i++) { each?.(i / fps, 1 / fps); rig.update(1 / fps, state); }
@@ -192,11 +193,11 @@ describe('joystick droit, haut et bas', () => {
 
 describe('limites', () => {
   test('hauteur, zoom, et jamais sous le sol', () => {
-    for (const size of [PAYSAGE, PORTRAIT]) {
-      const { rig, camera } = setup(size, MAP);
+    for (const size of [PAYSAGE, PORTRAIT]) for (const vue of TOUTES) {
+      const { rig, camera } = setup(size, MAP, { vue }), loin = CAMERA.vues[vue].distMax;
       const s = fake({}, [], MAP), rng = createRng(11);
       rig.snap(s);
-      for (let i = 0; i < 4000; i++) {
+      for (let i = 0; i < 2000; i++) {
         if (i % 10 === 0) rig.drag(rng.range(-300, 300), rng.range(-300, 260));
         if (i % 25 === 0) rig.zoom(rng.range(0.4, 2.2));
         rig.incline(rng.range(-1, 1), 1 / 60);
@@ -205,28 +206,31 @@ describe('limites', () => {
         const c = camera.position;
         assert.ok(c.y >= groundHeight(c.x, c.z) + 0.3, 'sous le sol');
         assert.ok(rig.pitch >= CAMERA.angleMin * Math.PI / 180 - 1e-6 && rig.pitch <= CAMERA.angleMax * Math.PI / 180 + 1e-6);
-        assert.ok(rig.dist >= 4.5 - 1e-6 && rig.dist <= 13 + 1e-6);
+        assert.ok(rig.dist >= CAMERA.distMin - 1e-6 && rig.dist <= loin + 1e-6);
         assert.ok(Number.isFinite(c.x + c.y + c.z + camera.fov));
       }
     }
   });
   test('le soldat reste bien placé en portrait et en paysage', () => {
-    for (const size of [PAYSAGE, PORTRAIT]) {
-      const { rig, camera } = setup(size);
+    // sa taille à l'écran, vue par vue, en pixels : [couché, debout] ; de très haut, on voit surtout ses épaules
+    const taille = { proche: [85, 105], haute: [55, 68], tres_haute: [36, 42], ciel: [18, 22] };
+    for (const [k, size] of [PAYSAGE, PORTRAIT].entries()) for (const vue of TOUTES) {
+      const { rig, camera } = setup(size, PLAT, { vue });
       const s = fake();
       rig.snap(s);
       run(rig, s, 1, 60);
       const feet = screen(camera, 0, 0, 0), head = screen(camera, 0, 1.75, 0);
       near(feet.x, 0, 1e-6);
-      assert.ok(feet.y > -0.62 && head.y < 0.35, `pieds ${feet.y}, tête ${head.y}`);
+      // un peu sous le milieu pour voir devant lui, et jamais sous les joysticks ni les sorts
+      assert.ok(feet.y > (vue === 'proche' ? -0.62 : k ? -0.4 : -0.5) && feet.y < 0 && head.y < 0.35, `${vue} : pieds ${feet.y}, tête ${head.y}`);
       const px = ((head.y - feet.y) / 2) * size[1];
-      assert.ok(px > 85 && px < 190, `soldat : ${px.toFixed(0)} px`);
-      assert.ok(visible(camera, { x: 0, z: 14 }), 'un loup à 14 m devant se voit');
+      assert.ok(px > taille[vue][k] && px < 190, `${vue} ${size} : soldat de ${px.toFixed(0)} px`);
+      assert.ok(visible(camera, { x: 0, z: 14 }), `${vue} ${size} : un loup à 14 m devant se voit`);
     }
   });
   test('mort : le corps couché est entier dans l’image', () => {
-    for (const taille of [PAYSAGE, PORTRAIT]) for (const yaw of [0, 1.6, 3.1, -1.6]) {
-      const { rig, camera } = setup(taille);
+    for (const vue of TOUTES) for (const taille of [PAYSAGE, PORTRAIT]) for (const yaw of [0, 1.6, 3.1, -1.6]) {
+      const { rig, camera } = setup(taille, PLAT, { vue });
       const s = fake({ yaw }), h = s.hero;
       rig.snap(s); run(rig, s, 0.5, 60);
       h.alive = false; run(rig, s, 4, 60);
@@ -239,19 +243,26 @@ describe('limites', () => {
   test('ce que le joueur a choisi survit à une porte, à la mort et au titre', () => {
     const { rig, camera } = setup(PORTRAIT), s = fake();
     rig.snap(s);
-    assert.deepEqual(rig.reglages, { hauteur: null, zooms: [1, 1] });
+    assert.deepEqual(rig.reglages, { vue: 'haute', hauteur: null, zooms: [1, 1] });
+    rig.choisitVue('tres_haute'); run(rig, s, 3, 60);
     rig.incline(-1, 0.25); rig.zoom(0.7); run(rig, s, 2, 60);
     const vu = [rig.pitch, rig.dist];
     const memes = (r, quand) => { near(r.pitch, vu[0], 1e-3, `${quand} : hauteur`); near(r.dist, vu[1], 1e-3, `${quand} : distance`); };
     rig.snap(s); memes(rig, 'relevé');
     rig.orbit(true); run(rig, s, 1, 60); rig.orbit(false); run(rig, s, 4, 60); memes(rig, 'après le titre');
     const garde = JSON.parse(JSON.stringify(rig.reglages)), autre = createCameraRig(camera, PLAT).reprend(garde);
-    autre.snap(s); memes(autre, 'autre zone');
+    autre.snap(s); memes(autre, 'autre zone'); assert.equal(autre.vue, 'tres_haute');
     // un réglage abîmé ne casse rien
-    for (const r of [null, {}, { hauteur: 'x', zooms: 3 }, { hauteur: NaN, zooms: [null, Infinity] }, { hauteur: 99, zooms: [-5, 1e9] }]) {
+    for (const r of [null, {}, 'x', { vue: 'haute', hauteur: 'x', zooms: 3 }, { vue: 'proche', hauteur: NaN, zooms: [null, Infinity] }, { vue: 'ciel', hauteur: 99, zooms: [-5, 1e9] }, { vue: 'toString', zooms: [2, 2] }, { vue: 7 }]) {
       const c = createCameraRig(camera, PLAT).reprend(r); c.snap(s); c.update(1 / 60, s);
-      assert.ok(Number.isFinite(c.pitch + c.dist) && c.dist >= CAMERA.distMin - 1e-6 && c.dist <= CAMERA.distMax + 1e-6);
+      assert.ok(TOUTES.includes(c.vue) && Number.isFinite(c.pitch + c.dist) && c.dist >= CAMERA.distMin - 1e-6 && c.dist <= CAMERA.vues[c.vue].distMax + 1e-6);
     }
+  });
+  test('les réglages d’avant les vues sont oubliés une fois : le joueur découvre la vue haute', () => {
+    const { rig } = setup(PORTRAIT), s = fake();
+    rig.reprend({ hauteur: 0.3, zooms: [0.8, 0.7] }).snap(s);
+    assert.deepEqual(rig.reglages, { vue: VUE_PAR_DEFAUT, hauteur: null, zooms: [1, 1] });
+    near(rig.dist, CAMERA.vues.haute.portrait.dist, 1e-6);
   });
   test('regarder le ciel est un geste : on ne le retrouve ni après une porte, ni relevé, ni le lendemain', () => {
     const { rig, camera } = setup(PAYSAGE), s = fake();
@@ -266,7 +277,7 @@ describe('limites', () => {
     rig.snap(s); rig.zoom(3); run(rig, s, 2, 60);
     near(rig.dist, CAMERA.distMin, 1e-3);
     camera.aspect = PAYSAGE[0] / PAYSAGE[1]; run(rig, s, 3, 60);
-    near(rig.dist, CAMERA.paysage.dist, 1e-3);
+    near(rig.dist, CAMERA.vues[rig.vue].paysage.dist, 1e-3);
     camera.aspect = PORTRAIT[0] / PORTRAIT[1]; run(rig, s, 3, 60);
     near(rig.dist, CAMERA.distMin, 1e-3);
   });
@@ -305,6 +316,78 @@ describe('limites', () => {
   });
 });
 
+describe('les quatre vues', () => {
+  /** Le sol qu'on voit devant lui, sur les côtés et derrière lui, en mètres (au plus 60). */
+  const etendue = (camera) => {
+    const jusque = (x, z) => { let d = 0; while (d < 60) { const p = screen(camera, x * d, 0, z * d); if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || p.z > 1) break; d += 0.25; } return d; };
+    return { devant: jusque(0, 1), cote: jusque(1, 0), derriere: jusque(0, -1) };
+  };
+  test('la liste est celle que l’interface montre, dans l’ordre, et chacune a ses chiffres', () => {
+    assert.deepEqual(VUES, [{ id: 'proche', nom: 'Proche' }, { id: 'haute', nom: 'Haute' }, { id: 'tres_haute', nom: 'Très haute' }, { id: 'ciel', nom: 'Du ciel' }]);
+    assert.deepEqual(Object.keys(CAMERA.vues), TOUTES); assert.equal(VUE_PAR_DEFAUT, 'haute');
+    const { rig } = setup(); assert.equal(rig.vue, 'haute');
+    assert.equal(rig.choisitVue('nulle part'), 'haute', 'une vue inconnue ne change rien');
+  });
+  test('chaque vue est plus haute que la précédente et montre plus loin sur les côtés ; toutes montrent plus devant que derrière', () => {
+    for (const taille of [PAYSAGE, PORTRAIT]) {
+      let avant = null;
+      for (const vue of TOUTES) {
+        const { rig, camera } = setup(taille, PLAT, { vue });
+        rig.snap(fake());
+        const e = { ...etendue(camera), oeil: camera.position.y };
+        assert.ok(e.devant >= 14 && e.devant > e.derriere, `${vue} ${taille} : ${JSON.stringify(e)}`);
+        if (avant) assert.ok(e.oeil > avant.oeil + 3 && e.cote > avant.cote * 1.1, `${vue} ${taille} : ${JSON.stringify(e)} après ${JSON.stringify(avant)}`);
+        avant = e;
+      }
+    }
+  });
+  test('on passe de l’une à l’autre en douceur, même en plein combat, et on y est en moins de deux secondes', () => {
+    for (const taille of [PAYSAGE, PORTRAIT]) for (const de of TOUTES) for (const a of TOUTES) {
+      if (de === a) continue;
+      const { rig, camera } = setup(taille, PLAT, { vue: de }), s = fake({ targetId: 1, inCombat: true, speed: 0 }, [{ x: 0, z: 1.8 }]);
+      rig.snap(s); run(rig, s, 3, 60);
+      let p = camera.position.clone(), q = camera.quaternion.clone(), pas = 0, tour = 0;
+      rig.choisitVue(a);
+      run(rig, s, 1.8, 60, undefined, () => { pas = Math.max(pas, camera.position.distanceTo(p)); tour = Math.max(tour, camera.quaternion.angleTo(q)); p.copy(camera.position); q.copy(camera.quaternion); });
+      assert.equal(rig.vue, a);
+      assert.ok(pas < 0.75 && tour < 0.045, `${de} → ${a} : ${pas.toFixed(2)} m et ${tour.toFixed(3)} rad en une image`);
+      const pile = createCameraRig(new PerspectiveCamera(50, taille[0] / taille[1], 0.1, 200), PLAT, { reduced: true }); pile.choisitVue(a); pile.snap(s); run(pile, s, 3, 60);
+      near(rig.dist, pile.dist, 0.25, `${de} → ${a} : recul`); near(rig.pitch, pile.pitch, 0.05, `${de} → ${a} : hauteur`);
+    }
+  });
+  test('choisir une vue remet sa hauteur et son zoom ; ce qu’on règle ensuite part d’elle', () => {
+    const { rig } = setup(PORTRAIT), s = fake(), V = CAMERA.vues;
+    rig.snap(s); rig.incline(1, 0.2); rig.zoom(1.4); run(rig, s, 2, 60);
+    rig.choisitVue('ciel'); run(rig, s, 3, 60);
+    near(rig.pitch, V.ciel.angle * Math.PI / 180, 1e-3); near(rig.dist, V.ciel.portrait.dist, 1e-2);
+    rig.zoom(0.9); rig.incline(1, 0.2); run(rig, s, 2, 60);
+    near(rig.dist, V.ciel.portrait.dist / 0.9, 1e-2); near(rig.pitch, V.ciel.angle * Math.PI / 180 - 0.2 * CAMERA.incline, 1e-3);
+    rig.choisitVue('ciel'); run(rig, s, 3, 60); near(rig.dist, V.ciel.portrait.dist, 1e-2, 'la même encore : on la retrouve comme au début');
+  });
+  test('les vues hautes ne bougent jamais d’elles-mêmes au combat : ni au corps à corps, ni dans une meute, ni devant un géant', () => {
+    for (const taille of [PAYSAGE, PORTRAIT]) for (const vue of ['haute', 'tres_haute', 'ciel']) for (const meute of [[{ x: 0, z: 1.8 }], [{ x: 2, z: 1 }, { x: 2, z: 2 }, { x: 1.5, z: -1 }], [{ x: 0, z: 3, espece: 'vouivre', size: 1.6 }]]) {
+      const { rig, camera } = setup(taille, PLAT, { vue }), s = fake({ speed: 0 }, meute);
+      s.wolves.forEach((w) => { w.mode = 'idle'; });
+      rig.snap(s); run(rig, s, 1, 60);
+      const p = camera.position.clone(), q = camera.quaternion.clone();
+      Object.assign(s.hero, { targetId: 1, inCombat: true }); s.wolves.forEach((w) => { w.mode = 'chase'; });
+      run(rig, s, 4, 60);
+      assert.ok(camera.position.distanceTo(p) < 1e-3 && camera.quaternion.angleTo(q) < 1e-3, `${vue} : ${camera.position.distanceTo(p).toFixed(2)} m`);
+    }
+  });
+  test('la conversation se cadre pareil depuis toutes les vues, et rend la vue', () => {
+    let modele = null;
+    for (const vue of TOUTES) {
+      const { rig, camera } = setup(PORTRAIT, PLAT, { vue }), s = fake({ speed: 0 });
+      rig.snap(s); run(rig, s, 0.5, 60);
+      const avant = camera.position.clone();
+      rig.parle({ x: 0, z: 1.5 }, s.hero); run(rig, s, 4, 60);
+      modele ||= camera.position.clone(); assert.ok(camera.position.distanceTo(modele) < 0.05, `${vue} : ${camera.position.distanceTo(modele).toFixed(2)} m`);
+      rig.parle(null, s.hero); run(rig, s, 3, 60); assert.ok(camera.position.distanceTo(avant) < 0.02);
+    }
+  });
+});
+
 describe('la caméra et la cible', () => {
   const vise = (camera) => Math.asin(camera.getWorldDirection(new Vector3()).y);   // hauteur du regard à l'image
   test('elle ne se tourne jamais vers la cible : c’est le joueur qui s’oriente', () => {
@@ -319,8 +402,8 @@ describe('la caméra et la cible', () => {
     }
   });
   test('au corps à corps, le loup se voit par-dessus le soldat, tant qu’on n’a pas réglé la hauteur', () => {
-    for (const taille of [PAYSAGE, PORTRAIT]) {
-      const { rig, camera } = setup(taille);
+    for (const vue of TOUTES) for (const taille of [PAYSAGE, PORTRAIT]) {
+      const { rig, camera } = setup(taille, PLAT, { vue });
       const s = fake({ targetId: 1, inCombat: true }, [{ x: 0, z: 1.8 }]);
       rig.snap(s);
       run(rig, s, 3, 60);
@@ -329,9 +412,9 @@ describe('la caméra et la cible', () => {
     }
   });
   test('en plein combat, le regard se lève et se baisse autant et aussi vite que hors combat', () => {
-    for (const taille of [PAYSAGE, PORTRAIT]) for (const v of [1, -1]) {
+    for (const vue of ['proche', 'haute']) for (const taille of [PAYSAGE, PORTRAIT]) for (const v of [1, -1]) {
       const bouge = (combat) => {
-        const { rig, camera } = setup(taille), s = fake({ targetId: combat ? 1 : null, inCombat: combat }, [{ x: 0, z: combat ? 1.8 : 40 }]);
+        const { rig, camera } = setup(taille, PLAT, { vue }), s = fake({ targetId: combat ? 1 : null, inCombat: combat }, [{ x: 0, z: combat ? 1.8 : 40 }]);
         rig.snap(s);
         run(rig, s, 3, 60);
         const avant = vise(camera);
@@ -350,8 +433,8 @@ describe('la caméra et la cible', () => {
     }
   });
   test('la hauteur choisie ne change plus toute seule : ni en entrant au combat, ni pendant, ni en en sortant, et jamais de saut', () => {
-    for (const v of [1, -1]) {
-      const { rig, camera } = setup(PORTRAIT), s = fake({ targetId: 1, inCombat: true }, [{ x: 0, z: 1.8 }]);
+    for (const vue of ['proche', 'haute']) for (const v of [1, -1]) {
+      const { rig, camera } = setup(PORTRAIT, PLAT, { vue }), s = fake({ targetId: 1, inCombat: true }, [{ x: 0, z: 1.8 }]);
       rig.snap(s);
       run(rig, s, 3, 60);
       let p = vise(camera), saut = 0;
@@ -422,13 +505,13 @@ describe('toucher un loup', () => {
 });
 
 describe('le relief ne cache jamais le soldat', () => {
-  for (const [nom, taille] of [['paysage', PAYSAGE], ['portrait', PORTRAIT]]) test(`aux cols, en ${nom}, son buste se voit de partout`, () => {
+  for (const vue of ['proche', 'haute']) for (const [nom, taille] of [['paysage', PAYSAGE], ['portrait', PORTRAIT]]) test(`aux cols, en ${nom}, vue ${vue}, son buste se voit de partout`, () => {
     const m = createMap('cols', 7);
     let vues = 0;
     for (let x = -72; x <= 72; x += 6) for (let z = -72; z <= 72; z += 6) {
       if (Math.hypot(x, z) > 78) continue;
       for (let k = 0; k < 8; k++) {
-        const s = fake({ x, z, yaw: k * Math.PI / 4 }, [], m), { camera, rig } = setup(taille, m);
+        const s = fake({ x, z, yaw: k * Math.PI / 4 }, [], m), { camera, rig } = setup(taille, m, { vue });
         rig.snap(s); rig.update(1 / 60, s);
         const e = camera.position, y = m.height(x, z) + 1.2;
         for (let u = 0.2; u < 0.95; u += 0.1) {
@@ -441,7 +524,7 @@ describe('le relief ne cache jamais le soldat', () => {
     assert.ok(vues > 3000);
   });
   test('l’œil monte et redescend sans à-coup quand on longe une butte', () => {
-    const butte = { height: (x, z) => 3 * Math.exp(-((x - 0) ** 2 + (z + 3) ** 2) / 3) }, s = fake({ x: -8, z: 0 }, [], butte), { camera, rig } = setup(PAYSAGE, butte);
+    const butte = { height: (x, z) => 3 * Math.exp(-((x - 0) ** 2 + (z + 3) ** 2) / 3) }, s = fake({ x: -8, z: 0 }, [], butte), { camera, rig } = setup(PAYSAGE, butte, { vue: 'proche' });
     rig.snap(s);
     let avant = camera.position.y, pire = 0, haut = 0;
     run(rig, s, 3, 60, null, (t, dt) => { s.hero.x += 5 * dt; pire = Math.max(pire, Math.abs(camera.position.y - avant)); avant = camera.position.y; haut = Math.max(haut, avant); });

@@ -330,7 +330,7 @@ describe('changer d’avis', () => {
       assert.equal(s.hero.points, 0);
       const w = R.poseMob(s, 'loup', s.hero.x, s.hero.z + 6, { niveau: 1 });
       for (const x of s.mobs) if (x !== w) x.mode = 'dead';
-      R.selectTarget(s, w.id);
+      R.selectTarget(s, w.id); R.basculeAttaque(s, true);
       R.castSpell(s, sA);
       R.update(s, {}, PAS);
       Object.assign(s.hero, { x: 0, z: 0, inCombat: false });
@@ -343,7 +343,7 @@ describe('changer d’avis', () => {
       for (const id of h.sorts) {
         s.mobs.length = 0;
         const o = R.poseMob(s, 'cerf', h.x + Math.sin(h.yaw) * 8, h.z + Math.cos(h.yaw) * 8, { niveau: 15 });
-        R.selectTarget(s, o.id);
+        R.selectTarget(s, o.id); R.basculeAttaque(s, true);
         h.cds[id] = 0; h.queued = h.incante = h.blow = h.whirl = h.charge = h.bond = null;
         R.castSpell(s, id);
         attend(s, 2.5);

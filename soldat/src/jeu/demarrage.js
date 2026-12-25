@@ -2,8 +2,8 @@
 // `jeu` est ce que partagent tous les morceaux :
 //   canvas, options, ui, stage, touch, autoQ · state (la partie), id (sa place) · heros, monde, vignettes, ecrans
 //   mode 'titre' | 'jeu' | 'studio' · pret, perdu
-import { CAMERA } from '../render/camera.js';
-import { ZONES, castSpell, createGame, cycleTarget, RAISONS, revive, selectTarget } from '../core/index.js';
+import { CAMERA, VUES } from '../render/camera.js';
+import { ZONES, basculeAttaque, castSpell, createGame, cycleTarget, RAISONS, revive, selectTarget } from '../core/index.js';
 import { chargeBetes } from '../render/betes/index.js';
 import { createHero } from '../render/hero.js';
 import { chargeHumains } from '../render/humains/index.js';
@@ -24,7 +24,7 @@ const TOUTES_LES = 20;            // la partie se garde toute seule, au moins to
 const IMPORTANTS = new Set(['niveau', 'quete_prise', 'quete_rendue', 'quete_prete', 'quete_avance', 'quete_abandonnee', 'coffre_ouvert', 'loot_take', 'ramasse', 'butin_quete',
   'decouverte', 'veilleuse', 'chapitre', 'talent', 'specialisation', 'equip_change', 'hero_revive', 'zone_entree']);
 
-/** Les phrases d'aide de la toute première partie (voir ui.helpDone). */
+/** Les phrases d'aide de la toute première partie (voir ui.helpDone). Pas celle du bouton Attaque : même un joueur avancé doit la lire une fois. */
 const AIDES = ['marcher', 'tourner', 'loup', 'approche', 'sort'];
 
 /** Vérifier chaque programme de la carte graphique fait attendre le téléphone : dans le jeu livré, seulement à la demande des essais (adresse finie par #verifie). */
@@ -58,8 +58,11 @@ export async function demarre() {
     onSpell: (id) => castSpell(jeu.state, id),
     onRevive() { ui.curtain(); if (revive(jeu.state)) { jeu.monde.cam.snap(jeu.state); boucle.oublie(); sauve(); } },
     onEchec: () => sauve(),
+    onAttaque: () => basculeAttaque(jeu.state),
     onReleaseTarget: () => selectTarget(jeu.state, null),
     onNextTarget: () => cibleSuivante(),
+    onParle: (id) => jeu.monde.onEvent({ type: 'dialogue', pnj: id }, jeu.state),
+    vues: VUES, vue: () => jeu.monde?.cam?.vue, onVue: choisitVue,
     onZone: () => change(jeu.state),
     onSac: () => jeu.ecrans.ouvreFiche(),
     onTitre() { sauve(); jeu.monde.cam.orbit(true); jeu.ecrans.ouvreTitre(); },
@@ -79,6 +82,12 @@ export async function demarre() {
     },
     surImage(dt) { depuis += dt; if (depuis > TOUTES_LES || (aGarder && depuis > 1)) sauve(); gardien.calme(); },
   });
+
+  /** Une autre hauteur de caméra : elle y va en douceur, et le téléphone s'en souvient (avec ses autres réglages). */
+  function choisitVue(id) {
+    jeu.monde.cam?.choisitVue(id);
+    jeu.options.camera = jeu.monde.camera; parties.gardeOptions(jeu.options);
+  }
 
   /** Le héros porte ce que dit la partie, et son portrait suit. */
   let porte = '';
@@ -161,11 +170,12 @@ export async function demarre() {
     onDrag: (dx, dy) => jeu.monde.cam?.drag(dx, dy),
     onDragEnd: () => jeu.monde.cam?.release(),
     onPinch: (f) => jeu.monde.cam?.zoom(f),
-    // l'ennemi est cherché quand le doigt se pose : quand il se lève, la caméra a pu tourner
+    // il est cherché quand le doigt se pose : quand il se lève, la caméra a pu tourner
     onPress: (x, y) => boucle.sousLeDoigt(x, y),
+    // toucher quelqu'un le choisit, rien d'autre : c'est le bouton Attaque qui frappe ; toucher le vide ne change rien
     onTap: (x, y, vu) => { const id = vu ?? boucle.sousLeDoigt(x, y); if (id != null) selectTarget(jeu.state, id); },
     onSpellKey: ui.pressSpell, onMenu: () => { if (!retour()) ui.toggleMenu(); }, onNextTarget: cibleSuivante,
-    onAction: ui.interact, onPageKey: ui.openPage,
+    onAction: ui.interact, onPageKey: ui.openPage, onAttackKey: ui.pressAttack, onViewKey: ui.nextView,
   });
   jeu.touch.setEnabled(false);
   boucle.extra.move = jeu.touch.gauche; boucle.extra.look = jeu.touch.droite;

@@ -14,6 +14,7 @@ export const VUE = {
   gens: 34,              // les gens des refuges, plus petits détails
   contour: 21, ombre: 16,
   contours: 7, ombres: 6, // et seulement pour les premiers visibles : dans une mêlée de douze, on ne voit pas la différence
+  haut: 10, contoursHaut: 5,   // l'œil à plus de 10 m du héros (vues hautes) : tout est plus petit, moins de contours suffisent
   detail: 10,            // tant de monstres au plus sont animés à chaque image
   moyen: 26,             // au-delà, une image sur trois
 };
@@ -24,8 +25,8 @@ function creeVue(mob) {
   return { id: mob.id, mob, v, group: v.group, d: 0, retard: 0, ombre: null, contour: null, haut: v.hauteur || g.hauteur * k, large: v.rayon || g.rayon * k };
 }
 /** Ombre et contour : seulement quand ils changent. n : combien d'autres, plus proches, sont déjà à l'écran (celui qui l'a le garde un rang de plus). */
-function habille(vue, v, n = 0) {
-  const ombre = vue.d < VUE.ombre && n < VUE.ombres + (vue.ombre ? 1 : 0), contour = vue.d < VUE.contour && n < VUE.contours + (vue.contour ? 1 : 0);
+function habille(vue, v, n = 0, contours = VUE.contours) {
+  const ombre = vue.d < VUE.ombre && n < VUE.ombres + (vue.ombre ? 1 : 0), contour = vue.d < VUE.contour && n < contours + (vue.contour ? 1 : 0);
   if (vue.ombre !== ombre) { vue.ombre = ombre; if (v.setOmbre) v.setOmbre(ombre); else v.corps.mesh.castShadow = ombre; }
   if (vue.contour !== contour) { vue.contour = contour; if (v.setContour) v.setContour(contour); else v.corps.contour.visible = contour; }
 }
@@ -134,7 +135,8 @@ export function createVivants(scene, heros = null) {
     },
     /** Une fois par image, après les règles. Rend true si un ennemi vivant est tout près et à l'écran. */
     update(dt, state, camera) {
-      const h = state.hero, map = state.map, yh = map.height(h.x, h.z);
+      const h = state.hero, map = state.map, yh = map.height(h.x, h.z), oeil = camera.position;
+      const contours = Math.hypot(oeil.x - h.x, oeil.y - yh - 1, oeil.z - h.z) > VUE.haut ? VUE.contoursHaut : VUE.contours;
       let pres = false;
       image++;
       champ.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -153,7 +155,7 @@ export function createVivants(scene, heros = null) {
         v.group.visible = vu;
         if (vu && v.d < 20 && m.mode !== 'dead') pres = true;
         if (vu) devoile(v, m.x, map.height(m.x, m.z) + (m.haut || 0), m.z, h, yh, camera.position, dt);
-        habille(v, v.v, m.id === h.targetId ? 0 : vus);
+        habille(v, v.v, m.id === h.targetId ? 0 : vus, contours);
         const chaque = vu ? (vus++ < VUE.detail || m.id === h.targetId ? 1 : v.d < VUE.moyen ? 2 : 3) : 3;
         if (chaque > 1 && (image + m.id) % chaque) continue;
         v.v.update(Math.min(0.1, v.retard), m, state);

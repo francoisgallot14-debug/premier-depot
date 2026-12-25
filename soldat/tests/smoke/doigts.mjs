@@ -103,7 +103,7 @@ async function ouvre(nav, nom, ecran, erreurs) {
       ui.onEvent = (e, ...a) => { __vus.push({ ...e }); f(e, ...a); };
       window.__lis = () => {
         const s = __jeu.state, { hero: h, mobs, time, kills } = s, t = mobs.find((w) => w.id === h.targetId);
-        return { time, x: h.x, z: h.z, yaw: h.yaw, dos: Math.abs(Math.atan2(Math.sin(__jeu.cam.yaw - h.yaw), Math.cos(__jeu.cam.yaw - h.yaw))), hp: h.hp, alive: h.alive, cible: h.targetId, combat: h.inCombat, kills,
+        return { time, x: h.x, z: h.z, yaw: h.yaw, dos: Math.abs(Math.atan2(Math.sin(__jeu.cam.yaw - h.yaw), Math.cos(__jeu.cam.yaw - h.yaw))), hp: h.hp, alive: h.alive, cible: h.targetId, ami: h.amiId, attaque: h.attaque, vue: __jeu.cam.vue, combat: h.inCombat, kills,
           cam: __jeu.cam.yaw, haut: __jeu.cam.pitch, d: t ? Math.hypot(t.x - h.x, t.z - h.z) : null, pvCible: t?.hp, bouclier: h.shield?.amount ?? null, whirl: !!h.whirl, charge: !!h.charge, ecran: __jeu.ui.screen, mode: __jeu.mode, axes: { ...__jeu.touch.gauche } };
       };
     });
@@ -136,7 +136,7 @@ async function ouvre(nav, nom, ecran, erreurs) {
     devant: async (p, d = 1.8) => {
       await ev(([p, d]) => {
         const s = __jeu.state, h = s.hero, a = p.yaw ?? Math.atan2(-p.x, -p.z);
-        Object.assign(h, { x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d, yaw: a + Math.PI, vx: 0, vz: 0, targetId: null });
+        Object.assign(h, { x: p.x + Math.sin(a) * d, z: p.z + Math.cos(a) * d, yaw: a + Math.PI, vx: 0, vz: 0, targetId: null, amiId: null });
         __jeu.cam.snap(s);
       }, [p, d]);
       return avance(0.4);

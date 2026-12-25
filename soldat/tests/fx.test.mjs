@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createFx } from '../src/render/fx.js';
 import { CERCLE, CONE, LIGNE } from '../src/render/fx/marques.js';
-import { BESTIAIRE, SORTS, SPECIALISATIONS, castSpell, createMap, poseMob, selectTarget, update } from '../src/core/index.js';
+import { BESTIAIRE, SORTS, SPECIALISATIONS, basculeAttaque, castSpell, createMap, poseMob, selectTarget, update } from '../src/core/index.js';
 import { dansForme } from '../src/core/techniques.js';
 import { creeRobot, joue, personnage } from './balance.mjs';
 
@@ -64,7 +64,7 @@ test('chaque espèce : toutes ses attaques annoncées sont dessinées exactement
   const vues = new Set();
   for (const espece in BESTIAIRE) {
     const f = BESTIAIRE[espece], B = banc({ niveau: Math.max(5, f.niveaux[1]) }), w = poseMob(B.s, espece, 0, 5, { niveau: f.niveaux[1] });
-    w.mode = 'chase'; w.hp = w.maxHp *= 400;
+    w.mode = 'chase'; w.hp = w.maxHp *= 400; selectTarget(B.s, w.id); basculeAttaque(B.s, true);       // il se bat : sinon les monstres finissent par le lâcher
     for (let i = 0; i < 60 * 45; i++) {
       if (i === 1500 && w.maxHp) w.hp = w.maxHp * 0.3;       // les chefs changent de phase
       B.image(update(B.s, { avance: 0, cote: 0, tourne: 0 }, DT)); fidele(B, espece);

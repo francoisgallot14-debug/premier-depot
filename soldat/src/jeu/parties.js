@@ -42,7 +42,7 @@ export function tient() {
 
 // ───────────────────────── Réglages ─────────────────────────
 export function litOptions() {
-  const o = { qualite: 'auto', cran: 0, aides: [], camera: null };   // aides : celles que le joueur a déjà vues (voir ui/ui.js) ; camera : ses réglages (camera.js les vérifie)
+  const o = { qualite: 'auto', cran: 0, aides: [], camera: null };   // aides : celles que le joueur a déjà vues (voir ui/ui.js) ; camera : ses réglages, avec la vue choisie (camera.js les vérifie)
   try {
     const lu = JSON.parse(lis(CLE_OPTIONS) || '{}');
     if (['auto', 'economie', 'belle'].includes(lu.qualite)) o.qualite = lu.qualite;

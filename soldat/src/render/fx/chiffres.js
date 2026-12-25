@@ -163,7 +163,7 @@ export function createChiffres(overlay, map, monstre) {
       if (st.monte > 0) sousBandeau(n.side);
       // il claque (petit → grand → normal), monte, puis s'efface
       const pop = n.age < 0.07 ? 0.45 + 0.75 * (n.age / 0.07) : 1.2 - 0.2 * smooth(0.07, 0.2, n.age);
-      const s = (st.s * n.big * pop) / 1.2;
+      const s = ((st.s * n.big * pop) / 1.2) * Math.max(0.76, Math.min(1, 11 / depth));      // vue de haut : tout est plus petit, eux aussi
       const dir = st.monte < 0 ? -1 : 1, x = v3.x + n.side;
       let y = v3.y - riseOf(n) - n.push * dir - 14;
       n.sx = x; n.sy = y; n.by = v3.y - 14;

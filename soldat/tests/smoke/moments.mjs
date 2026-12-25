@@ -35,6 +35,7 @@ export default async function moments(o) {
     const s = __jeu.state, h = s.hero, m = s.mobs.find((x) => x.espece === 'loup');
     Object.assign(h, { x: m.x, z: m.z - 1.8, yaw: 0, targetId: m.id, xp: h.xpMax ? h.xpMax - 1 : 1e5 }); Object.assign(m, { hp: 1, mode: 'chase' }); __jeu.cam.snap(s);
   });
+  await avance(0.05); await appuie('.attaque');
   await jusque((s, v) => v.some((x) => x.type === 'mob_mort'), 5, 'le loup tombe');
   await avance(0.9); await attends(400); await capture('niveau');
   dit(`niveau ${await ev(() => __jeu.state.hero.niveau)} : ok`);

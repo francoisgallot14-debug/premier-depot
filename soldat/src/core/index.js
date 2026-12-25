@@ -5,7 +5,7 @@ export * from './zones.js';
 export { createMap, groundHeight, collide, steer, facteurSol, EAU } from './map.js';
 export {
   createGame, update, selectTarget, castSpell, spellStatus, detailsSort, porteeSort, porteeAuto, revive, soigne,
-  getWolf, getTarget, targetDistance, faitFace, cycleTarget, commandes, angleDiff, creeMobs, poseMob,
+  getWolf, getTarget, getAmi, basculeAttaque, targetDistance, faitFace, cycleTarget, commandes, angleDiff, creeMobs, poseMob,
 } from './game.js';
 export { CLASSES, SPECIALISATIONS, SORTS_RODEUR, SORTS_MAGE } from './classes.js';
 export {

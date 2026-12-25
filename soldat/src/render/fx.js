@@ -27,6 +27,7 @@ import { C, smooth, largeurDe, sommetDe, sin, cos } from './fx/commun.js';
 
 export { FX_CSS } from './fx/chiffres.js';
 
+const personne = (state, id) => { const l = state.pnj || []; for (let i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; };
 const monstre = (state, id) => { const l = state.mobs || state.wolves; for (let i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; };
 
 /**
@@ -198,13 +199,14 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
 
   // ── au sol, sous les personnages ──
   function updateRing(dt, state) {
-    const h = state.hero, t = h.targetId == null ? null : monstre(state, h.targetId), alive = t && t.mode !== 'dead' && h.alive, u = ring.u;
-    if (alive) {
-      if (ringId !== t.id) { ringId = t.id; ringPop = 1; ringA = 0; u.uReach.value = 0; }
-      ringX = t.x; ringZ = t.z; ringS = 0.98 * (t.rayon ? largeurDe(t) : t.size || 1);
-      const reach = (h.classe ? targetDistance(state) <= porteeAuto(h) : Math.hypot(t.x - h.x, t.z - h.z) <= SOLDAT.portee) ? 1 : 0;
-      if (reach && u.uReach.value === 0) ringPop = Math.max(ringPop, 0.6);
+    const h = state.hero, u = ring.u, ami = h.amiId != null, t = ami ? personne(state, h.amiId) : h.targetId == null ? null : monstre(state, h.targetId);
+    if (t && t.mode !== 'dead' && h.alive) {
+      if (ringId !== t.id) { ringId = t.id; ringPop = 1; ringA = 0; u.uReach.value = 0; u.uVif.value = 0; u.uAmi.value = ami ? 1 : 0; }
+      ringX = t.x; ringZ = t.z; ringS = ami ? 0.62 : 0.98 * (t.rayon ? largeurDe(t) : t.size || 1);
+      const reach = ami || (h.classe ? targetDistance(state) <= porteeAuto(h) : Math.hypot(t.x - h.x, t.z - h.z) <= SOLDAT.portee);
+      if (reach && h.attaque && u.uReach.value === 0) ringPop = Math.max(ringPop, 0.6);
       u.uReach.value = reach ? Math.min(1, u.uReach.value + dt * 8) : Math.max(0, u.uReach.value - dt * 6);
+      u.uVif.value = h.attaque && !ami ? Math.min(1, u.uVif.value + dt * 9) : Math.max(0, u.uVif.value - dt * 6);
       ringA = Math.min(1, ringA + dt * 9);
     } else { ringId = null; ringA = Math.max(0, ringA - dt * 7); }
     ringPop = Math.max(0, ringPop - dt * 3.6);

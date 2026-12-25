@@ -11,7 +11,7 @@ const { niveauMax, parNiveau, parPuissance, puissanceDepart, ecart, niveauSignat
 export const XP_NIVEAUX = [0, 240, 620, 1100, 1750, 2050, 2400, 2800, 3250, 3750, 4500, 5200, 6000, 6800, 7600, 0];
 
 /** Ce que donne un monstre normal de chaque niveau (un élite 5 fois plus, un chef 16 fois : voir RANGS). */
-export const XP_MONSTRE = [0, 10, 13, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43, 46, 49, 52];
+export const XP_MONSTRE = [0, 14, 18, 22, 26, 30, 34, 38, 42, 46, 50, 54, 58, 62, 66, 70];
 
 /** Un monstre plus faible que toi rapporte moins : 1 niveau d'écart, 2, 3, 4… et plus rien à partir de 5. */
 export const XP_ECART = [1, 0.9, 0.7, 0.45, 0.2, 0];

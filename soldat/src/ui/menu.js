@@ -208,7 +208,8 @@ export function createCarnet({ pages, onFerme }) {
 const QUALITES = [['auto', 'Auto'], ['economie', 'Économie'], ['belle', 'Belle']];
 /**
  * @param {{ quality?:string, onQuality?, onReprend:()=>void, onRestart?:()=>void, onTitre?:()=>void,
- *   onCopie?:()=>string, signal:AbortSignal }} o
+ *   vues?:{id,nom}[], vue?:()=>string, onVue?:(id)=>void, onCopie?:()=>string, signal:AbortSignal }} o
+ *   vues : les vues de la caméra (camera.js) ; une rangée de boutons pour en choisir une.
  *   onTitre : « Écran titre » (la partie est gardée) ; sans lui, « Recommencer ».
  *   onCopie : renvoie le texte de la partie ; « Copier ma partie » apparaît.
  */
@@ -216,15 +217,22 @@ export function createPause(o) {
   const e = el('section', 'ecran menu', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Menu' });
   const planche = el('div', 'planche defile', {}, '<i class="coin a"></i><i class="coin b"></i><i class="coin c"></i><i class="coin d"></i><h2>Pause</h2>');
   const reprendre = auToucher(bouton('gros', 'Reprendre', '<span>Reprendre</span>'), o.onReprend);
-  const reglage = el('div', 'reglage', { role: 'radiogroup', 'aria-label': 'Qualité de l’image' }, '<label>Qualité</label><div class="choix"></div>');
-  const choix = QUALITES.map(([v, t]) => {
-    const b = el('button', '', { type: 'button', role: 'radio' }, t);
-    auToucher(b, () => { metQualite(v); o.onQuality?.(v); });
-    un(reglage, '.choix').append(b);
-    return [v, b];
-  });
-  const metQualite = memo((q) => { for (const [v, b] of choix) b.setAttribute('aria-checked', String(v === q)); });
+  /** Une rangée de boutons dont un seul est choisi : [[valeur, texte]…]. Rend { e, met(valeur) }. */
+  function rangeeChoix(nom, label, liste, choisit) {
+    const e = el('div', 'reglage', { role: 'radiogroup', 'aria-label': label }, `<label>${nom}</label><div class="choix"></div>`);
+    const boutons = liste.map(([v, t]) => {
+      const b = el('button', '', { type: 'button', role: 'radio' }, t);
+      auToucher(b, () => { met(v); choisit(v); });
+      un(e, '.choix').append(b);
+      return [v, b];
+    });
+    const met = memo((q) => { for (const [v, b] of boutons) b.setAttribute('aria-checked', String(v === q)); });
+    return { e, met };
+  }
+  const qualite = rangeeChoix('Qualité', 'Qualité de l’image', QUALITES, (q) => o.onQuality?.(q)), metQualite = qualite.met;
   metQualite(o.quality || 'auto');
+  const vue = o.vues?.length > 1 ? rangeeChoix('Vue', 'Hauteur de la vue', o.vues.map((v) => [v.id, v.nom]), (v) => o.onVue?.(v)) : null;
+  vue?.e.classList.add('vues');
 
   const rangee = el('div', 'rangee');
   const plein = bouton('petit', 'Plein écran', `${icones.iconePleinEcran()}<span>Plein écran</span>`);
@@ -234,7 +242,7 @@ export function createPause(o) {
   else pasSur = deuxFois(quitte, `Vraiment${nb}?`, () => o.onRestart?.());
   rangee.append(plein, quitte);
   const colonne = el('div', 'colonne'), alerte = el('p', 'alerte', { role: 'status', hidden: '' });
-  colonne.append(alerte, reprendre, reglage, rangee);
+  colonne.append(alerte, reprendre, qualite.e, ...(vue ? [vue.e] : []), rangee);
   if (o.onCopie) {
     const copier = bouton('petit', 'Copier ma partie', '<span>Copier ma partie</span>');
     auToucher(copier, () => copie(o.onCopie() || '', un(copier, 'span')));
@@ -263,7 +271,7 @@ export function createPause(o) {
     mot.textContent = 'Partie copiée';
     setTimeout(() => { mot.textContent = 'Copier ma partie'; }, 2200);
   }
-  const gestes = `Joystick gauche${nb}: avancer, reculer, pas de côté. Joystick droit${nb}: tourner et regarder. En haut de l’écran${nb}: glisse pour regarder autour de toi sans te tourner, pince pour zoomer.`;
+  const gestes = `Touche un ennemi ou un ami${nb}: tu le choisis. Bouton Attaque${nb}: frapper${nb}; encore une fois${nb}: arrêter. Joystick gauche${nb}: avancer, reculer, pas de côté. Joystick droit${nb}: tourner et regarder. En haut de l’écran${nb}: glisse pour regarder autour de toi sans te tourner, pince pour zoomer.`;
   colonne.append(el('p', 'gestes', {}, gestes));       // couché ; debout, ce texte est sous les sorts
   const rappel = el('ul', 'rappel', { 'aria-label': 'Tes sorts' });
   planche.append(colonne, rappel);
@@ -287,6 +295,8 @@ export function createPause(o) {
 
   return {
     e, reprendre, metQualite,
+    /** La vue a pu changer pendant le jeu (petit bouton sous le menu). */
+    relisVue() { vue?.met(o.vue?.()); },
     /** Ce qui ne va pas, au-dessus de « Reprendre » : « Ce téléphone ne garde pas ta partie… ». */
     alerte(t) { alerte.textContent = t || ''; alerte.hidden = !t; },
     /** En quittant le menu : plus rien d'ouvert par-dessus, plus rien à confirmer. */

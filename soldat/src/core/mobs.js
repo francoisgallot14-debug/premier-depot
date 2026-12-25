@@ -1,12 +1,12 @@
 // Les monstres. Un seul programme pour toutes les espèces : ce qui les distingue est dans leur fiche (bestiaire.js).
 // Les grosses attaques annoncées au sol sont dans techniques.js.
-import { GROS, RANGS, SORTS } from './data.js';
+import { GROS, POURSUITE, RANGS, SORTS } from './data.js';
 import { BESTIAIRE, DESEQUILIBRE } from './bestiaire.js';
 import { ZONES } from './zones.js';
 import { collide, steer, facteurSol } from './map.js';
 import { angleDiff, dist, emit, entre, turn, yawTo } from './outils.js';
 import { enleveEffets, poseEffet, sansEffet, stepEffets, vitesseDe } from './effets.js';
-import { fight, hurtHero, selectTarget } from './heros.js';
+import { fight, hurtHero, nextTarget } from './heros.js';
 import { gagneXp, MONSTRES, xpMonstre } from './niveaux.js';
 import { laisseButin } from './objets.js';
 import { lieuSur } from './monde.js';
@@ -88,6 +88,11 @@ function naissance(state, w, i = 0) {
     souffle: f.souffle,       // secondes de sprint qui lui restent
     semeT: 0,                 // temps passé loin du personnage pendant la poursuite
     hurtT: 9,                 // temps depuis le dernier coup reçu
+    lien: 99,                 // temps depuis le dernier coup échangé, dans un sens ou dans l'autre (voir POURSUITE)
+    vain: 0,                  // temps passé à poursuivre quelqu'un qui ne le frappe pas
+    promene: 0, allant: 1,    // temps passé à courir après le personnage sans le toucher ; ce que ça lui donne de vitesse en plus (chefs)
+    buteT: 0, buteD: 0, buteX: 0, buteZ: 0, renonce: 0,       // il n'arrive pas jusqu'au personnage : depuis combien de temps, d'aussi près que quand, et où est le personnage ; puis il renonce
+    trajet: [], rentre: 0,    // les endroits par où il est passé en poursuivant : il rentre par le même chemin, sans buter contre une falaise
     deadT: 0,
     haut: f.hauteur,          // hauteur au-dessus du sol (vol, bond)
     sens: rng.next() < 0.5 ? -1 : 1,
@@ -130,7 +135,8 @@ export function hurtMob(state, w, amount, source, decisif = false) {
   if (w.mode === 'dead') return;
   const f = w.fiche, h = state.hero, lent = source === 'saignement' || source === 'brulure' || source === 'poison';
   fight(state);
-  if (w.haut > 2 && w.technique?.def.envol) { emit(state, 'esquive', { id: w.id, x: w.x, z: w.z }); return; }   // en plein vol : hors d'atteinte
+  if (w.renonce > 0) { if (!lent) emit(state, 'esquive', { id: w.id, x: w.x, z: w.z }); return; }      // on le tirait d'un endroit où il ne peut pas venir : il s'en va, et rien ne le touche
+  if (w.haut > 2 && w.technique?.def.envol) { w.lien = w.vain = 0; emit(state, 'esquive', { id: w.id, x: w.x, z: w.z }); return; }   // en plein vol : hors d'atteinte
   let k = (w.effets.marque ? w.effets.marque.k : 1) * gestesDonnes(state, w);
   if (!lent) {
     if (w.desequilibre > 0) k *= DESEQUILIBRE;
@@ -141,6 +147,7 @@ export function hurtMob(state, w, amount, source, decisif = false) {
   if (k !== 1) amount = Math.max(1, Math.round(amount * k));
   w.hp = Math.max(0, w.hp - amount);
   w.hurtT = w.semeT = 0;
+  if (!lent) w.lien = w.vain = 0;
   const kill = w.hp <= 0;
   if (kill && f.releve && !w.releve && !w.effets.brule) { tombe(state, w, amount, source); return; }
   emit(state, 'hit', decisif ? { source, target: w.id, amount, x: w.x, z: w.z, kill, decisif } : { source, target: w.id, amount, x: w.x, z: w.z, kill });
@@ -156,7 +163,7 @@ export function hurtMob(state, w, amount, source, decisif = false) {
     w.sens = -w.sens; w.ecartT = 0.32; w.ecartCd = f.ecarte; w.ecartX = Math.sin(a) * 9; w.ecartZ = Math.cos(a) * 9;
   }
   const free = w.mode === 'idle' || w.mode === 'wander' || w.mode === 'alert'
-    || (w.mode === 'return' && !w.renfort && Math.hypot(h.x - w.homeX, h.z - w.homeZ) < w.trace.laisse - 4);
+    || (w.mode === 'return' && !w.renfort && !lieuSur(state, h.x, h.z));                       // il rentrait : un coup, et il revient
   if (free && !lent) wake(state, w, 0);
 }
 
@@ -196,7 +203,7 @@ function tombe(state, w, amount, source) {
 /** Réveille un monstre et ceux de son groupe. */
 function wake(state, w, delay) {
   const calm = (o) => o.mode === 'idle' || o.mode === 'wander';
-  const debout = (o, t) => { o.mode = t > 0 ? 'alert' : 'chase'; o.modeT = t; o.goal = null; o.souffle = o.fiche.souffle; o.semeT = 0; emit(state, 'aggro', { id: o.id, x: o.x, z: o.z, espece: o.espece }); };
+  const debout = (o, t) => { o.mode = t > 0 ? 'alert' : 'chase'; o.modeT = t; o.goal = null; o.souffle = o.fiche.souffle; o.semeT = o.promene = o.vain = o.buteT = 0; emit(state, 'aggro', { id: o.id, x: o.x, z: o.z, espece: o.espece }); };
   debout(w, delay);
   for (const o of state.mobs) {
     if (o !== w && o.camp === w.camp && calm(o) && dist(o, w) < w.fiche.aideMeute) debout(o, state.rng.range(0.25, 0.8));
@@ -209,18 +216,25 @@ export function goHome(state, w) {
   w.recup = w.desequilibre = w.pare = w.ecartT = 0;
   // il ne saigne plus : sinon il garderait le personnage en combat, de loin, jusqu'à la fin de l'Entaille
   enleveEffets(state, w);
-  if (state.hero.targetId === w.id) selectTarget(state, null, true);
+  if (state.hero.targetId === w.id) nextTarget(state, true);             // il reste choisi : un coup le ferait revenir
   if (w.renfort) w.modeT = 1.6;                                        // un renfort s'en va pour de bon
   for (const o of state.mobs) if (o.maitre === w.id && (o.mode === 'chase' || o.mode === 'alert')) goHome(state, o);
 }
 
 
 const CHEZ_LUI = { x: 0, z: 0 };                               // réutilisé : rien à créer à chaque image
+/** Il reprend sa vie. Guéri, un chef redevient ce qu'il était au début du combat. */
+function soigne(w, f, dt) {
+  w.hp = Math.min(w.maxHp, w.hp + w.maxHp * f.regenRetour * dt);
+  if (w.hp >= w.maxHp) { w.phase = 0; w.entree = null; }
+}
+
 export function stepMob(state, w, dt) {
   const h = state.hero, { rng } = state, f = w.fiche;
-  w.hurtT += dt;
+  w.hurtT += dt; w.lien += dt; w.renonce = Math.max(0, w.renonce - dt);
   if (w.mode === 'dead') { stepMort(state, w, dt); return; }
   const d = dist(w, h);
+  if (w.hp < w.maxHp && !w.bleed && (w.mode === 'idle' || w.mode === 'wander')) soigne(w, f, dt);
   if ((w.mode === 'idle' || w.mode === 'wander') && d > SOMMEIL) { w.speed = 0; return; }
   if (!stepEffets(state, w, dt)) return;
   if (w.mode === 'idle' || w.mode === 'wander') {
@@ -254,12 +268,15 @@ export function stepMob(state, w, dt) {
       break;
     case 'return':
       w.haut = f.hauteur;
-      w.hp = Math.min(w.maxHp, w.hp + w.maxHp * f.regenRetour * dt);
+      soigne(w, f, lieuSur(state, h.x, h.z) || !h.alive || w.renonce > 0 ? dt : dt * POURSUITE.retour);     // il guérit en chemin, et bien plus vite si on le tire depuis le refuge
       if (w.renfort && w.modeT <= 0) { part(state, w); break; }
+      if (w.trajet.length) {
+        if (walk(state, w, w.trajet[w.trajet.length - 1], f.vitesseRetour, 8, dt) < 1.6) { w.trajet.pop(); w.rentre = 0; }
+        break;
+      }
       CHEZ_LUI.x = w.homeX; CHEZ_LUI.z = w.homeZ;
       if (walk(state, w, CHEZ_LUI, f.vitesseRetour, 8, dt) < 2.2 && !w.renfort) {          // un renfort ne s'installe jamais chez son chef : il s'en va
-        w.mode = 'idle'; w.modeT = 2; w.speed = 0; w.hp = w.maxHp;
-        w.phase = 0; w.entree = null; w.releve = false;
+        w.mode = 'idle'; w.modeT = 2; w.speed = 0; w.releve = false;
       }
       break;
   }
@@ -348,20 +365,52 @@ function glisse(state, w, vx, vz, dt) {
 // ───────────────────────── Se battre ─────────────────────────
 
 const _but = { x: 0, z: 0 };
+/** Retient par où il passe, un point tous les 3 m. Une boucle s'efface : il ne la refera pas en rentrant. */
+function note(w) {
+  const t = w.trajet, d = t[t.length - 1];
+  if (Math.hypot(w.x - (d ? d.x : w.homeX), w.z - (d ? d.z : w.homeZ)) < 3) return;
+  if (Math.hypot(w.x - w.homeX, w.z - w.homeZ) < 3) { t.length = 0; return; }
+  for (let i = 0; i < t.length; i++) if (Math.hypot(w.x - t[i].x, w.z - t[i].z) < 2.5) { t.length = i + 1; return; }
+  t.push({ x: w.x, z: w.z });
+}
+/** Quelqu'un de son groupe se bat encore : il ne le laisse pas seul, et une meute suit entière. */
+const campTient = (state, w) => state.mobs.some((o) => o.camp === w.camp && o.mode === 'chase' && accroche(o));
+const accroche = (w) => w.lien < POURSUITE.tient && w.vain < POURSUITE.vain;
+
+/** On ne bouge pas, et il n'arrive pas à se rapprocher : un rocher ou une falaise est entre nous. Celui qui tire reste volontiers à distance. */
+function bute(w, h, d, dt) {
+  if (w.fiche.allure === 'tire' || d < w.fiche.portee + 2.5 || d < w.buteD - 0.5 || Math.hypot(h.x - w.buteX, h.z - w.buteZ) > 3) {
+    w.buteT = 0; w.buteD = d; w.buteX = h.x; w.buteZ = h.z;
+    return false;
+  }
+  if (!w.technique && !w.bite && !(w.recup > 0) && !w.effets.racine && !w.effets.etourdi && !w.effets.ralenti) w.buteT += dt;
+  return w.buteT > POURSUITE.bute;
+}
 
 function chase(state, w, d, dt) {
   const h = state.hero, f = w.fiche;
-  w.semeT = d > w.trace.semeA && !w.effets.ralenti && !w.effets.racine && !w.technique ? w.semeT + dt : 0;
-  if (Math.hypot(w.x - w.homeX, w.z - w.homeZ) > w.trace.laisse || w.semeT > w.trace.semeEn || lieuSur(state, h.x, h.z) || lieuSur(state, w.x, w.z)) {
+  w.vain += dt;
+  const tient = accroche(w) || campTient(state, w);
+  w.semeT = !tient && d > w.trace.semeA && !w.effets.ralenti && !w.effets.racine && !w.technique ? w.semeT + dt : 0;
+  if (bute(w, h, d, dt)) w.renonce = POURSUITE.renonce;
+  if (w.renonce > 0 || (!tient && Math.hypot(w.x - w.homeX, w.z - w.homeZ) > w.trace.laisse) || w.semeT > w.trace.semeEn || lieuSur(state, h.x, h.z) || lieuSur(state, w.x, w.z)) {
     goHome(state, w);
     emit(state, 'wolf_return', { id: w.id });
     return;
   }
+  note(w);
   w.souffle = Math.max(0, w.souffle - dt);
+  // on le promène en le tirant de loin : il finit par retrouver son souffle
+  const promene = (w.promene += dt) - POURSUITE.reprend[w.rang];
+  if (promene > 0 && w.hurtT < 3) {
+    if (w.souffle <= 0) emit(state, 'sprint', { id: w.id, x: w.x, z: w.z });
+    if (w.rang === 'normal') { w.promene = 0; w.souffle = f.souffle; } else w.souffle = 0.5;       // un chef ne s'essouffle plus tant qu'il n'a pas touché
+  }
+  w.allant = w.rang !== 'normal' && w.souffle > 0 ? 1 + Math.min(POURSUITE.gros, Math.max(0, promene) * POURSUITE.parSeconde) : 1;
   w.biteCd -= dt * (phaseDe(w)?.hate || 1);
   w.ecartCd -= dt; w.pareCd -= dt; w.dissipeCd -= dt;
   w.desequilibre = Math.max(0, w.desequilibre - dt);
-  for (let i = 0; i < w.attente.length; i++) w.attente[i] -= dt;
+  for (let i = 0; i < w.attente.length; i++) w.attente[i] -= dt * w.allant;
 
   if (w.effets.etourdi) {                                   // étourdi : tout s'arrête, même une attaque annoncée
     if (w.technique && w.rang !== 'chef') annule(state, w);
@@ -437,7 +486,7 @@ const ALLURES = {
     const h = state.hero, gros = w.rayon - 0.5;
     if (d > COURT + gros) {
       const a = Math.atan2(w.x - h.x, w.z - h.z) + (d < 6 ? ((w.id % 3) - 1) * 0.5 : 0);
-      const v = f.vitesseCourse + (f.vitesseSprint - f.vitesseCourse) * Math.min(1, w.souffle / 0.4);   // il ralentit en douceur
+      const v = (f.vitesseCourse + (f.vitesseSprint - f.vitesseCourse) * Math.min(1, w.souffle / 0.4)) * w.allant;   // il ralentit en douceur
       _but.x = h.x + Math.sin(a) * (CERCLE + gros); _but.z = h.z + Math.cos(a) * (CERCLE + gros);
       walk(state, w, _but, v, 9, dt);
       if (d < 3 + gros) w.yaw = turn(w.yaw, yawTo(w, h), 9 * dt);

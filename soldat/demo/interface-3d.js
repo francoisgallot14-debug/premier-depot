@@ -1,5 +1,5 @@
 // L'interface par-dessus la vraie 3D (forêt, soldat, loups) : pour juger la lisibilité et ce qu'elle cache.
-import { createGame, update, selectTarget, castSpell, commandes } from '../src/core/index.js';
+import { createGame, update, selectTarget, basculeAttaque, castSpell, commandes } from '../src/core/index.js';
 import { createStage } from '../src/render/scene.js';
 import { createForest } from '../src/render/forest.js';
 import { createHero } from '../src/render/hero.js';
@@ -12,7 +12,7 @@ import { createUi } from '../src/ui/ui.js';
 const canvas = document.getElementById('c');
 let state = createGame({ seed: 7, niveau: 12, spe: 'rempart' });
 { const l = state.mobs.filter((m) => m.espece === 'loup'); state.mobs.splice(0, Infinity, ...l); }      // ici, seulement des loups : le bestiaire a sa démonstration
-const ui = createUi(document.getElementById('ui'), { onSpell: (id) => castSpell(state, id) });
+const ui = createUi(document.getElementById('ui'), { onSpell: (id) => castSpell(state, id), onAttaque: () => basculeAttaque(state) });
 const stage = createStage(canvas, { quality: 'belle', renderer: { preserveDrawingBuffer: true } });
 const foret = createForest(state.map, { quality: 'belle' });
 stage.scene.add(foret.group);
@@ -46,7 +46,7 @@ window.__shots = [
   { name: '30-titre', run: async () => { ui.showTitle(); cam.orbit(true); avance(2); await fige(); } },
   { name: '31-depart', run: async () => { cam.orbit(false); cam.snap(state); ui.play(); avance(0.4); await fige(); } },
   { name: '32-cible-loin', run: async () => { move.y = 1; avance(1.6); move.y = 0; selectTarget(state, state.mobs[0].id); avance(0.6); await fige(); } },
-  { name: '33-combat', run: async () => { ui.pressSpell('charge'); avance(1.4); ui.pressSpell('bouclier'); avance(0.6); ui.pressSpell('entaille'); avance(1.6); await fige(); } },
+  { name: '33-combat', run: async () => { ui.pressAttack(); ui.pressSpell('charge'); avance(1.4); ui.pressSpell('bouclier'); avance(0.6); ui.pressSpell('entaille'); avance(1.6); await fige(); } },
   { name: '34-tourbillon', run: async () => { ui.pressSpell('tourbillon'); avance(1.2); await fige(150); } },
   { name: '35-pv-bas', run: async () => { state.hero.hp = 40; avance(0.3); await fige(700); } },
   { name: '36-dialogue', run: async () => { const p = state.pnj[0]; Object.assign(state.hero, { x: p.x + 1.4, z: p.z + 1.4, hp: state.hero.maxHp, inCombat: false }); selectTarget(state, null); state.mobs.splice(0); cam.snap(state); avance(0.5); ui.interact(); await fige(); } },

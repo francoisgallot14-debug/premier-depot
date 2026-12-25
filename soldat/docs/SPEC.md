@@ -12,10 +12,12 @@ La gauche du personnage est du côté **+x** (yaw = 0). Épée main droite (−x
 
 ## Cœur (`src/core/index.js`)
 - `createGame({seed, classe, perso, zone, niveau, …})` → `state` ; `update(state, {avance, cote, tourne}, dt)` (−1 à 1 ; cote et tourne > 0 = à droite) → tableau d'événements (gère les sous-pas ; appeler une fois par image).
-- `selectTarget(state, id|null)`, `castSpell(state, sort)` → `{ok, queued?, code?, reason?}`, `spellStatus(state, sort)`,
-  `revive(state)`, `getTarget(state)`, `targetDistance(state)`, `faitFace(state, marge)`,
+- `selectTarget(state, id|null)` : choisit, ne frappe jamais. `id` : le numéro d'un monstre, ou le nom de code d'une personne. `getTarget(state)` rend le monstre choisi, `getAmi(state)` la personne.
+- `basculeAttaque(state, on?)` → `{ok, code?, reason?}` : allume ou éteint l'attaque (`hero.attaque`). Sans cible, elle prend l'ennemi le plus proche devant. Événements `attaque {on}` et `target {id, auto, ami?}`.
+- `castSpell(state, sort)` → `{ok, queued?, code?, reason?}`, `spellStatus(state, sort)`,
+  `revive(state)`, `targetDistance(state)`, `faitFace(state, marge)`,
   `cycleTarget(state, regard)` (cible suivante), `commandes(gauche, droite, out)` (les deux joysticks `{x, y}` → `{avance, cote, tourne, incline}` ; `incline` va à la caméra).
-- `state.hero` : `x z yaw vx vz speed hp maxHp alive deadT targetId inCombat swingCd blow whirl charge shield cds`.
+- `state.hero` : `x z yaw vx vz speed hp maxHp alive deadT targetId amiId attaque inCombat swingCd blow whirl charge shield cds`.
 - `state.mobs[]` (alias `state.wolves[]`, voir `docs/MONDE.md`) : `id x z yaw speed size coat hp maxHp mode('idle'|'wander'|'alert'|'chase'|'return'|'dead') bite{t,hitAt,dur} bleed{t} hurtT deadT`.
 - `state.map` : voir `createMap` (trees, rocks, stumps, glades, trails, height, trailDistance, gladeDistance).
 
@@ -65,7 +67,7 @@ Chaque module est indépendant, sans état global, et vient avec une démo `demo
 | `src/render/camera.js` | `createCameraRig(camera, map)` → `{ yaw, pitch, dist, drag, release, incline, zoom, update, snap, shake, orbit, parle(qui, heros), reglages, reprend(reglages) }` |
 | `src/render/marqueurs.js`, `butin.js` | flammes au-dessus des gens et des lieux ; objets au sol |
 | `src/render/studio.js`, `vignettes.js` | le personnage seul (création, fiche) ; images des objets et portraits |
-| `src/render/picking.js` | quel monstre est sous le doigt (tolérance large, la cible actuelle cède à un autre) |
+| `src/render/picking.js` | qui est sous le doigt, monstre ou personne (tolérance large, celui qu'on a déjà choisi cède à un autre ; un ennemi qui nous attaque passe avant une personne) |
 | `src/ui/*` | `createUi(root, handlers)` et ses écrans ; `createTouch(el, handlers)` ; `style.css`, `personnage.css`, `icons.js` |
 
 ## L'assemblage (`src/main.js`, `src/jeu/`)
@@ -99,20 +101,26 @@ Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), 
 - **Deux joysticks**, symétriques : bas gauche (déplacement, pas de côté) et bas droite (tourner et regarder, marqué d'un œil). Chacun se recentre là où
   le pouce se pose ; au ras de l'écran, sa course raccourcit du côté du bord. Fantômes discrets au repos.
 - **Bouton d'action** (Parler, Ramasser, Ouvrir, Lire, Rallumer, Passer) : il n'apparaît que près de quelque chose, entre les joysticks en portrait, à droite en paysage.
-- **Bouton « Cible suivante »** à droite, au-dessus du joystick droit. Pastille « Pas en face » sous la barre de vie de la cible.
+- **Bouton Attaque** : le plus gros, au-dessus du joystick droit, avec l'arme de la classe. Un toucher l'allume, un autre l'éteint ; il répond dès que le doigt se pose, même si l'autre pouce marche.
+  Trois états, lisibles sans lire (`data-etat`) : `eteint` (émail brun), `frappe` (rouge, halo, anneau = attente avant le prochain coup), et allumé mais empêché : `loin` (chevrons vers l'avant) ou `tourne` (flèche du côté où tourner).
+  Refus (`sans_cible`, `ami`) : courte phrase, comme pour les sorts.
+- **Bouton « Cible suivante »**, plus petit, à côté (au-dessus en portrait). Pastille « Pas en face » sous la barre de vie de la cible.
+- **La vue** : petit œil sous le menu, qui passe à la suivante et dit son nom ; aussi dans la Pause. Les noms viennent de `VUES` (camera.js), le choix est gardé avec les réglages de caméra.
 - **Barre de 6 sorts en bas de l'écran** (ceux qu'on n'a pas encore montrent leur niveau), au milieu entre les deux joysticks en paysage, sur toute la largeur en portrait. Boutons ≥ 54 px (52 px sur les écrans étroits),
   recharge en balayage circulaire + secondes, bouton grisé quand le sort ne peut pas partir, durée restante pour Tourbillon et Bouclier,
   courte phrase au-dessus de la barre si le sort est refusé (`reason`). Réaction visuelle **au toucher** (pointerdown), pas au relâchement.
-- Glisser ailleurs (au-dessus des joysticks) fait regarder autour sans tourner le soldat, pincer au même endroit zoome, **toucher un loup** le prend pour cible. Tous les gestes marchent en même temps (multi-touch).
-- Le loup est cherché **quand le doigt se pose** (`onPress`), dans l'image actuelle puis dans celle d'il y a 0,12 s : c'est elle que le joueur a visée.
+- Glisser ailleurs (au-dessus des joysticks) fait regarder autour sans tourner le soldat, pincer au même endroit zoome, **toucher un monstre ou une personne** le choisit, rien de plus : toucher le même, ou le vide, ne change rien (la croix du cadre lâche). Tous les gestes marchent en même temps (multi-touch).
+- Il est cherché **quand le doigt se pose** (`onPress`), dans l'image actuelle puis dans celle d'il y a 0,12 s : c'est elle que le joueur a visée.
 - Un pouce resté sur un joystick pendant le menu ou la mort le reprend au premier mouvement, chacun le sien.
 - Le clic que le navigateur invente après un toucher est filtré : « Jouer » ou « Se relever » ne lance jamais le sort placé dessous.
 - Cadre du soldat (PV, bouclier par-dessus les PV, en combat ou non), cadre de la cible (nom, PV, distance / à portée, saignement avec temps restant, ✕ pour lâcher).
-- Démarrage : le titre, « Commencer » ou la liste des personnages. Des aides courtes, une à la fois, qui disparaissent une fois le geste fait ; un personnage déjà avancé n'en a plus.
+- Personne choisie : un cadre vert prend la place de celui de l'ennemi (portrait, nom, métier, distance ou « Parle-lui ») ; le toucher de près ouvre la conversation.
+- Anneau au sol : rouge orangé sous un ennemi, discret tant qu'Attaque est éteint, vif quand il est allumé ; vert doux sous une personne.
+- Démarrage : le titre, « Commencer » ou la liste des personnages. Des aides courtes, une à la fois, qui disparaissent une fois le geste fait ; un personnage déjà avancé n'en a plus (sauf celle du bouton Attaque, une fois).
 - En haut à droite : boussole, menu (sac, journal, carte, talents, pause ; un point rouge quand quelque chose attend). Chaque écran arrête le jeu.
-- Mort : écran sobre et bouton « Se relever ». Pause : qualité (Auto / Économie / Belle), plein écran, copier sa partie, écran titre.
+- Mort : écran sobre et bouton « Se relever ». Pause : qualité (Auto / Économie / Belle), vue, plein écran, copier sa partie, écran titre.
 - Image perdue (mémoire reprise par le téléphone) : message, puis bouton « Recharger » après 4 s si elle ne revient pas.
-- Clavier pour essayer sur ordi : ZQSD/WASD pour bouger, flèches pour regarder, 1-5, Tab, souris.
+- Clavier pour essayer sur ordi : ZQSD/WASD pour bouger, flèches pour regarder, 1-6, espace (Attaque), Tab, V (vue), souris.
 - Textes en français simple, typographie soignée (espaces insécables, apostrophes ’).
 
 ## Performance (téléphone moyen, objectif 60 images/s)

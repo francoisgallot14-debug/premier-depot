@@ -55,7 +55,7 @@ export const PNJS = typo({
     ensemble: 'depart', plus: ['gants_cuir'], sans: ['arme', 'bouclier'],
     bavarde: [
       { t: ['Tu es maigre. Ce n’est pas un reproche, c’est un projet.', 'La soupe est prête. Elle est prête depuis hier. Elle n’en est que plus prête.', 'On ne sauve rien le ventre vide. J’ai essayé une fois, je me suis évanouie dans les navets.'] },
-      { apres: 'f3', t: ['Trente-six saucisses toujours dans la nature. Je ne dors pas bien.'] },
+      { apres: 'f3', t: ['Trente-huit saucisses toujours dans la nature. Je ne dors pas bien.'] },
       { apres: 'f10', t: ['À quatre heures, je regarde vers le sentier. Par habitude.', 'Rangées par taille ! Même moi, je ne les range pas par taille.'] },
       { apres: 'f9', t: ['Sept réveillés d’un coup, et pas un qui ait dit merci pour la soupe. Tout est redevenu normal !', 'Je porte son bol à Tancrède tous les soirs. Tous les soirs il me demande mon nom. Tous les soirs j’en invente un nouveau, ça le fait rire.'] },
     ],
@@ -200,7 +200,7 @@ export const LECTURES = typo({
   feu_froid_1: 'Les cendres sont froides. À côté, un trognon de pomme, et des pas légers qui montent.',
   feu_froid_2: 'Encore tiède. Quelqu’un a dessiné une tour dans la neige, puis l’a rayée.',
   grotte_cerise: 'Personne. De la paille, une carotte à moitié mangée, et des traces de sabots qui repartent sans se presser vers le relais.',
-  terrier: 'Trente-six saucisses, rangées par taille. À côté, un sifflet du Guet, une mitaine d’enfant, la moitié d’une carte. Rien n’est mordu.',
+  terrier: 'Trente-huit saucisses, rangées par taille. À côté, un sifflet du Guet, une mitaine d’enfant, la moitié d’une carte. Rien n’est mordu.',
   empreintes: 'Une louve, seule. Elle est venue de la tour, elle a fait le tour des pierres dix fois, vingt fois. La mousse est usée jusqu’à la terre.',
   cages: 'Vide, et pas de serrure. Au fond, une couverture pliée et la moitié d’un pain. Quelqu’un était traité à peu près correctement, ici.',
   porte_tour: 'Des griffures sur la porte. Des dizaines, à hauteur de poignée. Il voulait entrer. Quelqu’un la tenait fermée, de l’intérieur.',

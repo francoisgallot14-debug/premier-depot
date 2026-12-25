@@ -1,4 +1,4 @@
-// Ce qui est collé au sol autour des personnages : l'anneau de la cible et les ombres rondes (qualité « économie »).
+// Ce qui est collé au sol autour des personnages : l'anneau de celui qu'on a choisi (ennemi ou ami) et les ombres rondes (qualité « économie »).
 import * as THREE from 'three';
 import { blendOpts } from './commun.js';
 
@@ -43,31 +43,33 @@ export const GROUND_VERT = `attribute vec2 aXZ; varying vec2 vQ;
 
 export function createTargetRing(scene) {
   const disc = groundDisc(0.55, 1.45, 40, 2);
-  const u = { uT: { value: 0 }, uReach: { value: 0 }, uPop: { value: 0 }, uA: { value: 0 } };
+  // uReach : à portée ; uVif : l'attaque est allumée ; uAmi : une personne, pas un ennemi
+  const u = { uT: { value: 0 }, uReach: { value: 0 }, uVif: { value: 0 }, uAmi: { value: 0 }, uPop: { value: 0 }, uA: { value: 0 } };
   const mat = new THREE.ShaderMaterial({
     ...blendOpts, side: THREE.DoubleSide, uniforms: u, vertexShader: GROUND_VERT,
-    fragmentShader: `varying vec2 vQ; uniform float uT, uReach, uPop, uA;
+    fragmentShader: `varying vec2 vQ; uniform float uT, uReach, uVif, uAmi, uPop, uA;
       float bord(float d, float px) { return clamp(0.5 - d / px, 0.0, 1.0); }
       void main() {
         float r = length(vQ), px = fwidth(r) + 1e-5;
-        float pop = uPop * uPop, R = 1.0 + 0.34 * pop;
+        float pop = uPop * uPop, R = 1.0 + 0.34 * pop, fort = uReach * uVif;
         float an = atan(vQ.x, vQ.y) / 6.28318;
-        // loin : fin, pâle, en pointillés. À portée : plein, épais, avec 4 crans qui tournent.
+        // loin : en pointillés ; à portée : plein. Attaque éteinte : fin et mat ; allumée : épais, vif, et 4 crans qui tournent quand ça frappe.
         float n = 14.0, dash = abs(fract(an * n) - 0.5) * 2.0;
         float gap = (dash - 0.56) / n * 3.14159;
-        float th = mix(max(0.030, px * 1.6), max(0.085, px * 1.6), uReach) + 0.05 * pop;
+        float th = max(mix(mix(0.032, 0.052, uVif), 0.085, fort), px * 1.6) + 0.05 * pop;
         float d = abs(r - R) - th;
         float loin = bord(max(d, gap), px), plein = bord(d, px);
         float cran = abs(fract((an + uT * 0.05) * 4.0) - 0.5) / 4.0 * 6.28318 * r;
         float dent = max(cran - (r - 0.70) * 0.62, r - 0.95);
-        float a = mix(loin * mix(0.78, 0.95, smoothstep(0.02, 0.05, px)), max(plein, bord(dent, px)), uReach);
-        float ombre = mix(bord(max(d - 0.02, gap - 0.012), px) * 0.30, max(bord(d - 0.045, px), bord(dent - 0.04, px)) * 0.62, uReach);
-        vec3 pale = vec3(0.98, 0.96, 0.88);
-        vec3 vif = mix(vec3(1.0, 0.36, 0.16), vec3(1.0, 0.90, 0.62), bord(abs(r - R - 0.02) - th * 0.38, px));
-        vec3 c = mix(mix(pale, vif, uReach), vec3(1.0), pop * 0.8);
-        float fond = uReach * 0.10 * step(r, R) * smoothstep(0.55, 1.0, r);
-        vec4 o = vec4(vec3(0.20, 0.05, 0.04) * ombre, ombre);
-        o = o * (1.0 - fond) + vec4(vec3(1.0, 0.45, 0.2) * fond, fond);
+        float a = mix(loin, max(plein, bord(dent, px) * fort), uReach) * mix(0.80, 1.0, uVif);
+        float ombre = mix(bord(max(d - 0.02, gap - 0.012), px) * 0.34, max(bord(d - 0.04, px), bord(dent - 0.04, px) * fort) * 0.56, uReach);
+        vec3 mat = vec3(0.93, 0.44, 0.27);
+        vec3 vif = mix(vec3(1.0, 0.36, 0.16), vec3(1.0, 0.90, 0.62), bord(abs(r - R - 0.02) - th * 0.38, px) * fort);
+        vec3 c = mix(mix(mat, vif, uVif), vec3(0.62, 0.87, 0.46), uAmi);
+        c = mix(c, vec3(1.0), pop * 0.8);
+        float fond = mix(fort * 0.10, 0.09, uAmi) * step(r, R) * smoothstep(0.55, 1.0, r);
+        vec4 o = vec4(mix(vec3(0.20, 0.05, 0.04), vec3(0.05, 0.12, 0.05), uAmi) * ombre, ombre);
+        o = o * (1.0 - fond) + vec4(mix(vec3(1.0, 0.45, 0.2), vec3(0.6, 0.9, 0.45), uAmi) * fond, fond);
         o = o * (1.0 - a) + vec4(c * a, a);
         gl_FragColor = o * uA;
       }`,

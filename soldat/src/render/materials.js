@@ -9,6 +9,7 @@ export const shared = {
   uCible: { value: new THREE.Vector4() },  // le loup visé (le soldat s'il n'y en a pas) ; w : 1 en combat
   uAmple: { value: 0 },                    // ce que ce monstre dépasse d'un loup, en mètres : devant un géant, on dégage plus large
   uFade: { value: 1 },                     // 1 = le décor s'efface entre la caméra et le soldat
+  uRecul: { value: 0 },                    // de combien de mètres l'œil est plus loin du soldat que dans la vue proche
   uWind: { value: 1 },
 };
 
@@ -73,17 +74,17 @@ function hoistDither(s) {
  */
 export function outlineMaterial({ color = 0x1c1a22, width = 0.02 } = {}) {
   const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, fog: true });
-  const u = { uWidth: { value: width }, uDissolve: { value: 0 } };
+  const u = { uWidth: { value: width }, uDissolve: { value: 0 }, uRecul: shared.uRecul };
   m.userData.width = u.uWidth;
   m.userData.dissolve = u.uDissolve;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWidth; attribute vec3 aSmooth;')
+      .replace('#include <common>', '#include <common>\nuniform float uWidth, uRecul; attribute vec3 aSmooth;')
       .replace('#include <begin_vertex>', `
         vec3 transformed = position;
         float viewZ = -(modelViewMatrix * vec4(position, 1.0)).z;
-        float loin = smoothstep(12.0, 22.0, viewZ);   // au loin il noircirait tout : il s'amincit
+        float loin = smoothstep(12.0, 22.0, viewZ - uRecul);   // au loin il noircirait tout : il s'amincit
         transformed += aSmooth * uWidth * clamp(viewZ / 8.0, 0.6, 2.2) * (1.0 - loin);`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 recul = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - 0.25 * loin, 1.0);   // et passe derrière le corps

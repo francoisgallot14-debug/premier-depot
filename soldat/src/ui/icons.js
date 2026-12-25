@@ -288,6 +288,25 @@ export const medaillonCible = () => {
     ${fleche(0)}${fleche(180)}<circle cx="40" cy="40" r="6.4" fill="#ff7a5c" stroke="#1d1208" stroke-width="3"/>
     <radialGradient id="${g}email" cx=".5" cy=".36" r=".72"><stop stop-color="#9a7bd0"/><stop offset=".48" stop-color="#63459c"/><stop offset="1" stop-color="#2f1d56"/></radialGradient>`);
 };
+/** L'arme du bouton Attaque, selon la classe (carré de 64). */
+const ARMES = {
+  soldat: (e) => `<g transform="rotate(45 32 32)">${couches(e, [['M25.6 41L26.4 3L32 -7L37.6 3L38.4 41Z', '#fbfdff'], ['M32 -7L37.6 3L38.4 41H32Z', '#aebccb', 1], ['M31 3h2v32h-2Z', '#8b99a8', 1], ['M16.5 39.5C20 42 44 42 47.5 39.5V46.5C44 48.6 20 48.6 16.5 46.5Z', '#ffd257'], ['M16.5 43.6C20 45.6 44 45.6 47.5 43.6V46.5C44 48.6 20 48.6 16.5 46.5Z', '#c98a26', 1], ['M28.6 48H35.4V61H28.6Z', '#9a5c33'], ['M32 59A5 5 0 1 1 31.9 59Z', '#ffd257']], 5.4)}</g>`,
+  rodeur: (e) => { const arc = 'M20 -3C44 4 53 17 53 32C53 47 44 60 20 67C34 56 42 46 42 32C42 18 34 8 20 -3Z'; return `<g transform="rotate(-45 32 32)"><path d="M21 -2V66" stroke="${e}" stroke-width="6.4"/>${couches(e, [[arc, '#d79a5b'], ['M53 32C53 47 44 60 20 67C34 56 42 46 42 32Z', '#94592f', 1], [trait(4, 32, 60, 32, 4.6), '#f8edd2'], ['M56 23L73 32L56 41L60.5 32Z', '#f4f9fc'], ['M56 41L73 32H60.5Z', '#a3b3c3', 1], ['M-3 25L9 25L13.5 32L9 39L-3 39L2 32Z', '#ffd257']], 5.4)}<path d="M21 -2V66" stroke="#fff6dc" stroke-width="2.2"/><path d="M41.4 25h12v14h-12Z" fill="#b8342a"/></g>`; },
+  mage: (e) => `<g transform="rotate(40 32 32)">${couches(e, [['M28.8 17H35.2L34.4 71H29.6Z', '#a9713f'], ['M32 17H35.2L34.4 71H32Z', '#74431f', 1], ['M20 1C16 14 22 22 32 24C42 22 48 14 44 1C43 10 39 15 32 16C25 15 21 10 20 1Z', '#ffd257'], ['M32 24C42 22 48 14 44 1C43 10 39 15 32 16Z', '#c98a26', 1], ['M32 -15L41 -2L32 13L23 -2Z', '#d8f6ff'], ['M32 -15L41 -2L32 13Z', '#6fbdf0', 1], ['M32 -15L36 -2L32 13L28 -2Z', '#fff', 1]], 5.4)}</g>`,
+};
+/** Médaillon du bouton Attaque, sans son arme (voir motifArme). Son émail prend les couleurs --e1 à --e3 du style : elles changent quand on l'allume. */
+export const medaillonAttaque = () => {
+  const g = `m${++compteur}`;
+  return svg(80, `${anneau(g)}<circle cx="40" cy="40" r="32.8" fill="url(#${g}email)"/><path d="M9.6 33A31.2 31.2 0 0 1 70.4 33C58 24.5 22 24.5 9.6 33Z" fill="#fff" opacity=".15"/>
+    <radialGradient id="${g}email" cx=".5" cy=".36" r=".72"><stop style="stop-color:var(--e1)"/><stop offset=".48" style="stop-color:var(--e2)"/><stop offset="1" style="stop-color:var(--e3)"/></radialGradient>`);
+};
+export const motifArme = (classe) => svg(64, `<g class="motif">${(ARMES[classe] || ARMES.soldat)('#2a0d08')}</g>`);
+const fleches = (d) => svg(64, `<g fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${d}" stroke="#1d0d06" stroke-width="16"/><path d="${d}" stroke="#ffe9a8" stroke-width="7.6"/></g>`);
+/** Allumé, mais il ne peut pas frapper : avance, ou tourne-toi (vers la droite ; le style la retourne pour la gauche). */
+export const flecheAvance = () => fleches('M14 33L32 15L50 33M14 52L32 34L50 52');
+export const flecheTourne = () => fleches('M10 47C10 25 24 15 46 19M34 6L48.5 19.5L33 32');
+/** Changer de vue : un œil, plus haut ou plus bas. */
+export const iconeVue = () => svg(24, '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 12C6.6 7.4 17.4 7.4 21.2 12C17.4 16.6 6.6 16.6 2.8 12Z" stroke-width="2"/><path d="M8.6 4.2L12 1.4L15.4 4.2M8.6 19.8L12 22.6L15.4 19.8" stroke-width="2.2"/></g><circle cx="12" cy="12" r="2.7" fill="currentColor"/>');
 /** Médaillon du bouton d'action : un parchemin clair dans le même anneau. Le signe est posé dessus. */
 export const medaillonAction = () => {
   const g = `m${++compteur}`;

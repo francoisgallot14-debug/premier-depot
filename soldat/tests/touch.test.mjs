@@ -165,6 +165,56 @@ test('quatre sorts enchaînés pendant que le joystick est tenu', { skip }, asyn
   assert.ok(s.move.y > 0.8);
 });
 
+test('Attaque : au premier contact, joystick tenu ; s’allume, s’éteint, dit pourquoi elle ne frappe pas', { skip }, async () => {
+  const bouton = () => page.evaluate(() => { const b = document.querySelector('.attaque'); return { etat: b.dataset.etat, cote: b.dataset.cote, mot: b.querySelector('small').textContent, dit: b.getAttribute('aria-pressed') }; });
+  const attaques = async () => (await lis()).journal.filter((e) => e.t === 'attaque').map((e) => [e.ok, e.on]);
+  await page.evaluate(() => { __partie(9, { doux: true }); __avance(0.1); __journal.length = 0; });
+  assert.equal((await bouton()).etat, 'eteint');
+  await pose(1, 100, 290); await glisse(1, 100, 240);                 // le pouce gauche marche
+  await pose(2, ...(await centre('.attaque')));                        // le droit se pose sur Attaque, sans se lever
+  assert.deepEqual(await attaques(), [[true, true]], 'elle part dès le toucher, et prend l’ennemi devant');
+  assert.ok((await lis()).move.y > 0.8, 'le joystick continue');
+  assert.deepEqual((await lis()).journal.filter((e) => e.t === 'tap' || e.t === 'camera'), []);
+  await leve(2); await leve(1);
+  await page.evaluate(() => { __avance(0.1); });
+  assert.deepEqual(await bouton(), { etat: 'loin', cote: 'droite', mot: 'Trop loin', dit: 'true' });
+  // à portée, mais de dos : la flèche dit de quel côté tourner
+  for (const [yaw, cote] of [[2, 'droite'], [-2, 'gauche']]) {
+    await page.evaluate((y) => { Object.assign(__etat().mobs[0], { x: 0, z: 16 }); Object.assign(__etat().hero, { x: 0, z: 14, yaw: y, vx: 0, vz: 0 }); __avance(0.05); }, yaw);
+    const b = await bouton();
+    assert.deepEqual([b.etat, b.cote], ['tourne', cote]);
+  }
+  await page.evaluate(() => { __etat().hero.yaw = 0; __avance(0.05); });
+  assert.equal((await bouton()).etat, 'frappe');
+  await pose(2, ...(await centre('.attaque'))); await leve(2);
+  assert.deepEqual(await attaques(), [[true, true], [true, false]]);
+  await page.evaluate(() => { __avance(0.05); });
+  assert.equal((await bouton()).etat, 'eteint');
+  await page.keyboard.press('Space');
+  assert.deepEqual((await attaques()).at(-1), [true, true], 'la barre d’espace aussi');
+  // personne : la raison courte
+  await page.evaluate(() => { __partie(30); __avance(0.1); });
+  await pose(2, ...(await centre('.attaque'))); await leve(2);
+  assert.deepEqual((await attaques()).at(-1), [false, false]);
+  assert.match(await page.evaluate(() => document.querySelector('.raison').textContent), /Touche un ennemi/);
+  assert.deepEqual(erreurs, []);
+});
+
+test('la vue : le petit bouton passe à la suivante et dit son nom ; la pause montre la même', { skip }, async () => {
+  const appuie = async (sel) => { await pose(9, ...(await centre(sel))); await leve(9); await page.waitForTimeout(60); };
+  for (const [id, nom] of [['tres_haute', 'Très haute'], ['ciel', 'Du ciel'], ['proche', 'Proche']]) {
+    await appuie('.btn-vue');
+    assert.deepEqual((await lis()).journal.at(-1), { t: 'vue', id });
+    assert.equal(await page.evaluate(() => document.querySelector('.vue-nom').textContent.replace(/\s/g, ' ')), `Vue : ${nom}`);
+  }
+  await page.evaluate(() => __ui.openMenu()); await page.waitForTimeout(450);
+  const choisie = () => page.evaluate(() => document.querySelector('.vues [aria-checked="true"]').textContent);
+  assert.equal(await choisie(), 'Proche');
+  await appuie('.vues button:nth-child(4)');
+  assert.deepEqual([await choisie(), (await lis()).journal.at(-1)], ['Du ciel', { t: 'vue', id: 'ciel' }]);
+  assert.deepEqual(erreurs, []);
+});
+
 test('toucher bref : vise un loup, même dans la zone du joystick ou pendant la course', { skip }, async () => {
   await pose(1, 120, 250); await leve(1);
   let s = await lis();
@@ -310,6 +360,7 @@ test('un toucher ne traverse jamais l’écran qui se ferme', { skip }, async ()
     assert.equal((await lis()).ecran, 'jeu');
     assert.deepEqual(await sorts(), [], `à ${dx} px du centre`);
   }
+  await ouvre(412, 1000);                                       // un écran assez haut pour que la barre dépasse sous la planche de la pause
   await page.evaluate(() => { __partie(12); __avance(0.1); __ui.openMenu(); }); await page.waitForTimeout(450);
   await pose(1, ...(await centre('.sort[data-sort="bouclier"]'))); await leve(1); await page.waitForTimeout(60);   // la barre, sous le voile du menu
   assert.equal((await lis()).ecran, 'jeu');
@@ -323,10 +374,10 @@ test('boutons : taille, écart, tout tient à l’écran, dans les 8 formats', {
     await page.waitForTimeout(400);
     const g = await page.evaluate(() => {
       const r = (s) => [...document.querySelectorAll(s)].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; });
-      return { sorts: r('.sort'), ronds: r('.jeu .rond'), cadres: r('.cadre'), manches: r('.manche'), echange: r('.echange')[0] };
+      return { sorts: r('.sort'), ronds: r('.jeu .rond'), cadres: r('.cadre:not(.ami)'), manches: r('.manche'), echange: r('.echange')[0], attaque: r('.attaque')[0], vue: r('.btn-vue')[0], action: r('.action')[0], menu: r('.btn-menu')[0] };
     });
     const nom = `${w}x${h}`;
-    for (const [l, t, r, b] of [...g.sorts, ...g.ronds, ...g.cadres, ...g.manches, g.echange]) assert.ok(l >= 0 && t >= 0 && r <= w && b <= h, `${nom} dépasse ${[l, t, r, b]}`);
+    for (const [l, t, r, b] of [...g.sorts, ...g.ronds, ...g.cadres, ...g.manches, g.echange, g.attaque, g.action]) assert.ok(l >= 0 && t >= 0 && r <= w && b <= h, `${nom} dépasse ${[l, t, r, b]}`);
     assert.equal(g.sorts.length, 6);
     for (const [l, t, r, b] of g.sorts) assert.ok(r - l >= 48 && b - t >= 48, `${nom} sort trop petit ${r - l}`);
     for (let i = 1; i < 6; i++) assert.ok(g.sorts[i][0] - g.sorts[i - 1][2] >= 5.5, `${nom} écart ${g.sorts[i][0] - g.sorts[i - 1][2]}`);
@@ -334,13 +385,30 @@ test('boutons : taille, écart, tout tient à l’écran, dans les 8 formats', {
     const croise = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     assert.ok(!croise(g.cadres[0], g.cadres[1]), `${nom} cadres superposés`);
     assert.equal(g.manches.length, 2);
-    for (const m of g.manches) for (const b of [...g.sorts, ...g.ronds, ...g.cadres, g.echange]) assert.ok(!croise(m, b), `${nom} : un joystick touche ${b}`);
+    for (const m of g.manches) for (const b of [...g.sorts, ...g.ronds, ...g.cadres, g.echange, g.attaque, g.action]) assert.ok(!croise(m, b), `${nom} : un joystick touche ${b}`);
     assert.ok(!croise(g.manches[0], g.manches[1]), `${nom} joysticks superposés`);
     for (const b of [...g.ronds, ...g.cadres]) assert.ok(!croise(g.echange, b), `${nom} bouton de cible sur ${b}`);
+    // Attaque : le plus gros bouton, sous le pouce droit (au-dessus de son joystick), et rien dessus
+    const [al, at, ar, ab] = g.attaque, larges = [...g.sorts, g.echange, g.action].map((b) => b[2] - b[0]);
+    assert.ok(ar - al >= 68 && ar - al > Math.max(...larges), `${nom} Attaque : ${ar - al}`);
+    assert.ok(al > w / 2 && w - ar < 20 && ab <= g.manches[1][1] && g.manches[1][1] - ab < 40, `${nom} Attaque loin du pouce`);
+    for (const b of [...g.sorts, ...g.ronds, ...g.cadres, g.echange, g.action]) assert.ok(!croise(g.attaque, b), `${nom} Attaque sous ${b}`);
+    for (const b of [...g.sorts, ...g.ronds, ...g.cadres, g.echange]) assert.ok(!croise(g.action, b), `${nom} Parler sous ${b}`);
+    assert.ok(!croise(g.vue, g.menu) || g.vue[1] >= g.menu[3] - 4, `${nom} la vue sous le menu`);
+    // un ami choisi : son cadre prend la place, tient à l'écran, et assez haut pour le doigt
+    const ami = await page.evaluate(async () => {
+      const s = __etat(), p = s.pnj.find((q) => q.id === 'brune'); Object.assign(s.hero, { targetId: null, amiId: 'brune', x: p.x + 1.5, z: p.z }); __avance(0.05);
+      await Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {})));
+      const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+      return { cadre: r(document.querySelector('.ami')), bouton: r(document.querySelector('.ami-parle')), croix: r(document.querySelector('.ami .lacher')), portee: document.querySelector('.ami .portee').textContent, ennemi: getComputedStyle(document.querySelector('.cible:not(.ami)')).visibility };
+    });
+    for (const q of [ami.cadre, ami.bouton, ami.croix]) { assert.ok(q[0] >= 0 && q[1] >= 0 && q[2] <= w && q[3] <= h, `${nom} l’ami dépasse ${q}`); for (const b of [g.cadres[0], g.attaque, g.echange, g.action, g.vue]) assert.ok(!croise(q, b), `${nom} l’ami ${q} sur ${b}`); }
+    assert.ok(ami.bouton[3] - ami.bouton[1] >= 44 && !croise(ami.bouton, ami.croix), `${nom} toucher l’ami`);
+    assert.deepEqual([ami.portee, ami.ennemi], ['Parle-lui', 'hidden']);
     near(g.manches[0][0], w - g.manches[1][2], 1, `${nom} symétriques`);
     // le soldat, autour du centre, reste dégagé
     const soldat = [w / 2 - 45, h * 0.3, w / 2 + 45, h * 0.66];
-    for (const b of [...g.sorts, ...g.cadres, ...g.ronds, g.echange, ...g.manches]) assert.ok(!croise(b, soldat), `${nom} cache le soldat ${b}`);
+    for (const b of [...g.sorts, ...g.cadres, ...g.ronds, g.echange, g.attaque, ...g.manches]) assert.ok(!croise(b, soldat), `${nom} cache le soldat ${b}`);
   }
 });
 

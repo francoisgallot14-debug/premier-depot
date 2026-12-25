@@ -38,6 +38,7 @@ const DEFILE = '.menu, .defile, .pe, .carte-legende, .talent-detail, .journal-co
  *   onPinch?: (factor:number) => void, onPress?: (x:number, y:number) => any, onTap?: (x:number, y:number, press:any) => void,
  *   onSpellKey?: (index:number) => void, onNextTarget?: () => void, onMenu?: () => void,
  *   onAction?: () => void, onPageKey?: (page:'sac'|'journal'|'carte'|'talents') => void,
+ *   onAttackKey?: () => void, onViewKey?: () => void,      barre d'espace, V
  * }} on
  *   onMove : joystick gauche (ou ZQSD), onLook : joystick droit (ou flèches) ; x vers la droite, y vers le HAUT, longueur 0 à 1.
  *   onStick : pour le dessin (base x0,y0 et bouton x,y, en pixels écran). Le même objet est réutilisé.
@@ -241,6 +242,8 @@ export function createTouch(surface, on = {}) {
     if (page) { if (!e.repeat) on.onPageKey?.(page); return; }
     if (!actif) return;
     if (e.code === 'KeyE') { bloque(e); if (!e.repeat) on.onAction?.(); return; }
+    if (e.code === 'Space') { bloque(e); if (!e.repeat) on.onAttackKey?.(); return; }
+    if (e.code === 'KeyV') { bloque(e); if (!e.repeat) on.onViewKey?.(); return; }
     if (TOUCHES[e.code]) { bloque(e); clavier.add(e.code); lisClavier(); return; }
     const n = /^(?:Digit|Numpad)([1-6])$/.exec(e.code);
     if (n) { bloque(e); if (!e.repeat) on.onSpellKey?.(Number(n[1]) - 1); return; }

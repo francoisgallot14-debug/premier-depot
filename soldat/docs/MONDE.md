@@ -13,7 +13,8 @@ Une nuit, la Veilleuse de Chênebrume s'éteint. Le joueur, engagé au **Guet** 
 Ton : sobre, chaleureux, un peu d'humour chez les gens du refuge, jamais de discours. Une réplique = 1 à 3 phrases courtes. Personne n'est méchant sans raison.
 
 ## Règles de progression (`src/core/niveaux.js`)
-Niveau max 15. L'XP vient surtout des quêtes (environ 60 %), puis des monstres (moins s'ils sont trop faibles : rien à partir de 5 niveaux d'écart), un peu des découvertes. Niveau 2 après 4 à 5 minutes, niveau 5 vers 45 minutes, niveau 10 vers 2 heures, niveau 15 entre 3 h 15 et 4 h 15 (temps estimé d'après un robot qui joue tout, lecture comprise).
+Niveau max 15. L'XP vient surtout des quêtes (environ 60 %), puis des monstres (moins s'ils sont trop faibles : rien à partir de 5 niveaux d'écart), un peu des découvertes. Niveau 2 après 4 à 5 minutes, niveau 5 vers 35 à 40 minutes, niveau 10 entre 1 h 30 et 1 h 50, niveau 15 à la toute fin de l'histoire : 2 h 40 à 2 h 55 avec la moitié des à-côtés et une demi-douzaine de contrats, 3 h à 3 h 20 avec tous (temps estimé d'après un robot qui joue tout, lecture comprise).
+Il y a moins de monstres et les quêtes en demandent moins : chacun donne donc plus d'expérience (`XP_MONSTRE`), et le quart de l'XP vient toujours des combats.
 Chaque niveau : plus de PV et de dégâts, même sans changer de tenue.
 **L'équipement compte vraiment**, avec une seule règle (`forcesDe` dans `niveaux.js`, chiffres dans `PROGRESSION`, pas de feuille de statistiques) : à chaque niveau on attend un score (`scoreAttendu`, mesuré sur ce que portent les robots qui font l'histoire et la moitié des à-côtés : 2 à 5 points de mieux qu'un objet courant du niveau à partir du niveau 4, car on finit par porter une bonne moitié de pièces rares). Le porter donne la force normale, celle sur laquelle les monstres sont réglés (`repere`) ; chaque point d'écart change la force d'environ 1,5 %, de moins en moins vite loin du score attendu.
 | Tenue au niveau 10 | Dégâts | Vie |
@@ -31,6 +32,15 @@ Mourir ne coûte rien : on se relève au refuge.
 **« Tu connais ses gestes »** (`src/core/gestes.js`, chiffres dans `GESTES`, `data.js`) : tomber pendant qu'un chef ou un élite nous poursuit donne un cran contre lui seul, 6 au plus.
 Chaque cran : 6 % de dégâts en plus contre lui, 6 % de dégâts reçus de lui en moins. Le battre remet à zéro. Rangé dans `state.gestes` (`{ capitaine: 2, 'Vieux-Blanc': 1 }`) et dans la sauvegarde ;
 événement `gestes {id, espece, nom, crans}`, juste après `hero_death`. À l'écran : une pastille à côté du nom du chef, une phrase sur l'écran de mort. Un joueur maladroit, mal habillé et un niveau trop tôt finit toujours par passer.
+
+## Choisir, attaquer, emmener un monstre (`heros.js`, `mobs.js`, chiffres dans `POURSUITE`, `data.js`)
+**Choisir ne frappe pas.** `selectTarget(state, id)` choisit un monstre (`hero.targetId`, un numéro) ou une personne (`hero.amiId`, son nom de code), jamais les deux. `basculeAttaque(state, on?)` est le bouton Attaque : allumé (`hero.attaque`), le héros frappe dès que sa cible est à portée et devant lui ; rappuyer l'éteint et retient le coup qui partait. Passer à un monstre qui ne nous a rien fait éteint l'attaque ; une cible morte est remplacée par un attaquant, sinon l'attaque s'éteint. Les sorts ne l'allument jamais. Un essai ou un robot qui veut se battre doit l'allumer.
+**Emmener un monstre** (le kite) :
+- Tant qu'on le frappe, il suit, aussi loin qu'on veut ; sa meute entière avec lui. Ce qui saigne, brûle ou empoisonne ne compte pas pour un coup.
+- Sans le frapper, on le sème en courant : 5 à 10 s pour un monstre normal, jusqu'à 14 s pour un tireur, un élite ou un chef. S'il est seul à toucher, il se lasse au bout de 15 s.
+- Promené 9 s sans pouvoir toucher, un monstre normal retrouve son souffle et sprinte (événement `sprint`) : c'est le moment de le ralentir ou de s'écarter. Un élite ou un chef le fait au bout de 6 s, ne s'essouffle plus, court et frappe de plus en plus vite (jusqu'à +35 %), et ses grosses attaques visent là où l'on va. Le toucher une fois lui suffit : tout repart de zéro.
+- Lâché, il rentre par le chemin qu'il a pris et guérit peu à peu (plus vite si on s'est mis à l'abri au refuge) ; il ne retrouve plus toute sa vie d'un coup. Un coup le fait revenir. Guéri, un chef reprend au début ; ses renforts s'en vont. Aucun monstre n'entre au refuge.
+- Tiré depuis un endroit où il ne peut pas venir (derrière une falaise), il renonce au bout de 5 s et rentre ; rien ne le touche pendant 6 s (`esquive`).
 
 ## Classes (`src/core/classes.js`)
 | Classe | Arme (famille) | Idée | Spécialisations (choisies au niveau 5, changeables gratuitement au refuge) |
@@ -64,6 +74,7 @@ Effets posés sur une cible : `ralenti {k, duree}` `racine {duree}` `etourdi {du
 `technique{id,uid,forme:'cercle'|'cone'|'ligne',x,z,yaw,rayon,angle,longueur,largeur,delai,genre}` (attaque annoncée au sol : le joueur doit en sortir) `technique_touche{uid,x,z,touche}` `technique_fin{uid}`
 `mob_mort{id,espece,x,z}` (en plus de `wolf_death`) `phase{id,n}` (chef qui change de comportement)
 `xp{amount,source}` `niveau{n,sorts:[…],points}` `quete_prise{id}` `quete_avance{id,but,compte,n}` `quete_prete{id}` `quete_rendue{id,xp}` `coffre_ouvert{id,rare,x,z,objets}` `ramasse{objet,x,z}` `decouverte{lieu,nom}` `zone_entree{zone}` `veilleuse{zone}` `rare{espece,x,z}`
+`attaque{on}` (bouton Attaque allumé ou éteint) `target{id,auto,ami?}` (`id` : numéro d'un monstre, nom de code d'un ami, ou null) `sprint{id,x,z}` (un monstre promené retrouve son souffle)
 
 ## Bestiaire (`src/core/bestiaire.js`) — ids fixes
 Modèles : `/tmp/claude-0/s/523100771807/scratchpad/modeles/netforge/package/library/lowpoly/*.glb` (Quaternius et Kenney, CC0, compressés meshopt, animés). Notre loup reste `src/render/wolf.js`.
@@ -82,7 +93,7 @@ Modèles : `/tmp/claude-0/s/523100771807/scratchpad/modeles/netforge/package/lib
 | | `noye` | Noyé | skeleton | 7–9 | lent, ralentit, se relève une fois |
 | | `spectre` | Feu follet noir | ghost | 8–9 | traverse, projectile qui draine |
 | | `roi_vesse` | Le Roi Vesse | mushroom_king, chef | 10 | champs de spores, appelle des vesses |
-| cols | `loup_blanc` | Loup des neiges | le nôtre, pelage blanc | 10–12 | meute de 3 ou 4 |
+| cols | `loup_blanc` | Loup des neiges | le nôtre, pelage blanc | 10–12 | par deux |
 | | `cerf_givre` | Cerf de givre | stag blanc | 10–12 | charge, laisse une traînée glacée |
 | | `yeti` | Yéti | yeti | 11–13 | frappe le sol (grand cercle) |
 | | `garde_dechu` | Garde déchu | humain (épée, bouclier) | 12–14 | pare, coup large |
@@ -100,7 +111,8 @@ ZONES[id] = { id, nom, sousTitre, theme, niveaux:[a,b], rayon, rayonDecor, arbre
   sentiers:[[[x,z],…]], largeurSentier, eaux:[{x,z,r}], lieux:[{id,nom,x,z,r,genre}], passages:[{vers,x,z,yaw,r,niveau}],
   veilleuse:{x,z}, coffres:[{id,x,z}], caches:[{id,x,z}], objets:[{objet,x,z}], accessoires:[{type,x,z,rot,s}] }
 ```
-- Rayon 80 à 90 m. Chaque zone a un refuge sûr (aucun monstre n'y entre), 3 personnages (6 aux cols), 9 à 13 groupes de monstres, 5 à 7 lieux à découvrir avec un décor à eux, un repaire de chef, la tour de la Veilleuse visible de loin, 7 petits coffres, 8 caches dont **une seule** contient le **coffre rare** (tirée au sort, gardée ou bien cachée, jamais signalée sur la carte ; une lueur discrète à moins de 15 m).
+- Rayon 80 à 90 m. Chaque zone a un refuge sûr (aucun monstre n'y entre), 3 personnages (6 aux cols), 16 à 20 groupes de un ou deux monstres (24 à 27 en tout), 5 à 7 lieux à découvrir avec un décor à eux, un repaire de chef, la tour de la Veilleuse visible de loin, 7 petits coffres, 8 caches dont **une seule** contient le **coffre rare** (tirée au sort, gardée ou bien cachée, jamais signalée sur la carte ; une lueur discrète à moins de 15 m).
+- **De la place pour bouger** : un groupe n'est jamais à moins de 19 m d'un autre, sauf ceux qui vivent ensemble (`groupe`) ; ils sont à côté des sentiers, pas dessus. On peut donc se battre en reculant sans réveiller les voisins (qui, pendant un combat, nous remarquent aussi de moins loin). La clairière suit le groupe : le déplacer déplace sa clairière et le repère de la carte.
 - `createMap(zoneId, seed)` ajoute les accessoires et leurs collisions dans `map.props[]` `{type,x,z,rot,s,r}` : **les règles placent, l'image dessine**.
 - Types d'accessoires : `tente feu_camp palissade tonneau caisse charrette banniere pierre_levee colonne colonne_brisee mur_ruine arche pont_bois barque hutte veilleuse panneau tombe statue cristal champignon_geant tronc_mort os cage puits etal lanterne coffre coffre_rare`.
 - Changer de zone : `changeZone(state, id)` ; l'affichage met un rideau avec le nom de la zone.
@@ -108,7 +120,7 @@ ZONES[id] = { id, nom, sousTitre, theme, niveaux:[a,b], rayon, rayonDecor, arbre
 ## Quêtes (`src/core/quetes.js`)
 `{ id, zone, histoire?, titre, niveau, requiert:[…], donneur, rend, textes:{propose, encours, rendu}, buts:[…], xp, recompense:{objets?:n, choix?:[…], rarete} }`
 Buts : `{type:'tuer',espece,n}` `{type:'butin',objet,nom,espece,n,chance}` (tombe sur les monstres) `{type:'ramasser',objet,nom,n}` (au sol) `{type:'parler',pnj}` `{type:'atteindre',lieu}` `{type:'activer',lieu,nom}`.
-50 quêtes : 16 en forêt, 15 au marais, 19 aux cols (6 par zone pour l'histoire, le reste en à-côtés, avec des suites et quelques quêtes qui font passer d'une zone à l'autre), plus un **tableau d'affichage** au refuge : 2 contrats renouvelables (tuer ou rapporter), qui permettent de jouer sans jamais être bloqué.
+50 quêtes : 16 en forêt, 15 au marais, 19 aux cols (6 par zone pour l'histoire, le reste en à-côtés, avec des suites et quelques quêtes qui font passer d'une zone à l'autre), plus un **tableau d'affichage** au refuge : 2 contrats renouvelables (tuer ou rapporter), qui permettent de jouer sans jamais être bloqué. Une quête demande 3 à 6 monstres, un contrat 4 à 6 : jamais plus que ce qui vit dans la zone, à une réapparition près.
 API : `quetesDuPnj(state,pnj)` → `{proposees,encours,pretes}` · `prendQuete(state,id)` · `rendQuete(state,id,choix)` → `{ok, xp, objets, auSol}` (`auSol` : sac plein, l'objet attend aux pieds du héros ; l'écran le dit en voyant `loot_drop` sans `fromId`) · `suivi(state)` (les 3 à montrer, avec le lieu où aller) · `marqueur(state,pnj)` → `'nouvelle'|'prete'|'encours'|null` (dessiné comme une **petite flamme** : dorée = nouvelle, bleue claire = à rendre) · `interactionProche(state)` → `{type:'pnj'|'coffre'|'objet'|'passage'|'veilleuse'|'butin',id,action,nom}|null` · `interagit(state)`.
 
 ## Sauvegarde

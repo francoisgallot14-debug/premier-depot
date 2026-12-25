@@ -18,7 +18,9 @@ export function createHero({ classe = 'soldat', spe = null, niveau = 1, xp = 0, 
     hp: 0, maxHp: 0,
     alive: true, deadT: 0,
     effets: sansEffet(),
-    targetId: null,
+    targetId: null,           // le monstre choisi…
+    amiId: null,              // …ou la personne choisie : jamais les deux
+    attaque: false,           // le bouton Attaque : tant qu'il est allumé, il frappe sa cible dès qu'elle est à portée et devant lui
     inCombat: false, lastFight: -99,
     swingCd: 0,
     rappelT: -99,             // dernière fois qu'on lui a dit « Tu ne lui fais pas face »
@@ -47,6 +49,11 @@ export function getTarget(state) {
   const w = state.hero.targetId == null ? null : getWolf(state, state.hero.targetId);
   return w && w.mode !== 'dead' ? w : null;
 }
+/** La personne choisie, ou null. */
+export function getAmi(state) {
+  const { amiId } = state.hero;
+  return amiId == null ? null : state.pnj.find((p) => p.id === amiId) || null;
+}
 /** Distance jusqu'à un monstre, comme s'il avait la taille d'un loup : on touche un gros monstre de plus loin. */
 export const ecart = (h, m) => dist(h, m) - (m.rayon - 0.5);
 export const targetDistance = (state) => {
@@ -61,22 +68,61 @@ export function faitFace(state, marge = 0) {
 /** Portée de l'attaque automatique (et des sorts de contact). */
 export const porteeAuto = (h) => CLASSES[h.classe].portee + (CLASSES[h.classe].projectile ? h.mods.portee : 0);
 
-/** Choisit un monstre comme cible (null = plus de cible). Renvoie true si ça a marché. */
+const nousAttaque = (w) => w.mode === 'chase' || w.mode === 'alert';
+
+/**
+ * Choisit un monstre (son numéro) ou une personne (son nom de code) ; null = plus personne. Renvoie true si ça a marché.
+ * Choisir ne frappe jamais : c'est le bouton Attaque qui décide (basculeAttaque). Passer à un monstre qui ne nous a rien
+ * demandé arrête l'attaque : on ne réveille personne par accident.
+ */
 export function selectTarget(state, id, auto = false) {
   const h = state.hero;
   if (id == null) {
-    if (h.targetId != null) { h.targetId = null; emit(state, 'target', { id: null, auto }); }
+    basculeAttaque(state, false);
+    if (h.targetId != null || h.amiId != null) { h.targetId = h.amiId = null; emit(state, 'target', { id: null, auto }); }
+    return true;
+  }
+  if (typeof id === 'string') {
+    if (!h.alive || !state.pnj.some((p) => p.id === id)) return false;
+    basculeAttaque(state, false);
+    if (h.amiId !== id) { h.targetId = null; h.amiId = id; emit(state, 'target', { id, auto, ami: true }); }
     return true;
   }
   const w = getWolf(state, id);
   if (!h.alive || !w || w.mode === 'dead') return false;
   if (h.targetId !== id) {
-    h.targetId = id;
-    // de loin, on laisse le temps de changer d'avis avant que la première flèche parte
-    if (!auto && !h.inCombat && CLASSES[h.classe].projectile) h.swingCd = Math.max(h.swingCd, 0.6);
+    if (!nousAttaque(w)) basculeAttaque(state, false);
+    h.targetId = id; h.amiId = null;
     emit(state, 'target', { id, auto });
   }
   return true;
+}
+
+/**
+ * Le bouton Attaque : l'allume ou l'éteint. Allumé, le personnage frappe sa cible dès qu'elle est à portée et devant lui.
+ * Sans cible, il prend l'ennemi le plus proche devant nous. L'éteindre retient même le coup qui partait.
+ * @returns {{ok:boolean, code?:string, reason?:string}}
+ */
+export function basculeAttaque(state, on = !state.hero.attaque) {
+  const h = state.hero;
+  if (!on) {
+    if (h.attaque) {
+      h.attaque = false;
+      if (h.blow?.kind === 'auto' && !h.blow.landed) h.blow = null;
+      emit(state, 'attaque', { on: false });
+    }
+    return { ok: true };
+  }
+  if (!h.alive) return refus('mort');
+  if (!getTarget(state)) {
+    if (h.amiId != null) return refus('ami');
+    let w = null, wd = SOLDAT.attaqueCherche;
+    for (const m of state.mobs) { const d = dist(h, m); if (m.mode !== 'dead' && d < wd && Math.abs(angleDiff(h.yaw, yawTo(h, m))) <= SOLDAT.face) { wd = d; w = m; } }
+    if (!w) return refus('sans_cible');
+    selectTarget(state, w.id);
+  }
+  if (!h.attaque) { h.attaque = true; h.rappelT = -99; emit(state, 'attaque', { on: true }); }
+  return { ok: true };
 }
 
 /**
@@ -103,16 +149,19 @@ export function cycleTarget(state, regard = state.hero.yaw) {
   return selectTarget(state, w.id);
 }
 
-/** Cible morte : on enchaîne sur le monstre le plus proche qui nous attaque, sinon plus de cible. */
-function nextTarget(state) {
+/**
+ * La cible est morte ou s'en va : on enchaîne sur le monstre le plus proche qui nous attaque (l'attaque reste allumée), sinon plus de cible.
+ * @param {boolean} [garde] elle est encore debout : on ne la quitte que si quelqu'un d'autre nous attaque
+ */
+export function nextTarget(state, garde = false) {
   const h = state.hero;
   let best = null, bd = CLASSES[h.classe].projectile ? 14 : 9;
   for (const w of state.mobs) {
-    if (w.mode !== 'chase' && w.mode !== 'alert') continue;
+    if (!nousAttaque(w)) continue;
     const d = dist(h, w);
     if (d < bd) { bd = d; best = w; }
   }
-  selectTarget(state, best ? best.id : null, true);
+  if (best || !garde) selectTarget(state, best ? best.id : null, true);
 }
 
 // ───────────────────────── Un pas de temps ─────────────────────────
@@ -137,8 +186,9 @@ export function stepHero(state, input, dt) {
   if (!h.inCombat && h.hp < h.maxHp) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * SOLDAT.regen * dt);
   if (!stepEffets(state, h, dt)) return;
 
-  const target = getTarget(state);
+  const target = getTarget(state), choisi = target || getAmi(state);
   if (h.targetId != null && !target) nextTarget(state);
+  else if (choisi ? dist(h, choisi) > SOLDAT.oublieLoin : h.amiId != null) selectTarget(state, null, true);
   if (h.charge) stepCharge(state, dt);
   else if (h.bond) stepBond(state, dt);
   else moveHero(state, input, dt);
@@ -278,7 +328,7 @@ function stepBlow(state, dt) {
     if (h.blow.t >= h.blow.hitAt) landBlow(state);
     if (h.blow && h.blow.t >= h.blow.dur) h.blow = null;
   }
-  if (h.blow || h.swingCd > 0 || targetDistance(state) > porteeAuto(h)) return;
+  if (!h.attaque || h.blow || h.swingCd > 0 || targetDistance(state) > porteeAuto(h)) return;
   if (faitFace(state)) startBlow(state, 'auto');
   else if (state.time - h.rappelT >= SOLDAT.rappelFace) { h.rappelT = state.time; emit(state, 'pas_en_face', { targetId: h.targetId }); }
 }
@@ -301,6 +351,7 @@ export function landBlow(state) {
 export function hurtHero(state, amount, mob, source = 'morsure') {
   const h = state.hero, m = h.mods, fromId = mob?.id ?? null;
   if (!h.alive) return 0;
+  if (mob) mob.lien = mob.promene = 0;
   fight(state);
   const reduit = (1 - m.recu) * (h.immobile >= 0.5 ? 1 - m.campe : 1) * (h.whirl ? 1 - m.tourbillonGarde : 1) * (h.mur ? 1 - SORTS.mur_acier.reduit : 1) * (mob ? gestesRecus(state, mob) : 1);
   let left = reduit < 1 ? Math.max(1, Math.round(amount * reduit)) : amount;
@@ -340,7 +391,7 @@ function meurt(state) {
   h.alive = false; h.deadT = 0;
   if (h.incante) finIncante(state, false);
   h.blow = h.whirl = h.charge = h.bond = h.shield = h.mur = h.queued = null;
-  h.targetId = null;
+  h.targetId = h.amiId = null; h.attaque = false;
   enleveEffets(state, h);
   emit(state, 'hero_death', { x: h.x, z: h.z });
   for (const w of state.mobs) {
