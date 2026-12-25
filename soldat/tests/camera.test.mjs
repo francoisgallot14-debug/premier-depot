@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { createCameraRig, CAMERA } from '../src/render/camera.js';
 import { pickWolf } from '../src/render/picking.js';
-import { groundHeight, angleDiff, createRng, SOLDAT } from '../src/core/index.js';
+import { groundHeight, angleDiff, createRng, createMap, SOLDAT } from '../src/core/index.js';
 
 const MAP = { height: groundHeight };
 const PLAT = { height: () => 0 };
@@ -375,5 +375,34 @@ describe('toucher un loup', () => {
     const { s, camera } = view([{ x: 1, z: 10 }, { x: -1, z: 10 }]);
     const [x, y] = at(camera, { x: 0, z: 10 });
     assert.ok([1, 2].includes(pickWolf(s, camera, x + clampAbs(3, 5), y, W, H)));
+  });
+});
+
+describe('le relief ne cache jamais le soldat', () => {
+  for (const [nom, taille] of [['paysage', PAYSAGE], ['portrait', PORTRAIT]]) test(`aux cols, en ${nom}, son buste se voit de partout`, () => {
+    const m = createMap('cols', 7);
+    let vues = 0;
+    for (let x = -72; x <= 72; x += 6) for (let z = -72; z <= 72; z += 6) {
+      if (Math.hypot(x, z) > 78) continue;
+      for (let k = 0; k < 8; k++) {
+        const s = fake({ x, z, yaw: k * Math.PI / 4 }, [], m), { camera, rig } = setup(taille, m);
+        rig.snap(s); rig.update(1 / 60, s);
+        const e = camera.position, y = m.height(x, z) + 1.2;
+        for (let u = 0.2; u < 0.95; u += 0.1) {
+          const sol = m.height(x + (e.x - x) * u, z + (e.z - z) * u), vue = y + (e.y - y) * u;
+          if (e.y - m.height(e.x, e.z) < 8) assert.ok(sol < vue + 0.05, `${x},${z} vers ${k * 45}° : ${(sol - vue).toFixed(2)} m de neige devant lui`);
+        }
+        vues++;
+      }
+    }
+    assert.ok(vues > 3000);
+  });
+  test('l’œil monte et redescend sans à-coup quand on longe une butte', () => {
+    const butte = { height: (x, z) => 3 * Math.exp(-((x - 0) ** 2 + (z + 3) ** 2) / 3) }, s = fake({ x: -8, z: 0 }, [], butte), { camera, rig } = setup(PAYSAGE, butte);
+    rig.snap(s);
+    let avant = camera.position.y, pire = 0, haut = 0;
+    run(rig, s, 3, 60, null, (t, dt) => { s.hero.x += 5 * dt; pire = Math.max(pire, Math.abs(camera.position.y - avant)); avant = camera.position.y; haut = Math.max(haut, avant); });
+    assert.ok(haut > 4, `montée à ${haut.toFixed(1)} m`);
+    assert.ok(pire < 0.25, `saut de ${pire.toFixed(2)} m en une image`);
   });
 });

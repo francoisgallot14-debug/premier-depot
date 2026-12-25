@@ -26,6 +26,8 @@ const RECIT = {
 };
 const VUES = [['encours', 'En cours'], ['faites', 'Faites'], ['histoire', 'L’histoire']];
 
+/** Une parole déjà entre guillemets : ceux qu'elle contient passent au deuxième rang, “ainsi”. */
+const cite = (t) => t.replace(/«\s*/g, '“').replace(/\s*»/g, '”');
 /** Le premier but qu'on peut faire maintenant, dans une ligne du suivi. */
 export function butOuvert(s) {
   for (const b of s.buts) if (!b.fait && !b.ferme) return b;
@@ -57,7 +59,7 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
       const fait = !encours || b.fait;
       return `<li class="${fait ? 'fait' : b.ferme ? 'ferme' : ''}"><i>${fait ? icones.icone('coche') : ''}</i><span>${propre(b.texte)}</span>${b.n > 1 ? `<b>${encours ? b.compte : b.n}/${b.n}</b>` : ''}</li>`;
     }).join('');
-    const d = el('div', 'journal-fiche', {}, `<h3>${propre(q.titre)}</h3><p class="dit">${propre(R.textesDe(etat, id, encours ? 'propose' : 'rendu').slice(-2).join(' '))}</p><ul class="buts">${buts}</ul>
+    const d = el('div', 'journal-fiche', {}, `<h3>${propre(q.titre)}</h3>${encours ? `<p class="conseil${q.niveau > etat.hero.niveau ? ' dur' : ''}">Niveau conseillé${nb}: ${q.niveau}</p>` : ''}<p class="dit">${propre(cite(R.textesDe(etat, id, encours ? 'propose' : 'rendu').slice(-2).join(' ')))}</p><ul class="buts">${buts}</ul>
       ${encours ? `<p class="rend">${prete ? 'C’est fait. Retourne voir' : 'À rendre à'} <b>${propre(R.PNJS[q.rend].nom)}</b>${q.zone !== etat.zone ? `, ${propre(R.ZONES[q.zone].nom)}` : ''}</p>${cadeaux(R, etat, id)}` : ''}`);
     if (!encours) return d;
     const boite = el('div', 'journal-actions'), tenue = etat.quetes.epingles.includes(id);

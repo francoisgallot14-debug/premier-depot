@@ -3,7 +3,7 @@
 // et ne sort que 3 fois sur 4 des attaques annoncées, une demi-seconde après les avoir vues.
 // Deux robots : l'HABITUÉ (JOUEUR), et le MALADROIT, plus lent, qui se trompe une fois sur deux et recule sans regarder derrière lui.
 // Les chefs et les groupes sont réglés sur le maladroit : c'est lui, le joueur moyen, à son premier essai.
-//   node tests/balance.mjs            tout (moins d'une minute)
+//   node tests/balance.mjs            tout, joué par le maladroit, dans un pré (moins d'une minute)
 //   node tests/balance.mjs mage 10    une classe ou une spécialisation, un niveau, espèce par espèce
 //   node tests/balance.mjs terrain marais   le maladroit attaque chaque groupe de la zone là où il vit, sur la vraie carte (une à deux minutes)
 //                                            ensuite, au choix : une spécialisation (ou « toutes »), et le nombre d'essais (4)
@@ -213,7 +213,7 @@ function tout() {
   for (const niveau of [1, 3, 5, 8, 10, 12, 14]) {
     const qui = niveau < 5 ? Object.keys(CLASSES).map((classe) => ({ classe })) : Object.values(SPECIALISATIONS).map((s) => ({ classe: s.classe, spe: s.id }));
     for (const q of qui) {
-      const un = normaux(niveau).map((espece) => mesure({ ...q, niveau, espece }, 5)), trois = normaux(niveau).map((espece) => mesure({ ...q, niveau, espece, n: 3 }, 2));
+      const un = normaux(niveau).map((espece) => mesure({ ...q, niveau, espece, joueur: MALADROIT }, 5)), trois = normaux(niveau).map((espece) => mesure({ ...q, niveau, espece, n: 3, joueur: MALADROIT }, 2));
       const m = (t, f) => t.reduce((a, x) => a + f(x), 0) / t.length;
       lignes.push({ niveau, qui: q.spe || q.classe, 'un contre un': pc(m(un, (x) => x.gagne)), durée: sec(m(un, (x) => x.t)), 'vie restante': pc(m(un, (x) => x.vie)), 'contre trois': pc(m(trois, (x) => x.gagne)), 'durée ': sec(m(trois, (x) => x.t)) });
     }
@@ -223,7 +223,7 @@ function tout() {
   for (const [espece, niveau, rang] of [['chef_brigand', 4], ['loup', 5, 'elite'], ['croc_gris', 5], ['noye', 9, 'elite'], ['roi_vesse', 10], ['yeti', 13, 'elite'], ['vouivre', 14], ['capitaine', 15]]) {
     const ligne = { chef: BESTIAIRE[espece].nom, rang: rang || BESTIAIRE[espece].rang, niveau };
     const qui = niveau < 5 ? Object.keys(CLASSES).map((classe) => ({ classe })) : Object.values(SPECIALISATIONS).map((s) => ({ classe: s.classe, spe: s.id }));
-    for (const q of qui) { const r = mesure({ ...q, niveau, espece, rang }, 16); ligne[q.spe || q.classe] = `${pc(r.gagne)} · ${sec(r.t)}`; }
+    for (const q of qui) { const r = mesure({ ...q, niveau, espece, rang, joueur: MALADROIT }, 16); ligne[q.spe || q.classe] = `${pc(r.gagne)} · ${sec(r.t)}`; }
     chefs.push(ligne);
   }
   console.table(chefs);

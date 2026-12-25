@@ -41,6 +41,7 @@ export const CAMERA = {
   retourMax: 0.8,         // à l'arrêt, jamais plus vite que 80 % de la rotation demandée du même côté : l'image ne part pas à l'envers du pouce
   dosCharge: 5,           // plus souple quand la Charge le tourne d'un coup
   solMin: 0.5,
+  butte: { buste: 1.15, marge: 0.3, max: 5 },   // relief entre l'œil et le soldat : l'œil monte assez pour voir son buste par-dessus
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -88,6 +89,7 @@ export function createCameraRig(camera, map, opts = {}) {
   let packX = 0, packZ = 0, packN = 0, meleeX = 0, meleeZ = 0, crowd = 0;   // milieu des loups proches, vu du soldat
   let grand = 0;                      // 0 → 1 : le monstre en face est très haut
   let parle = 0, enParole = false, parleX = 0, parleZ = 0, parleYaw = 0;       // conversation : 0 → 1, l'autre par rapport au soldat, côté choisi
+  let leve = 0;                       // de combien l'œil est monté pour voir par-dessus une butte
   let wide = 0, back = 0;             // élan : ouverture et recul pendant Charge et Tourbillon
   let trauma = 0, shakeT = 0, terre = 0, corpsX = 0, corpsZ = 0;             // terre : 0 → 1 quand il est tombé ; corps : milieu du corps couché
   let lastHp = null, lastKills = null, lastCharge = false;
@@ -301,11 +303,17 @@ export function createCameraRig(camera, map, opts = {}) {
 
       trauma = Math.max(0, trauma - dt * 2.6);
       shakeT += dt;
-      apply(trauma * trauma);
+      apply(trauma * trauma, dt);
     },
   };
 
-  function apply(force) {
+  /** De combien lever l'œil pour voir le soldat par-dessus le relief (0 presque partout). */
+  function butte(x, y, z) {
+    const buste = foc.y + CAMERA.butte.buste; let plus = 0;
+    for (let i = 2; i < 10; i++) { const u = i / 10, il = buste + (map.height(foc.x + (x - foc.x) * u, foc.z + (z - foc.z) * u) + CAMERA.butte.marge - buste) / u - y; if (il > plus) plus = il; }
+    return Math.min(plus, CAMERA.butte.max);
+  }
+  function apply(force, dt = 0) {
     const P = CAMERA.parle, port = portraitness(), cap = yaw + parleYaw * parle;
     const fx = Math.sin(cap), fz = Math.cos(cap);        // devant ; la droite de l'image est (-fz, fx)
     const d = lerp(clamp(cur.dist * (1 + back + crowd + grand * lerp(CAMERA.grand.recul, CAMERA.grand.reculPortrait, port)), CAMERA.distMin * 0.8, CAMERA.distMax * 1.15), lerp(P.distPaysage, P.distPortrait, port), parle);
@@ -316,7 +324,9 @@ export function createCameraRig(camera, map, opts = {}) {
     const cote = cur.cote;
     const ox = foc.x + meleeX + corpsX + fz * cote + parleX * 0.5 * parle, oz = foc.z + meleeZ + corpsZ - fx * cote + parleZ * 0.5 * parle, oy = foc.y + lerp(lerp(cur.haut, P.haut, parle), 0.25, terre);
     const x = ox - fx * flat, z = oz - fz * flat;
-    const y = Math.max(oy + Math.sin(p) * d, map.height(x, z) + CAMERA.solMin);
+    const bas = Math.max(oy + Math.sin(p) * d, map.height(x, z) + CAMERA.solMin);
+    leve = ease(leve, butte(x, bas, z), dt ? 7 : Infinity, dt || 1);
+    const y = bas + leve;
     camera.position.set(x, y, z);
     const av = cur.avant * (1 - 0.65 * cadreAuto) * (1 - terre) * (1 - parle) - lerp(1.15, 0.9, portraitness()) * terre;          // au corps à corps, le combat remonte vers le milieu de l'image
     _look.set(ox + fx * av, oy, oz + fz * av);

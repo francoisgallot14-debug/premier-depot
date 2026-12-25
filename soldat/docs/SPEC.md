@@ -55,7 +55,7 @@ Chaque module est indépendant, sans état global, et vient avec une démo `demo
 
 | Fichier | Contenu |
 |---|---|
-| `src/render/scene.js` | `createStage(canvas, {quality})` → `{ renderer, scene, camera, sun, quality, setQuality(q), resize(), follow(x,y,z), ciel(theme), render(), setPixelRatioScale(k), dispose() }` |
+| `src/render/scene.js` | `createStage(canvas, {quality})` → `{ renderer, scene, camera, sun, quality, setQuality(q), resize(), follow(x,y,z), render(), setPixelRatioScale(k), dispose() }` |
 | `src/render/materials.js` | matières partagées : ombre en paliers, contour, éclair, dissolution, effacement devant l'œil |
 | `src/render/hero.js`, `animation/` | `createHero({perso, equipement})` : le joueur (voir `docs/PERSONNAGE.md`) |
 | `src/render/figurant.js` | `createHabitant` (gens du refuge) et `createEnnemi(mob)` : un humain ou une bête, selon l'espèce |
@@ -76,8 +76,8 @@ Chaque module est indépendant, sans état global, et vient avec une démo `demo
 | `ecrans.js` | qui passe quand : titre, création, jeu, fiche, dialogues, rideau de voyage, mort, fin du chapitre |
 | `parties.js` | les 4 places (`petit-soldat.partie.0` à `.3`), enregistrement, copier et coller |
 | `zone.js` | une région à l'écran : décor, bêtes, gens, butin, repères, caméra. `ouvre(state)` et `ferme()` rendent toute la mémoire |
-| `vivants.js` | tous ceux qui bougent, et ce qu'on leur accorde selon leur rang (table `VUE`) : du plus proche, dessiné en entier, au plus lointain, animé une image sur trois, sans ombre ni contour |
-| `chauffe.js` | prépare les matières d'une région derrière le rideau : aucune saccade à la première bête |
+| `vivants.js` | tous ceux qui bougent, et ce qu'on leur accorde selon leur rang (table `VUE`) : du plus proche, dessiné en entier, au plus lointain, animé une image sur trois, sans ombre ni contour. Celui qui passe entre l'œil et le héros devient à moitié transparent |
+| `chauffe.js` | prépare les matières d'une région derrière le rideau : aucune saccade à la première bête. Garde les programmes de la carte graphique d'une région à l'autre (70 au plus) : sans ça, un voyage est trois fois plus long |
 
 - **Rideau** (`ecrans.change`) : enregistrer, fermer l'ancienne région, ouvrir la nouvelle, chauffer, placer la caméra, montrer. Le héros, les effets, la scène et les banques de modèles restent.
 - **Ce qu'on garde** : une partie est enregistrée à chaque étape (quête, niveau, objet, coffre, région, mort…), toutes les 20 s, et quand la page se cache.
@@ -88,6 +88,7 @@ Caméra : `yaw = dos + regard`. Le joystick droit tourne le soldat (règles), la
 `CAMERA.paysage.monte` décale toute l'image vers le haut (`camera.view`) pour que la barre de sorts, au milieu, ne cache pas le soldat. `dos` suit la direction du soldat ; `regard` vient du doigt, ne revient à zéro que doigt levé et soldat en mouvement (à l'arrêt, jamais plus vite que `retourMax` × la rotation demandée : l'image ne part pas à l'envers du pouce). 
 **La hauteur du regard appartient au joueur** (« je veux toujours contrôler ma caméra comme je veux ») : dès qu'il l'a réglée (plus de `aMoi` degrés), rien ne la change à sa place, ni au combat ni après, jusqu'à « Se relever » ou une nouvelle partie. Avant, la caméra monte seule au corps à corps pour montrer le loup. Sous `angleSol`, elle ne descend plus : elle lève le nez vers le ciel.
 Un monstre bien plus haut que nous (`CAMERA.grand`) la fait reculer et monter moins, pour voir sa tête. Pendant une conversation (`cam.parle`), elle se met de côté pour montrer les deux, puis revient exactement où le joueur l'avait laissée : ses réglages ne bougent pas.
+Elle ne passe jamais sous le sol, et si une butte cache le soldat (aux cols), l'œil monte juste assez pour voir son buste par-dessus (`CAMERA.butte`), puis redescend.
 Elle ne se tourne jamais vers la cible. `loupEnFace(state)` décide seulement de la hauteur au corps à corps. À la mort, elle vise le milieu du corps couché.
 
 Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), z, yaw`) et choisissent l'animation à partir de l'état.

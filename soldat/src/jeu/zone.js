@@ -83,6 +83,7 @@ export function createMonde(stage, { heros, overlay, qualite, souffle }) {
     get cam() { return cam; }, get fx() { return fx; }, get decor() { return decor; }, get butins() { return butins; }, get etat() { return ouverte; },
     onEvent(e, state) {
       if (e.type === 'dialogue') enParole = e.pnj;
+      else if (e.type === 'lecture') enParole = null;      // une inscription : plus personne à regarder
       if (e.type === 'veilleuse') { decor.setVeilleuse(true); portes(state); }
       else if (e.type === 'active' && ZONES[state.zone].points.find((p) => p.id === e.lieu)?.action === 'Allumer') decor.setFeu(e.x, e.z, true);
       if (e.type === 'phase') cam.shake(0.6);

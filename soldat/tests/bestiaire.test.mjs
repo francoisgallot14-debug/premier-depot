@@ -122,6 +122,23 @@ describe('les techniques', () => {
 });
 
 describe('chacun sa façon de se battre', () => {
+  test('un monstre qui meurt de son propre coup, en pleine charge, ne bloque pas le jeu', () => {
+    // le Mur d'acier lui renvoie la moitié de sa charge : il tombe au moment même où sa course finit
+    for (const espece of ['cerf', 'cerf_givre']) for (let seed = 1; seed <= 6; seed++) {
+      const { s, m: w, h } = duel(espece, { niveau: 15, d: 7, pvHero: 1e6, seed });
+      let charge = 0;
+      for (let t = 0; t < 20 && w.mode !== 'dead'; t += DT) {
+        h.swingCd = 9;                                                       // il ne rend pas les coups lui-même
+        const c = w.technique?.course;
+        if (c) { charge++; w.hp = 1; h.mur = { t: 5 }; if (Math.hypot(w.x - h.x, w.z - h.z) < 1.9) c.reste = 0.01; }
+        R.update(s, { avance: 0, cote: 0, tourne: 0 }, DT);
+      }
+      assert.ok(charge, `${espece} n’a jamais chargé`);
+      assert.equal(w.mode, 'dead', `${espece} : le coup renvoyé aurait dû l’abattre`);
+      assert.equal(w.technique, null);
+      assert.ok(!s.annonces.some((a) => a.de === w.id), `${espece} : sa forme est restée au sol`);
+    }
+  });
   test('les tireurs gardent leurs distances et tirent', () => {
     for (const e of ESPECES.filter((x) => BESTIAIRE[x].allure === 'tire')) {
       const { s, m } = duel(e, { pvHero: 1e6, d: 4 });

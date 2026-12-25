@@ -8,6 +8,7 @@ import { VITESSE_INCANTE } from '../src/core/classes.js';
 import { poseMob } from '../src/core/mobs.js';
 import { pointsRequis, rangeTalents } from '../src/core/talents.js';
 import { poseEffet, vitesseDe } from '../src/core/effets.js';
+import { MALADROIT, mesure, normaux } from './balance.mjs';
 
 const { SORTS, CLASSES, SPECIALISATIONS, TALENTS } = R;
 const DT = 1 / 60;
@@ -487,6 +488,24 @@ describe('chacun des 54 talents se sent en jeu', () => {
     const l = Array.from({ length: t.rangs + 1 }, (_, rang) => scene(pre({ classe: t.classe, spe, niveau: 15, talents: rang ? { [t.id]: rang } : {} })));
     for (let r = 1; r < l.length; r++) {
       assert.ok(Number.isFinite(l[r]) && l[r] > l[r - 1] && l[r] - l[r - 1] >= Math.abs(l[r - 1]) * (min ?? 0.05), `rang ${r} : ${l.map((v) => Math.round(v * 100) / 100).join(' → ')}`);
+    }
+  });
+});
+
+describe('l’équilibre, joué par un joueur moyen un peu maladroit', () => {
+  const NIVEAUX = [1, 3, 6, 8, 10, 13], moy = (l, f) => l.reduce((a, x) => a + f(x), 0) / l.length;
+  const bilan = (n, essais) => Object.fromEntries(Object.values(SPECIALISATIONS).map((q) => [q.id, NIVEAUX.flatMap((niveau) => normaux(niveau).map((espece) => mesure({ classe: q.classe, spe: q.id, niveau, espece, n, joueur: MALADROIT }, essais)))]));
+  test('à un contre un, il gagne ; et aucune spécialisation ne traîne', () => {
+    const b = bilan(1, 2);
+    for (const spe in b) assert.ok(moy(b[spe], (x) => x.gagne) > 0.97, `${spe} : ${Math.round(moy(b[spe], (x) => x.gagne) * 100)} % de duels gagnés`);
+    const t = Object.keys(b).map((spe) => moy(b[spe], (x) => x.t));
+    assert.ok(Math.max(...t) < Math.min(...t) * 1.35, `secondes par duel : ${t.map((x) => x.toFixed(1)).join(', ')}`);
+  });
+  test('contre trois, il faut faire attention : on s’en sort le plus souvent, jamais indemne', () => {
+    const b = bilan(3, 1);
+    for (const spe in b) {
+      const g = moy(b[spe], (x) => x.gagne), v = moy(b[spe], (x) => x.vie);
+      assert.ok(g >= 0.65 && v < 0.9, `${spe} : ${Math.round(g * 100)} % de victoires, ${Math.round(v * 100)} % de vie`);
     }
   });
 });

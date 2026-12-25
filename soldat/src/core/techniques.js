@@ -95,6 +95,7 @@ export function stepTechnique(state, w, dt) {
     const a = derniere(state, w);
     if (a) w.yaw = turn(w.yaw, a.forme === 'cercle' ? yawTo(w, h) : def.n > 1 ? yawTo(w, h) : a.yaw, 12 * dt);
   }
+  if (w.technique !== q) return;
   if (!q.ouvertes && !q.reste && !q.course && !w.saut && !(q.canal > 0)) termine(state, w, q.touche);
 }
 function derniere(state, w) {
@@ -124,6 +125,7 @@ function stepCourse(state, w, q, dt) {
   w.speed = Math.hypot(w.x - x, w.z - z) / dt;
   w.yaw = Math.atan2(c.dx, c.dz);
   if (!c.touche && h.alive && !h.bond && dist(w, h) <= def.largeur / 2 + 0.45 && dansLigne(c.a, h)) { c.touche = true; touche(state, w, c.a); }
+  if (w.technique !== q) return;                               // ce coup l'a tué (renvoyé par le Mur d'acier), ou t'a tué : tout est déjà annulé
   if (def.sol && (c.trace -= v) <= 0) { c.trace = 2.6; laisseAuSol(state, w, def, w.x, w.z, def.largeur / 2 + 0.3); }
   if (c.reste > 0) return;
   if (!c.touche) emit(state, 'technique_touche', { uid: c.a.uid, x: w.x, z: w.z, touche: false });

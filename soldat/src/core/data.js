@@ -87,7 +87,7 @@ export const SORTS = {
   mur_acier: {
     nom: 'Mur d’acier', type: 'garde', niveau: 10, spe: 'rempart',
     texte: 'Pendant 5 s, tu reçois 60 % de dégâts en moins et tu en renvoies la moitié.',
-    recharge: 25,
+    recharge: 28,
     duree: 5,
     reduit: 0.6,
     renvoie: 0.5,           // part du coup reçu que l'attaquant prend en retour

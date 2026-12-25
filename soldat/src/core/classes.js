@@ -223,17 +223,17 @@ export const SPECIALISATIONS = {
   rempart: {
     id: 'rempart', classe: 'soldat', nom: 'Rempart', signature: 'mur_acier',
     idee: 'Tenir, protéger, rendre les coups.',
-    passif: { nom: 'Bien planté', texte: 'Tu reçois 12 % de dégâts en moins, ton Bouclier encaisse 20 % de plus, et tes attaques automatiques font 10 % de plus.', effets: { recu: 0.12, garde: 0.2, auto: 0.1 } },
+    passif: { nom: 'Bien planté', texte: 'Tu reçois 10 % de dégâts en moins, ton Bouclier encaisse 15 % de plus, et tes attaques automatiques font 15 % de plus.', effets: { recu: 0.1, garde: 0.15, auto: 0.15 } },
   },
   lame: {
     id: 'lame', classe: 'soldat', nom: 'Lame', signature: 'coup_de_grace',
     idee: 'Faire saigner, puis trouver la faille.',
-    passif: { nom: 'Œil du duelliste', texte: '10 % de tes coups sont décisifs (dégâts × 1,8), tes saignements font 25 % de plus, et chaque monstre abattu te rend 6 % de ta vie.', effets: { decisif: 0.1, saigne: 0.25, curee: 0.06 } },
+    passif: { nom: 'Œil du duelliste', texte: '10 % de tes coups sont décisifs (dégâts × 1,8), tes saignements font 25 % de plus, et chaque monstre abattu te rend 8 % de ta vie.', effets: { decisif: 0.1, saigne: 0.25, curee: 0.08 } },
   },
   traqueur: {
     id: 'traqueur', classe: 'rodeur', nom: 'Traqueur', signature: 'perce_coeur',
     idee: 'Une proie à la fois, des tirs lourds.',
-    passif: { nom: 'Même piste', texte: 'Chaque coup d’affilée sur la même cible fait 4 % de plus que le précédent, jusqu’à 20 %.', effets: { acharne: 0.04 } },
+    passif: { nom: 'Même piste', texte: 'Chaque coup d’affilée sur la même cible fait 5 % de plus que le précédent, jusqu’à 25 %.', effets: { acharne: 0.05 } },
   },
   trappeur: {
     id: 'trappeur', classe: 'rodeur', nom: 'Trappeur', signature: 'nasse',

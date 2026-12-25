@@ -515,6 +515,7 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .journal-fiche h3 { display: none; font: 700 24px/1 var(--titre); color: #4a2411; }
 .ui .dit { font-size: 14px; font-weight: 500; line-height: 1.42; color: #5b3d20; text-wrap: pretty; }
 .ui .dit::before { content: '«\00a0'; } .ui .dit::after { content: '\00a0»'; }
+.conseil { font-size: 13px; font-weight: 700; color: #7a5226; } .conseil.dur { color: #a3281c; }
 .rend { font-size: 13.5px; font-weight: 500; color: #5b3d20; }
 .rend b { font-weight: 700; }
 .journal-actions { display: flex; flex-wrap: wrap; gap: 8px; }

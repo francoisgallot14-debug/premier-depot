@@ -85,7 +85,13 @@ function calque(overlay) {
 /** monstre(state, id) → le monstre, ou null. overlay absent : rien ne s'affiche, rien ne casse. */
 export function createChiffres(overlay, map, monstre) {
   const ui = overlay ? calque(overlay) : null, v3 = new THREE.Vector3();
-  let numero = 0, camM = null, camP = null;
+  let numero = 0, camM = null, camP = null, etat = null;
+  /** Le bas du bandeau de la cible, en haut de l'écran, au-dessus de ce point (0 : rien à éviter). Un grand chef sort par le haut : ses chiffres passent dessous. */
+  function bandeau(x) {
+    if (etat?.hero.targetId == null) return 0;
+    const { w, h } = ui.size;
+    return h > w ? 150 : Math.abs(x - w / 2) < 175 ? 90 : 0;
+  }
 
   /** Point du monde → pixels ; renvoie la profondeur (négative = derrière l'œil). */
   function toScreen(x, y, z) {
@@ -96,6 +102,9 @@ export function createChiffres(overlay, map, monstre) {
     v3.x = (v3.x * 0.5 + 0.5) * ui.size.w; v3.y = (0.5 - v3.y * 0.5) * ui.size.h;
     return depth;
   }
+
+  /** Un chiffre qui monte part assez bas pour ne pas finir sur le bandeau. */
+  function sousBandeau(side) { const b = bandeau(v3.x + side); if (b && v3.y < b + 70) v3.y = b + 70; }
 
   /** Fait sauter un chiffre. follow : l'id du monstre qu'il suit, ou -1 pour le personnage. side : décalage en pixels. */
   function nombre(genre, text, x, y, z, { side = 0, big = 1, follow = 0 } = {}) {
@@ -110,6 +119,7 @@ export function createChiffres(overlay, map, monstre) {
     n.on = false;
     // les chiffres déjà là s'écartent d'un cran (vers le haut, ou vers le bas pour ceux du soldat) : ils ne se recouvrent pas
     const seen = camM && genre !== 'alerte' && toScreen(x, y, z) > 0;
+    if (seen && st.monte > 0) sousBandeau(side);
     const px = seen ? v3.x + side : 0, py = seen ? v3.y - 14 : 0;
     for (const c of ui.nums) {
       if (c.on && c.genre === 'alerte' && c.follow === follow && genre !== 'alerte') c.age = Math.max(c.age, STYLE.alerte.vie * 0.88);
@@ -150,6 +160,7 @@ export function createChiffres(overlay, map, monstre) {
       n.push += (n.goal - n.push) * (1 - Math.exp(-22 * dt));
       const depth = toScreen(n.x, n.y, n.z);
       if (depth < 0) { n.el.style.opacity = '0'; continue; }
+      if (st.monte > 0) sousBandeau(n.side);
       // il claque (petit → grand → normal), monte, puis s'efface
       const pop = n.age < 0.07 ? 0.45 + 0.75 * (n.age / 0.07) : 1.2 - 0.2 * smooth(0.07, 0.2, n.age);
       const s = (st.s * n.big * pop) / 1.2;
@@ -181,7 +192,7 @@ export function createChiffres(overlay, map, monstre) {
       if (bar.ghost > k + 0.001) { if (w.hurtT > 0.28) bar.ghost = Math.max(k, bar.ghost - dt * 0.9); } else bar.ghost = k;
       if (bar.a <= 0) { bar.id = 0; }
       const depth = bar.a > 0 ? toScreen(w.x, map.height(w.x, w.z) + sommetDe(w) + 0.48, w.z) : -1;
-      if (depth < 0 || v3.x < -60 || v3.x > ui.size.w + 60 || v3.y < -20 || v3.y > ui.size.h + 20) {
+      if (depth < 0 || v3.y < bandeau(v3.x) + 4 || v3.x < -60 || v3.x > ui.size.w + 60 || v3.y < -20 || v3.y > ui.size.h + 20) {
         if (!bar.hide) { bar.hide = true; bar.el.style.opacity = '0'; }
         continue;
       }
@@ -201,7 +212,7 @@ export function createChiffres(overlay, map, monstre) {
     /** Côté libre du personnage à l'écran, en pixels : à l'opposé de ce qui le frappe. (dx, dz) : de l'attaquant vers lui. */
     coteLibre: (dx, dz) => (camM && dx * camM.elements[0] + dz * camM.elements[8] < 0 ? -46 : 46),
     update(dt, state, camera) {
-      camM = camera.matrixWorldInverse; camP = camera.projectionMatrix;
+      etat = state; camM = camera.matrixWorldInverse; camP = camera.projectionMatrix;
       if (!ui) return;
       updateNumbers(dt, state);
       updateBars(dt, state);

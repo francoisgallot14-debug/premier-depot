@@ -13,7 +13,7 @@ Une nuit, la Veilleuse de Chênebrume s'éteint. Le joueur, engagé au **Guet** 
 Ton : sobre, chaleureux, un peu d'humour chez les gens du refuge, jamais de discours. Une réplique = 1 à 3 phrases courtes. Personne n'est méchant sans raison.
 
 ## Règles de progression (`src/core/niveaux.js`)
-Niveau max 15. L'XP vient surtout des quêtes (environ 60 %), puis des monstres (moins s'ils sont trop faibles : rien à partir de 5 niveaux d'écart), un peu des découvertes. Niveau 2 après 4 à 5 minutes, niveau 5 vers 40 minutes, niveau 15 après 4 à 5 heures.
+Niveau max 15. L'XP vient surtout des quêtes (environ 60 %), puis des monstres (moins s'ils sont trop faibles : rien à partir de 5 niveaux d'écart), un peu des découvertes. Niveau 2 après 4 à 5 minutes, niveau 5 vers 45 minutes, niveau 10 vers 2 heures, niveau 15 entre 3 h 15 et 4 h 15 (temps estimé d'après un robot qui joue tout, lecture comprise).
 Chaque niveau : plus de PV et de dégâts. **Puissance** : le score moyen de l'équipement donne un petit bonus de PV et de dégâts (une seule règle simple, pas de feuille de statistiques). Les monstres sont réglés pour un équipement normal à leur niveau.
 Mourir ne coûte rien : on se relève au refuge.
 
@@ -85,7 +85,7 @@ ZONES[id] = { id, nom, sousTitre, theme, niveaux:[a,b], rayon, rayonDecor, arbre
   sentiers:[[[x,z],…]], largeurSentier, eaux:[{x,z,r}], lieux:[{id,nom,x,z,r,genre}], passages:[{vers,x,z,yaw,r,niveau}],
   veilleuse:{x,z}, coffres:[{id,x,z}], caches:[{id,x,z}], objets:[{objet,x,z}], accessoires:[{type,x,z,rot,s}] }
 ```
-- Rayon 80 à 90 m. Chaque zone a un refuge sûr (aucun monstre n'y entre), 3 personnages, 9 à 13 groupes de monstres, 5 à 7 lieux à découvrir avec un décor à eux, un repaire de chef, la tour de la Veilleuse visible de loin, 5 petits coffres, 8 caches dont **une seule** contient le **coffre rare** (tirée au sort, gardée ou bien cachée, jamais signalée sur la carte ; une lueur discrète à moins de 15 m).
+- Rayon 80 à 90 m. Chaque zone a un refuge sûr (aucun monstre n'y entre), 3 personnages (6 aux cols), 9 à 13 groupes de monstres, 5 à 7 lieux à découvrir avec un décor à eux, un repaire de chef, la tour de la Veilleuse visible de loin, 7 petits coffres, 8 caches dont **une seule** contient le **coffre rare** (tirée au sort, gardée ou bien cachée, jamais signalée sur la carte ; une lueur discrète à moins de 15 m).
 - `createMap(zoneId, seed)` ajoute les accessoires et leurs collisions dans `map.props[]` `{type,x,z,rot,s,r}` : **les règles placent, l'image dessine**.
 - Types d'accessoires : `tente feu_camp palissade tonneau caisse charrette banniere pierre_levee colonne colonne_brisee mur_ruine arche pont_bois barque hutte veilleuse panneau tombe statue cristal champignon_geant tronc_mort os cage puits etal lanterne coffre coffre_rare`.
 - Changer de zone : `changeZone(state, id)` ; l'affichage met un rideau avec le nom de la zone.
@@ -93,7 +93,7 @@ ZONES[id] = { id, nom, sousTitre, theme, niveaux:[a,b], rayon, rayonDecor, arbre
 ## Quêtes (`src/core/quetes.js`)
 `{ id, zone, histoire?, titre, niveau, requiert:[…], donneur, rend, textes:{propose, encours, rendu}, buts:[…], xp, recompense:{objets?:n, choix?:[…], rarete} }`
 Buts : `{type:'tuer',espece,n}` `{type:'butin',objet,nom,espece,n,chance}` (tombe sur les monstres) `{type:'ramasser',objet,nom,n}` (au sol) `{type:'parler',pnj}` `{type:'atteindre',lieu}` `{type:'activer',lieu,nom}`.
-8 à 9 quêtes par zone (l'histoire + des à-côtés), plus un **tableau d'affichage** au refuge : 2 contrats renouvelables (tuer ou rapporter), qui permettent de jouer sans jamais être bloqué.
+50 quêtes : 16 en forêt, 15 au marais, 19 aux cols (6 par zone pour l'histoire, le reste en à-côtés, avec des suites et quelques quêtes qui font passer d'une zone à l'autre), plus un **tableau d'affichage** au refuge : 2 contrats renouvelables (tuer ou rapporter), qui permettent de jouer sans jamais être bloqué.
 API : `quetesDuPnj(state,pnj)` → `{proposees,encours,pretes}` · `prendQuete(state,id)` · `rendQuete(state,id,choix)` · `suivi(state)` (les 3 à montrer, avec le lieu où aller) · `marqueur(state,pnj)` → `'nouvelle'|'prete'|'encours'|null` (dessiné comme une **petite flamme** : dorée = nouvelle, bleue claire = à rendre) · `interactionProche(state)` → `{type:'pnj'|'coffre'|'objet'|'passage'|'veilleuse'|'butin',id,action,nom}|null` · `interagit(state)`.
 
 ## Sauvegarde

@@ -127,6 +127,7 @@
 
 /* ───────────────────────── Création ───────────────────────── */
 .pe-creation { flex-direction: row; }
+.pe-creation:not(.debout) .p-mot-dit { left: 23%; }          /* sous le nom, pas sur les choix */
 .pe-creation.debout { flex-direction: column; }
 .pe-creation .p-scene { position: relative; flex: 1; min-width: 0; min-height: 0; }
 .pe .p-vitrine { touch-action: none; cursor: grab; }

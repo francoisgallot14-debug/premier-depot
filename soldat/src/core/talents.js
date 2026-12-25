@@ -31,8 +31,8 @@ const LISTE = {
     [2, 0, 'eclats', 'Éclats', { eclats: [0.6] }, (a) => `Quand ton Bouclier se brise ou s’éteint, il éclate : ${pc(a)} de ce qu’il a encaissé, à tous les monstres à moins de 4 m.`, 'bois_double'],
     [2, 1, 'riposte', 'Riposte', { riposte: [0.6, 1.2] }, (a) => `Après un coup encaissé par ton Bouclier, ta prochaine attaque automatique fait ${pc(a)} de dégâts en plus.`],
     [3, 0, 'tourbillon_de_fer', 'Tourbillon de fer', { tourbillonGarde: [0.2, 0.4] }, (a) => `Pendant le Tourbillon, tu reçois ${pc(a)} de dégâts en moins, et tout ce que tu touches est ralenti.`],
-    [3, 1, 'second_souffle', 'Second souffle', { sursaut: [0.3] }, (a) => `Quand ta vie passe sous 30 %, tu en retrouves ${pc(a)} d’un coup. Une fois par minute.`],
-    [4, 0, 'forteresse', 'Forteresse', { murDuree: [2], murSoin: [0.04] }, (a, b) => `Ton Mur d’acier dure ${n(a)} s de plus et te rend ${pc(b)} de ta vie par seconde.`, 'tourbillon_de_fer'],
+    [3, 1, 'second_souffle', 'Second souffle', { sursaut: [0.25] }, (a) => `Quand ta vie passe sous 30 %, tu en retrouves ${pc(a)} d’un coup. Une fois par minute.`],
+    [4, 0, 'forteresse', 'Forteresse', { murDuree: [2], murSoin: [0.02] }, (a, b) => `Ton Mur d’acier dure ${n(a)} s de plus et te rend ${pc(b)} de ta vie par seconde.`, 'tourbillon_de_fer'],
   ],
   lame: [
     [1, 0, 'fil_aiguise', 'Fil aiguisé', { decisif: [0.04, 0.08, 0.12] }, (a) => `${pc(a)} de coups décisifs en plus.`],

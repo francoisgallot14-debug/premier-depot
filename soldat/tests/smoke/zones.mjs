@@ -45,11 +45,13 @@ export default async function zones(o) {
     const m = await memoire();
     if (!releves[cle]) { releves[cle] = m; await attends(400); await capture(`arrivee-${vers}`); continue; }
     // le même voyage, une deuxième fois : une région oubliée en mémoire y laisserait une soixantaine de géométries
-    for (const k in m) assert.ok(Math.abs(m[k] - releves[cle][k]) <= { geometries: 10, textures: 4, programmes: 4, objets: 14, page: 14 }[k], `${cle}, ${k} : ${releves[cle][k]} puis ${m[k]} (fuite ?)`);
+    for (const k in m) assert.ok(Math.abs(m[k] - releves[cle][k]) <= { geometries: 10, textures: 4, programmes: 12, objets: 14, page: 14 }[k], `${cle}, ${k} : ${releves[cle][k]} puis ${m[k]} (fuite ?)`);
   }
+  // ceux des régions déjà vues sont gardés exprès (le voyage est trois fois plus court), mais jamais plus que ça
+  for (const [cle, m] of Object.entries(releves)) assert.ok(m.programmes <= 80, `${cle} : ${m.programmes} programmes`);
   durees.sort((a, b) => a - b);
   dit(`six voyages, mémoire stable ${JSON.stringify(releves['marais>foret'])}, ${Math.round(durees[3])} ms en général, ${Math.round(durees[5])} au pire : ok`);
-  assert.ok(durees[3] < 6000, 'le rideau dure moins de six secondes, même en rendu logiciel sur une machine chargée');
+  assert.ok(durees[3] < 6000, 'le rideau dure moins de six secondes, même en rendu logiciel sur une machine chargée (3 s au calme)');
 
   // ───── on recharge ailleurs qu'au départ ─────
   await devant({ x: ZONES.foret.passages[0].x, z: ZONES.foret.passages[0].z }, 2.2); await attends(200);

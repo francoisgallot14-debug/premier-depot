@@ -95,11 +95,11 @@ const FICHES = {
   },
   croc_gris: {
     nom: 'Croc-Gris', zone: 'foret', niveaux: [5, 5], rang: 'chef',
-    pv: [116, 116], degats: [9, 12], cadence: [1.9, 2.4], rayon: 0.85, portee: 2.3, arretElan: 1.9, taille: [1.9, 1.9], vision: 11,
+    pv: [116, 116], degats: [12, 16], cadence: [1.9, 2.4], rayon: 0.85, portee: 2.3, arretElan: 1.9, taille: [1.9, 1.9], vision: 11,
     vitesseSprint: 6, souffle: 1.5, vitesseCourse: 4.2, reapparition: 300, repos: [1.4, 2.6],
     techniques: {
       grand_bond: { nom: 'Grand bond', forme: 'cercle', ou: 'joueur', rayon: 2.8, delai: 1.3, bondit: true, degats: [28, 33], recharge: [6, 8], premiere: [2, 3], depuis: [2.5, 18], epuise: 1.6 },
-      griffes: { nom: 'Coup de griffes', forme: 'cone', rayon: 3.6, angle: 2.4, delai: 1.3, degats: [22, 27], recharge: [8, 11], premiere: [4, 6], depuis: [0, 3.2], epuise: 1.2 },
+      griffes: { nom: 'Coup de griffes', forme: 'cone', rayon: 3.6, angle: 2.4, delai: 1.3, degats: [24, 29], recharge: [8, 11], premiere: [4, 6], depuis: [0, 3.2], epuise: 1.2 },
       hurlement: { nom: 'Hurlement', forme: 'appel', delai: 1.3, appelle: { espece: 'loup', n: 2 }, recharge: [999, 999] },
       triple_bond: { nom: 'Trois bonds', forme: 'cercle', ou: 'joueur', rayon: 2.5, delai: 1.25, bondit: true, fois: 3, pause: 1.5, degats: [24, 29], recharge: [11, 14], premiere: [1, 2], depuis: [0, 18], epuise: 2.4 },
     },
@@ -159,11 +159,11 @@ const FICHES = {
   },
   roi_vesse: {
     nom: 'Le Roi Vesse', zone: 'marais', niveaux: [10, 10], rang: 'chef', genre: 'plante',
-    pv: [122, 122], degats: [9, 12], cadence: [2.3, 2.9], rayon: 1.2, portee: 2.8, arretElan: 2.4, taille: [1, 1], vitesseSprint: 3.4, souffle: 1, vitesseCourse: 2.8, vision: 11, reapparition: 300, repos: [1.6, 2.8],
+    pv: [122, 122], degats: [15, 19], cadence: [2.3, 2.9], rayon: 1.2, portee: 2.8, arretElan: 2.4, taille: [1, 1], vitesseSprint: 3.4, souffle: 1, vitesseCourse: 2.8, vision: 11, reapparition: 300, repos: [1.6, 2.8],
     techniques: {
       champ: { nom: 'Champ de spores', forme: 'cercle', ou: 'joueur', rayon: 2.3, n: 4, ecart: 4.4, delai: 1.3, degats: [10, 13], sol: { ...SPORES, duree: 6, degats: [2, 3] }, recharge: [11, 14], premiere: [2, 3], depuis: [0, 18] },
-      ecrasement: { nom: 'Écrasement', forme: 'cercle', ou: 'soi', rayon: 4.7, delai: 1.6, degats: [28, 34], recharge: [9, 12], premiere: [5, 7], depuis: [0, 5], epuise: 2 },
-      graines: { nom: 'Graines', forme: 'ligne', longueur: 16, largeur: 1, n: 5, ecart: 0.3, delai: 1.1, tire: { genre: 'graine', vitesse: 13 }, degats: [13, 17], recharge: [8, 11], premiere: [3, 5], depuis: [5, 18], epuise: 1 },
+      ecrasement: { nom: 'Écrasement', forme: 'cercle', ou: 'soi', rayon: 4.7, delai: 1.6, degats: [30, 36], recharge: [9, 12], premiere: [5, 7], depuis: [0, 5], epuise: 2 },
+      graines: { nom: 'Graines', forme: 'ligne', longueur: 16, largeur: 1, n: 5, ecart: 0.3, delai: 1.1, tire: { genre: 'graine', vitesse: 13 }, degats: [10, 13], recharge: [8, 11], premiere: [3, 5], depuis: [5, 18], epuise: 1 },
       eclosion: { nom: 'Éclosion', forme: 'appel', delai: 1.4, appelle: { espece: 'champignon', n: 2 }, recharge: [999, 999] },
       grand_champ: { nom: 'Grande éclosion', forme: 'cercle', ou: 'joueur', rayon: 2.4, n: 7, ecart: 5.4, delai: 1.4, degats: [12, 15], sol: { ...SPORES, duree: 7, degats: [2, 3] }, recharge: [13, 16], premiere: [1, 2], depuis: [0, 18] },
     },
@@ -225,9 +225,9 @@ const FICHES = {
   },
   squelette_guerrier: {
     nom: 'Ancien du col', zone: 'cols', niveaux: [12, 14], genre: 'mort',
-    pv: [138, 160], degats: [8, 11], cadence: [2.1, 2.7], portee: 1.9, vitesseSprint: 5, vitesseCourse: 3.9, vision: 8,
+    pv: [135, 155], degats: [7, 10], cadence: [2.1, 2.7], portee: 1.9, vitesseSprint: 5, vitesseCourse: 3.9, vision: 8,
     techniques: {
-      moulinet: { nom: 'Moulinet', forme: 'cercle', ou: 'soi', suit: 3.5, rayon: 2.8, delai: 1.2, degats: [11, 14], sol: { genre: 'lames', duree: 3, intervalle: 0.5, degats: [6, 8] }, recharge: [9, 12], premiere: [2, 4], depuis: [0, 5], epuise: 2.2 },
+      moulinet: { nom: 'Moulinet', forme: 'cercle', ou: 'soi', suit: 3.5, rayon: 2.8, delai: 1.2, degats: [11, 14], sol: { genre: 'lames', duree: 3, intervalle: 0.5, degats: [5, 6] }, recharge: [9, 12], premiere: [2, 4], depuis: [0, 5], epuise: 2.2 },
     },
     texte: 'Il tournoie en te suivant. Prends tes distances, puis reviens quand il vacille.',
   },
@@ -242,7 +242,7 @@ const FICHES = {
   },
   vouivre: {
     nom: 'La Vouivre', zone: 'cols', niveaux: [14, 14], rang: 'chef',
-    pv: [128, 128], degats: [17, 21], cadence: [2.2, 2.8], rayon: 1.5, portee: 3.1, arretElan: 2.7, impact: 0.45, dureeGeste: 0.9, taille: [1, 1], vitesseSprint: 5, souffle: 1.5, vitesseCourse: 3.8, vision: 13, reapparition: 300, repos: [1.5, 2.6],
+    pv: [128, 128], degats: [34, 40], cadence: [2.2, 2.8], rayon: 1.5, portee: 3.1, arretElan: 2.7, impact: 0.45, dureeGeste: 0.9, taille: [1, 1], vitesseSprint: 5, souffle: 1.5, vitesseCourse: 3.8, vision: 13, reapparition: 300, repos: [1.5, 2.6],
     techniques: {
       souffle: { nom: 'Souffle glacé', forme: 'cone', rayon: 10, angle: 1.05, delai: 1.5, degats: [27, 33], effets: { ralenti: { k: 0.6, duree: 2.5 } }, recharge: [8, 11], premiere: [2, 3], depuis: [0, 11], epuise: 1.8 },
       queue: { nom: 'Coup de queue', forme: 'cone', arriere: true, rayon: 5.2, angle: 2.6, delai: 1.15, degats: [24, 30], recharge: [6, 9], premiere: [1, 2], depuis: [0, 5] },
@@ -258,14 +258,14 @@ const FICHES = {
   },
   capitaine: {
     nom: 'Aubin Vaur', zone: 'cols', niveaux: [15, 15], rang: 'chef', genre: 'humain', equipement: 'epee_bouclier',
-    pv: [155, 155], degats: [14, 18], cadence: [1.8, 2.3], portee: 2.1, taille: [1.12, 1.12], rayon: 0.55, vitesseSprint: 6, souffle: 1.5, vitesseCourse: 4.3, vision: 12, reapparition: 600, repos: [1.3, 2.4],
+    pv: [155, 155], degats: [26, 31], cadence: [1.8, 2.3], portee: 2.1, taille: [1.12, 1.12], rayon: 0.55, vitesseSprint: 6, souffle: 1.5, vitesseCourse: 4.3, vision: 12, reapparition: 600, repos: [1.3, 2.4],
     techniques: {
       estoc: { nom: 'Estoc', forme: 'ligne', longueur: 10, largeur: 1.8, delai: 0.95, fonce: 20, degats: [28, 34], recharge: [7, 9], premiere: [1, 3], depuis: [2, 12], epuise: 1.4 },
-      revers: { nom: 'Grand revers', forme: 'cone', rayon: 3.8, angle: 2.8, delai: 1.3, degats: [32, 38], recharge: [7, 9], premiere: [3, 5], depuis: [0, 3.6], epuise: 1.2 },
-      nappe: { nom: 'Nappes de Blême', forme: 'cercle', ou: 'joueur', rayon: 2.6, n: 4, ecart: 4.4, delai: 1.3, degats: [14, 17], sol: { genre: 'bleme', duree: 8, intervalle: 0.5, degats: [3, 4], effets: { ralenti: { k: 0.7, duree: 0.8 } } }, recharge: [12, 15], premiere: [1, 2], depuis: [0, 20] },
+      revers: { nom: 'Grand revers', forme: 'cone', rayon: 3.8, angle: 2.8, delai: 1.3, degats: [37, 44], recharge: [7, 9], premiere: [3, 5], depuis: [0, 3.6], epuise: 1.2 },
+      nappe: { nom: 'Nappes de Blême', forme: 'cercle', ou: 'joueur', rayon: 2.6, n: 4, ecart: 4.4, delai: 1.3, degats: [12, 15], sol: { genre: 'bleme', duree: 8, intervalle: 0.5, degats: [2, 3], effets: { ralenti: { k: 0.7, duree: 0.8 } } }, recharge: [12, 15], premiere: [1, 2], depuis: [0, 20] },
       etoile: { nom: 'Lames de brume', forme: 'ligne', longueur: 15, largeur: 1.3, n: 6, ecart: Math.PI / 3, delai: 1.2, tire: { genre: 'lame_brume', vitesse: 16 }, degats: [18, 22], recharge: [9, 12], premiere: [3, 5], depuis: [0, 14], epuise: 1 },
       cri: { nom: 'Le cri', forme: 'cercle', ou: 'soi', rayon: 6, delai: 1.7, degats: [34, 40], effets: { ralenti: { k: 0.6, duree: 2 } }, recharge: [16, 20], premiere: [10, 12], depuis: [0, 8], epuise: 2.4 },
-      enchaine: { nom: 'Trois estocs', forme: 'ligne', longueur: 9, largeur: 1.8, fois: 3, pause: 1.35, delai: 0.9, fonce: 22, degats: [28, 34], recharge: [11, 14], premiere: [2, 4], depuis: [0, 14], epuise: 2.6 },
+      enchaine: { nom: 'Trois estocs', forme: 'ligne', longueur: 9, largeur: 1.8, fois: 3, pause: 1.35, delai: 0.9, fonce: 22, degats: [32, 38], recharge: [11, 14], premiere: [2, 4], depuis: [0, 14], epuise: 2.6 },
     },
     phases: [
       { techniques: ['estoc', 'revers'] },

@@ -112,7 +112,7 @@ export function creeKit(scene, map0, overlay, monstre) {
     },
     /** Étoile d'impact face à l'œil. */
     eclat(x, y, z, taille, col, vie = 0.26) { return add(STAR, x, y, z, taille, taille * 1.08, vie, col); },
-    anneau(x, y, z, taille, col, vie = 0.4) { return add(RING, x, y, z, taille, taille * 1.24, vie, col, 0.95); },
+    anneau(x, y, z, taille, col, vie = 0.4) { return add(RING, x, y, z, taille, taille * 1.24, vie, col, Math.min(0.95, Math.max(0.4, 1.1 / taille))); },   // grand, il laisse voir ce qu'il entoure
     /** Petite onde au sol, en une particule (le grand modèle : onde). */
     rond(x, z, taille, col, vie = 0.45, alpha = 0.9) { return add(SOL, x, relief.height(x, z) + 0.06, z, taille, taille * 1.2, vie, col, alpha); },
     /** Onde de lumière qui court sur le relief jusqu'à r mètres. */

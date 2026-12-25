@@ -98,9 +98,10 @@ export async function demarre() {
   async function change(state) {
     jeu.state = state;
     const detail = await jeu.monde.ouvre(state);
+    let t = performance.now();
     habille();
     boucle.image();
-    const t = performance.now();
+    detail.image = Math.round(performance.now() - t); t = performance.now();
     await chauffe(jeu.stage);
     detail.chauffe = Math.round(performance.now() - t);
     boucle.oublie(); boucle.redessine();
