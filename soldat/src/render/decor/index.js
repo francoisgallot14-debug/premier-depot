@@ -18,6 +18,7 @@ import { batir, basculer } from './accessoires.js';
 import { creerFeux } from './feux.js';
 import { geoTour, TOUR } from './veilleuse.js';
 import { creerTresors } from './tresors.js';
+import { souvenir } from './memoire.js';
 
 const BLANC = [1, 1, 1];
 /** Terre battue autour de ce qui sert tous les jours : rayon en mètres, à la taille 1. */
@@ -92,10 +93,11 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   // ───── carte du sol
   const places = map.props ? map.props.filter((p) => PLACE[p.type]).map((p) => ({ x: p.x, z: p.z, r: PLACE[p.type] * (p.s || 1) })) : [];
   const sentiers = [...map.trails, ...passages.map((p) => [{ x: p.ux * (R - 4), z: p.uz * (R - 4) }, { x: p.x, z: p.z }, { x: p.ux * (R + 30), z: p.uz * (R + 30) }])];
-  const carte = cuireCarte(terre, bake, S, { sentiers, places, accessoires: B.ombres });
+  const cle = zone.id && `${zone.id}/${T.id}/${map.seed}/${R}`, retiens = (genre, f) => (cle ? souvenir(genre, cle, f) : f());      // ce qui est long à calculer reste pour la prochaine visite
+  const carte = cuireCarte(terre, bake, S, { sentiers, places, accessoires: B.ombres, cle });
   garder(carte.tex);
   const eauTout = partout ? [{ x: 0, z: 0, r: carte.cote, y: zone.niveauEau }] : eaux;
-  const fond = garder(cuireEau(terre, eauTout, carte.cote, zone.gel));
+  const fond = garder(retiens('eau', () => cuireEau(terre, eauTout, carte.cote, zone.gel)));
 
   // rais de lumière : là où le feuillage laisse un trou, de préférence près des sentiers et dans les clairières
   const lieux = [], nRais = Math.round(R * 1.25);
@@ -109,7 +111,8 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   carte.tex.needsUpdate = true;
 
   // ───── matières et sol
-  const grain = garder(T.neige ? grainNeige(createRng(41)) : grainSol(createRng(41))), detail = garder(grainDecor(createRng(42)));
+  // peints une seule fois : dispose() ne rend que la mémoire de la carte graphique, ils y remontent à la visite suivante
+  const grain = garder(souvenir('grain', T.neige ? 'neige' : 'sol', () => (T.neige ? grainNeige : grainSol)(createRng(41)))), detail = garder(souvenir('detail', 'decor', () => grainDecor(createRng(42))));
   const neige = T.neige, pres = garder(matiereDecor(detail, { wind: 0.06, fade: true, neige })), loinM = garder(matiereDecor(detail, { fade: false, neige })), fixe = garder(matiereDecor(detail, { fade: true, neige }));
   const pose = garder(matiereDecor(detail, { wind: 0.09, fade: true, neige, pose: true, side: THREE.DoubleSide }));
   const sol = creerSol(terre, garder(matiereSol(T, carte, grain, fond)));
@@ -173,7 +176,7 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   const pV = (map.props || []).find((p) => p.type === 'veilleuse'), V = pV ? { x: pV.x, z: pV.z, y: nu(pV.x, pV.z), s: pV.s || 1 } : null;
   let nappesV = null, chaleur = 0, voulue = 0, vague = -1;
   if (V) {
-    const { geo, fenetres } = geoTour(C), m = new THREE.Mesh(garder(geo), garder(matiereDecor(detail, { wind: 0.10, fade: true, neige, pose: true, voile: 0.42, side: THREE.DoubleSide })));
+    const { geo, fenetres } = geoTour(C), m = new THREE.Mesh(garder(geo), garder(matiereDecor(detail, { wind: 0.10, fade: true, neige, pose: true, voile: 0.42, creux: true, side: THREE.DoubleSide })));
     m.position.set(V.x, V.y, V.z); m.scale.setScalar(V.s); m.rotation.y = pV.rot || 0; m.updateMatrix(); m.matrixAutoUpdate = false;
     m.name = 'veilleuse'; m.receiveShadow = true; m.renderOrder = 1.3; group.add(m);
     Object.assign(V, { m, fenetres, feu: feux.ajouter('veilleuse', V.x, V.y + TOUR.flamme * V.s, V.z, V.s, 0) });
@@ -183,7 +186,7 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
     for (let k = 0; k < 4; k++) l.push({ x: V.x + cos(k * 1.6) * 1.6, y: V.y + (TOUR.bord - 0.8 - k * 1.7) * V.s, z: V.z + sin(k * 1.6) * 1.6, l: 2.8, h: 1.5, f: 0.32, c: blanc });    // elle coule de la cuve éteinte
     nappesV = creerNappes(l, 0, T); nappesV.name = 'bleme'; group.add(nappesV);
   }
-  const tresors = creerTresors(group, C, fixe, map.height, feux);
+  const tresors = creerTresors(group, C, garder(matiereDecor(detail, { fade: true, neige })), map.height, feux);     // sa matière à lui : partagée avec les rochers, dessinés en série, elle ferait refaire la fiche du programme à chaque image
   for (const c of zone.coffres || []) tresors.poserCoffre(c);
 
   // ───── l'air ; aux passages, un voile de la couleur du monde suivant

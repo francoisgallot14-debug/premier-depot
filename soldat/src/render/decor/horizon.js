@@ -1,6 +1,7 @@
 // L'horizon de chaque monde, peint une fois sur une toile qui fait trois fois le tour du ciel.
 // Rouge = silhouettes sombres dans la brume, vert = lumière (neige des sommets, nuages du soir).
 import * as THREE from 'three';
+import { souvenir } from './memoire.js';
 
 const { PI, sin, cos } = Math;
 
@@ -92,8 +93,9 @@ const DESSINS = {
   } },
 };
 
-/** Fabrique la texture de l'horizon : 'bois', 'marais' ou 'montagnes'. */
-export function peindreHorizon(nom) {
+/** La texture de l'horizon : 'bois', 'marais' ou 'montagnes'. */
+export const peindreHorizon = (nom) => souvenir('horizon', nom, () => peinsHorizon(nom));
+function peinsHorizon(nom) {
   const { w, h, peint } = DESSINS[nom] || DESSINS.bois, cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
   const g = cv.getContext('2d');

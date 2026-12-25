@@ -6,17 +6,23 @@ import * as quetes from '../core/quetes.js';
 import * as gens from '../core/dialogues.js';
 import * as icones from './icons.js';
 import { nb, propre, el, bouton, un, memo, texte, classe, auToucher, poseMatieres, createTiroir, createCarnet, createPause } from './menu.js';
-import { createAnnonces } from './annonces.js';
+import { createAnnonces, gainDe } from './annonces.js';
 import { createBoussole, createCarte } from './carte.js';
 import { createJournal, butOuvert } from './journal.js';
 import { createTalents } from './talents.js';
 import { createDialogue } from './dialogue.js';
+import { createAvis } from './avis.js';
+import { filtreFantomes, veille } from './fantomes.js';
 
 const PAS = 1 / 31;                  // l'interface est relue ~30 fois par seconde de jeu
 const PAS_LENT = 0.2;                // quêtes suivies et bouton d'action : cinq fois par seconde suffisent
+const APPUI_LONG = 480;              // garder le doigt sur un sort ouvre sa fiche (ms)
+const FICHE_RESTE = 1400;            // et elle reste encore un peu quand il se lève
+const BREF = { ms: 450, px: 12 };    // un toucher bref ; au-delà, le doigt regarde autour ou attend
 /** Tout ce que l'interface demande aux règles : les vraies fonctions, sous leur vrai nom. `on.regles` peut en remplacer (démonstrations, essais). */
 const REGLES = { ...coeur, ...quetes, ...gens };
 const { RAISONS } = coeur;
+const FLECHE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8L17 17.4L10 13.8L3 17.4Z" fill="currentColor" stroke="#1a120b" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/></svg>';
 
 // L'icône du bouton d'action selon ce qu'on a devant soi
 const ACTIONS = { pnj: 'parler', coffre: 'ouvrir', objet: 'ramasser', butin: 'butin', passage: 'passer', veilleuse: 'rallumer', point: 'activer' };
@@ -40,6 +46,7 @@ const ORDRE_EFFETS = ['etourdi', 'racine', 'gele', 'mur', 'ralenti', 'marque', '
  *   onScreen?: (ecran:string) => void,
  *   portraitPnj?: (id) => string|Promise<string>|null,   image d'un personnage (vignettes.portrait)
  *   vignette?: (objet) => string|Promise<string>|null,   image d'un objet (vignettes.objet)
+ *   aides?: string[], onAides?: (faites:string[]) => void,   les aides déjà vues sur ce téléphone, à garder : aucune ne revient
  *   titre?: boolean,                     false : l'écran titre est fait ailleurs
  * }} on
  *   onSpell : appelle castSpell et renvoie son résultat.
@@ -52,14 +59,7 @@ export function createUi(root, on = {}) {
   root.classList.add('ui');
   root.replaceChildren();
   poseMatieres(root);
-  // Après un doigt, le navigateur envoie encore un « click » au même endroit de l'écran. Tout répond déjà au
-  // doigt : ce clic-là toucherait ce qui vient d'apparaître dessous (« Jouer » lançait un sort). On le jette.
-  let doigt = -1e9;
-  const vuDoigt = (e) => { if (e.pointerType === 'touch') doigt = e.timeStamp; };
-  addEventListener('pointerup', vuDoigt, { signal: stop.signal, capture: true });
-  root.addEventListener('click', (e) => {
-    if (e.pointerType === 'touch' || (e.pointerType !== 'mouse' && e.detail > 0 && e.timeStamp - doigt < 700)) { e.stopPropagation(); e.preventDefault(); }
-  }, { signal: stop.signal, capture: true });
+  filtreFantomes();
 
   const overlay = el('div', 'surcouche', { 'aria-hidden': 'true' });
   const vignette = el('div', 'vignette', { 'aria-hidden': 'true' });
@@ -181,13 +181,21 @@ export function createUi(root, on = {}) {
 
   // ───────────────────────── Boussole, quêtes suivies, bouton d'action ─────────────────────────
   const boussole = createBoussole();
-  const suivi = el('div', 'suivi', {}, `<div class="suivi-liste">${'<p class="suivi-quete"><i></i><b></b><small></small></p>'.repeat(3)}</div>`);
+  // une ligne : la quête, ce qu'il reste à faire, et de quel côté. `data-traverse` : un doigt qui glisse dessus regarde autour, comme à côté (voir touch.js)
+  const suivi = el('div', 'suivi', { role: 'group', 'aria-label': 'Quêtes suivies' }, `<div class="suivi-liste">${`<button type="button" class="suivi-quete" data-traverse><span class="suivi-mots"><i></i><b></b><small></small></span><span class="suivi-ou"><u>${FLECHE}</u><em></em></span></button>`.repeat(3)}</div>`);
   const suiviTete = bouton('suivi-tete', 'Replier les quêtes', `${icones.flamme('doree')}<b></b>`);   // seul ce petit bouton prend le doigt
   suivi.prepend(suiviTete);
   const lignesSuivi = [...suivi.querySelectorAll('.suivi-quete')].map((e) => ({
     la: classe(e, 'la'), prete: memo((v) => { e.classList.toggle('prete', !!v); un(e, 'i').innerHTML = v ? icones.flamme('bleue') : ''; }),
-    titre: texte(un(e, 'b')), but: texte(un(e, 'small')), e,
+    titre: texte(un(e, 'b')), but: texte(un(e, 'small')), e, ou: null,
+    metres: texte(un(e, 'em')), loin: classe(e, 'loin'), tourne: memo((v) => { un(e, 'u').style.transform = `rotate(${v}deg)`; }),
   }));
+  /** Un toucher bref sur une ligne : cette quête passe devant, et la boussole la montre. */
+  for (const [i, l] of lignesSuivi.entries()) {
+    let x = 0, y = 0, t = 0;
+    l.e.addEventListener('pointerdown', (e) => { x = e.clientX; y = e.clientY; t = e.timeStamp; });
+    auToucher(l.e, (e) => { if (e.type !== 'pointerup' || (e.timeStamp - t < BREF.ms && Math.hypot(e.clientX - x, e.clientY - y) < BREF.px)) passeDevant(i); });
+  }
   const nombreSuivi = texte(un(suivi, '.suivi-tete b')), suiviVisible = classe(suivi, 'la'), suiviPlie = classe(suivi, 'plie');
   let plie = false;
   auToucher(suiviTete, () => { plie = !plie; suiviPlie(plie); suiviTete.setAttribute('aria-expanded', String(!plie)); });
@@ -224,7 +232,13 @@ export function createUi(root, on = {}) {
   }
   async function change(z, pendant) {
     va('zone');
-    await annonces.ouvreRideau(z, pendant);
+    // si le voyage rate (image perdue pour de bon), le rideau ne reste pas là sans fin
+    try { await annonces.ouvreRideau(z, pendant); } catch (e) {
+      console.error(e);
+      on.onEchec?.(e);
+      message('Le voyage s’est arrêté', 'Ta partie est gardée. Recharge la page pour la reprendre ici.', 0);
+      return;
+    }
     if (ecran === 'zone') va('jeu');
   }
   jeu.append(boussole.e, suivi, action);
@@ -242,14 +256,15 @@ export function createUi(root, on = {}) {
   function refaitBarre(state) {
     const h = state.hero, cle = `${h.classe}/${h.spe}/${h.niveau}/${h.sorts.length}`;
     if (state === partieBarre && cle === cleBarre) return;
-    const places = R.barreSorts(state), memes = sorts.length === places.length && places.every((p, i) => p.id === sorts[i].id), brille = state === partieBarre;
+    const places = R.barreSorts(state), memes = sorts.length === places.length && places.every((p, i) => p.id === sorts[i].id);
+    const brille = state === partieBarre, connus = new Set(brille ? sorts.filter((s) => s.connu).map((s) => s.id) : []);     // sinon, choisir sa voie ferait briller toute la barre
     partieBarre = state; cleBarre = cle;
     if (!memes) {
       sorts = places.map(creeSort);
-      barre.replaceChildren(rail, ...sorts.map((s) => s.b), aides.sort);
+      barre.replaceChildren(rail, ...sorts.map((s) => s.b), aides.sort, aides.fiche);
       requestAnimationFrame(mesure);
     }
-    places.forEach((p, i) => { if (p.id) sorts[i].appris(p.appris, brille); });
+    places.forEach((p, i) => { if (p.id) sorts[i].appris(p.appris, brille && !connus.has(p.id)); });
     pause.sorts(places.filter((p) => p.appris).map((p) => ({ id: p.id, nom: R.SORTS[p.id].nom, texte: R.SORTS[p.id].texte })));
   }
 
@@ -267,7 +282,7 @@ export function createUi(root, on = {}) {
       <span class="voile"><i class="d"><u></u></i><i class="g"><u></u></i><em></em></span>
       <span class="reste"><i class="d">${icones.demiAnneau()}</i><i class="g">${icones.demiAnneau()}</i></span>
       <span class="eclat"></span>
-      <b class="compte"></b><small class="mot"></small>`);
+      <b class="compte"></b><small class="neuf-mot">Nouveau</small><small class="mot"></small>`);
     b.dataset.sort = id;
     b.style.setProperty('--halo', icones.TEINTES[id].halo);
     b.title = s.texte;
@@ -285,10 +300,13 @@ export function createUi(root, on = {}) {
       }),
       compte: texte(un(b, '.compte')), fin: classe(b, 'fin'), mot: texte(un(b, '.mot')),
       avantCd: 0,
+      /** Il brille jusqu'à ce qu'on s'en serve une première fois. */
+      nouveau: classe(b, 'nouveau'), neuf: false,
       appris(v, brille) {
         if (v === su) return;
         su = sort.connu = v;
         b.classList.toggle('ferme', !v);
+        sort.nouveau(sort.neuf = v && brille);
         if (!v) { sort.etat('ferme'); sort.tour.suis(-1); sort.duree.suis(-1); sort.compte(''); sort.mot(''); }
         else if (brille) {                               // on vient de l'apprendre : il se forge sous les yeux
           b.classList.add('forge');
@@ -344,7 +362,9 @@ export function createUi(root, on = {}) {
       s.onde.animate([{ opacity: 0.95, transform: 'scale(.92)' }, { opacity: 0, transform: 'scale(1.62)' }], { duration: 420, easing: 'cubic-bezier(.15,.7,.3,1)' });
       cacheRaison();
       aideFaite('sort');
+      s.nouveau(s.neuf = false);
     } else {
+      if (res.code === 'pas_en_face') deDos = true;
       secoue(s.b, 6, 300);
       s.onde.animate([{ opacity: 0.8, transform: 'scale(1.04)', borderColor: '#ff6a55' }, { opacity: 0, transform: 'scale(1.3)', borderColor: '#ff6a55' }], { duration: 380, easing: 'ease-out' });
       if (res.reason) dit(res.reason);
@@ -386,6 +406,27 @@ export function createUi(root, on = {}) {
     metIncante(Math.min(100, Math.round((c.t / c.dur) * 200) / 2));
   }
 
+  // La fiche d'un sort : ce qu'il fait, tant que le doigt reste dessus. Elle ne prend aucun doigt.
+  const ficheSort = el('div', 'fiche-sort', { role: 'status' });
+  const ficheVisible = classe(ficheSort, 'la');
+  let longT = 0, sortLu = null;                          // sortLu : le doigt qui la tient ouverte
+  jeu.append(ficheSort);
+  function fermeSort() { clearTimeout(longT); sortLu = null; ficheVisible(false); }
+  function ouvreSort(s, doigt) {
+    if (ecran !== 'jeu' || !dernier) return;
+    cacheRaison();
+    const d = s.id ? R.SORTS[s.id] : null;
+    ficheSort.innerHTML = d
+      ? `<i>${icones.medaillonSort(s.id)}</i><div><b>${propre(d.nom)}</b>${s.connu ? '' : `<em>Au niveau${nb}${s.niveau}</em>`}<p>${propre(d.texte)}</p><small>${R.detailsSort(dernier, s.id).map((x) => `<span>${propre(x.nom)}${nb}<u>${propre(x.valeur).replaceAll(' ', nb)}</u></span>`).join(' ')}</small></div>`
+      : `<div><b>Sort signature</b><em>Au niveau${nb}${s.niveau}</em><p>Le plus fort de tous. Il dépend de la voie que tu choisis au niveau${nb}${R.PROGRESSION.niveauSpe}.</p></div>`;
+    const W = root.clientWidth, w = ficheSort.offsetWidth, x = Math.max(8, Math.min(W - w - 8, s.cx - w / 2));
+    ficheSort.style.left = `${Math.round(x)}px`;
+    ficheSort.style.setProperty('--pointe', `${Math.round(s.cx - x)}px`);
+    ficheVisible(true);
+    sortLu = doigt;
+    aideFaite('fiche');
+  }
+
   // Toute la bande de la barre répond : entre deux boutons, c'est le plus proche qui part
   const appuis = new Map();
   barre.addEventListener('pointerdown', (e) => {
@@ -397,9 +438,17 @@ export function createUi(root, on = {}) {
     s.b.classList.add('appui');
     appuis.set(e.pointerId, s.b);
     sortDoux = e.timeStamp;
-    pressSpell(s.i);
+    fermeSort();
+    pressSpell(s.i);                                     // il part tout de suite ; la fiche ne vient que si le doigt reste
+    longT = setTimeout(() => ouvreSort(s, e.pointerId), APPUI_LONG);
   });
-  const leveSort = (e) => { const b = appuis.get(e.pointerId); if (b) { appuis.delete(e.pointerId); b.classList.remove('appui'); } };
+  const leveSort = (e) => {
+    const b = appuis.get(e.pointerId);
+    if (!b) return;
+    appuis.delete(e.pointerId); b.classList.remove('appui');
+    clearTimeout(longT);
+    if (sortLu === e.pointerId) { sortLu = null; longT = setTimeout(fermeSort, FICHE_RESTE); }
+  };
   addEventListener('pointerup', leveSort, { signal: stop.signal });
   addEventListener('pointercancel', leveSort, { signal: stop.signal });
   barre.addEventListener('click', (e) => {               // clavier ou lecteur d'écran
@@ -412,7 +461,7 @@ export function createUi(root, on = {}) {
   const suivante = (e) => {
     if (ecran !== 'jeu' || e.timeStamp - echangeT < 60) return;
     echangeT = e.timeStamp;
-    if (on.onNextTarget?.() === false) dit('Personne d’autre à viser');
+    if (on.onNextTarget?.() === false) dit('Personne d’autre à viser'); else aideFaite('cible');
     joue(echange, [{ transform: 'scale(.86)' }, { transform: 'scale(1.06)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 230, easing: 'ease-out' });
     force = true;
   };
@@ -420,33 +469,72 @@ export function createUi(root, on = {}) {
   echange.addEventListener('click', (e) => { if (e.timeStamp - echangeT > 700) suivante(e); });
 
   // ───────────────────────── Aides de la première fois ─────────────────────────
-  const aides = {
-    marcher: el('div', 'aide aide-marcher', {}, `<span>Joystick gauche${nb}: avance, recule, pas de côté</span>`),
-    tourner: el('div', 'aide aide-tourner', {}, `<span>Joystick droit${nb}: tourne et regarde</span>`),
-    loup: el('div', 'aide aide-loup', {}, `${icones.iconeMain()}<span>Touche un ennemi pour le viser</span>`),
-    approche: el('div', 'aide aide-approche', {}, `<span>Approche et fais-lui face${nb}: tu frappes tout seul</span>`),
-    sort: el('div', 'aide aide-sort', {}, '<span>Touche un sort pour le lancer</span>'),
+  /**
+   * Chacune ne vient qu'une fois sur ce téléphone, une seule à la fois, au moment où elle sert. Dans l'ordre où elles passent.
+   * quand : ce qui la fait venir ; tant : ce qu'elle reste, en secondes (sans `tant`, jusqu'au geste) ; calme : jamais pendant un combat.
+   */
+  const AIDES = {
+    marcher: { texte: `Joystick gauche${nb}:<br>avance, recule, pas de côté`, quand: () => true },
+    tourner: { texte: `Joystick droit${nb}:<br>tourne et regarde autour de toi`, quand: () => true },
+    face: { texte: `Joystick droit${nb}:<br>tourne-toi vers l’ennemi`, tant: 6, quand: () => deDos },
+    approche: { texte: `Approche et fais-lui face${nb}:<br>les coups partent d’eux-mêmes`, tant: 9, quand: () => !!moment.loup && !moment.aPortee },
+    sort: { texte: 'Touche un sort pour le lancer', tant: 9, quand: () => moment.combat },
+    cible: { texte: 'Ce bouton passe<br>à l’ennemi suivant', tant: 7, quand: () => moment.combat && !!moment.loup && moment.autour > 1 },
+    loup: { texte: 'Touche un ennemi<br>pour le viser', tant: 7, quand: () => !moment.loup && moment.vu && (moment.proche < 15 || moment.chasse) },
+    butin: { texte: 'Touche Ramasser<br>pour prendre ton butin', tant: 7, quand: () => devant?.type === 'butin' },
+    mieux: { texte: 'Tu as trouvé un meilleur objet.<br>Ouvre le menu, puis Sac.', tant: 8, calme: true, quand: () => trouveMieux },
+    talent: { texte: 'Tu as un point de talent.<br>Ouvre le menu, puis Talents.', tant: 8, calme: true, quand: () => dernier.hero.points > 0 },
+    fiche: { texte: 'Garde le doigt sur un sort<br>pour lire sa fiche', tant: 7, calme: true, quand: () => sorts.some((x) => x.neuf) },
+    quetes: { texte: 'Touche une quête<br>pour la passer en premier', tant: 7, calme: true, quand: () => entrees.length > 1 && !plie },
   };
-  const faites = new Set();          // ne reviennent jamais pendant la session
-  let aide = null, marche = 0, vire = 0;
-  jeu.append(aides.marcher, aides.tourner, aides.loup, aides.approche);
+  const AIDE = { mini: 2.5, souffle: 0.3, calme: 3 };    // secondes : elle reste au moins, et attend après la précédente (plus longtemps au calme)
+  const aides = Object.fromEntries(Object.entries(AIDES).map(([id, a]) => [id, el('div', `aide aide-${id}`, {}, `${id === 'loup' ? icones.iconeMain() : ''}<span>${a.texte}</span>`)]));
+  const faites = new Set(on.aides || []);
+  /** Ce que les aides regardent, relu à chaque passage. */
+  const moment = { loup: null, aPortee: false, combat: false, vu: false, proche: Infinity, autour: 0, chasse: false };
+  let aide = null, tenue = 0, repit = AIDE.calme, aideT = 0, marche = 0, vire = 0, deDos = false, trouveMieux = false;
+  for (const id in aides) if (id !== 'sort' && id !== 'fiche') jeu.append(aides[id]);      // ces deux-là vivent dans la barre
   const montre = memo((nom) => {
     for (const k in aides) aides[k].classList.toggle('visible', k === nom);
-    jeu.classList.toggle('avec-aide', !!nom && nom !== 'sort');
     manches.gauche.e.classList.toggle('invite', nom === 'marcher');
-    manches.droite.e.classList.toggle('invite', nom === 'tourner');
+    manches.droite.e.classList.toggle('invite', nom === 'tourner' || nom === 'face');
     barre.classList.toggle('invite', nom === 'sort');
+    echange.classList.toggle('invite', nom === 'cible');
+    tiroir.bouton.classList.toggle('invite', nom === 'mieux' || nom === 'talent');
+    tiroir.tiroir.dataset.montre = { mieux: 'sac', talent: 'talents' }[nom] || '';
   });
-  function aideFaite(nom) { faites.add(nom); }
+  /** Son geste est fait, ou elle a assez duré : elle ne reviendra pas. */
+  function aideFaite(nom) {
+    if (faites.has(nom) || !AIDES[nom]) return;
+    faites.add(nom);
+    on.onAides?.([...faites]);
+  }
   function choisisAide(state, loup, dist, loupVu, portee) {
-    const h = state.hero;
-    if (loup) { faites.add('loup'); if (dist <= portee && R.faitFace(state)) faites.add('approche'); }
-    if (!faites.has('marcher')) aide = 'marcher';
-    else if (!faites.has('tourner')) aide = 'tourner';
-    else if (!faites.has('loup')) aide = loupVu ? 'loup' : null;
-    else if (!faites.has('approche')) aide = loup ? 'approche' : null;
-    else aide = !faites.has('sort') && h.inCombat ? 'sort' : null;
-    montre(ecran === 'jeu' && h.alive ? aide : null);
+    const h = state.hero, dt = Math.max(0, Math.min(0.2, state.time - aideT));
+    aideT = state.time;
+    moment.loup = loup; moment.combat = h.inCombat; moment.vu = loupVu;
+    moment.aPortee = !!loup && dist <= portee && R.faitFace(state);
+    // le geste n'éteint que l'aide qu'on lit : une cible venue toute seule n'apprend pas à viser
+    if (loup && aide === 'loup') aideFaite('loup');
+    if (moment.aPortee && aide === 'approche') aideFaite('approche');
+    if (moment.aPortee || !loup) deDos = false;
+    if (ecran !== 'jeu' || !h.alive || annonces.visible) {  // une seule chose à lire à la fois ; à peine entrevue, elle reviendra
+      if (aide && tenue < 1.5) aide = null;
+      montre(null);
+      return;
+    }
+    const la = AIDES[aide];
+    if (la) {
+      tenue += dt;
+      const chasse = la.calme && (h.inCombat || !!loup);    // le combat commence : ce n'est plus le moment
+      if (tenue >= (la.tant || Infinity) || (tenue >= AIDE.mini && (chasse || !la.quand()))) aideFaite(aide);
+      if (chasse || faites.has(aide)) { aide = null; repit = 0; }
+    } else {
+      repit += dt;
+      const calme = !h.inCombat && !loup && !annonces.enAttente && repit >= AIDE.calme;
+      if (repit >= AIDE.souffle) for (const id in AIDES) if (!faites.has(id) && (calme || !AIDES[id].calme) && AIDES[id].quand()) { aide = id; tenue = 0; break; }
+    }
+    montre(aide);
   }
 
   // ───────────────────────── Écrans ─────────────────────────
@@ -481,8 +569,9 @@ export function createUi(root, on = {}) {
   const carnet = createCarnet({ pages: [journal, carte, talents], onFerme: () => va('jeu') });
   /** Un choix du tiroir. */
   function ouvrePage(id, quoi) {
+    if (id === 'talents') aideFaite('talent');
     if (id === 'pause') ouvreMenu();
-    else if (id === 'sac') { if (ecran === 'jeu') { tiroir.pastille('sac', false); on.onSac?.(); } }
+    else if (id === 'sac') { if (ecran === 'jeu') { tiroir.pastille('sac', false); aideFaite('mieux'); trouveMieux = false; on.onSac?.(); } }
     else if (ecran === 'carnet' && carnet.page === id && quoi === undefined) va('jeu');      // la même touche ouvre et referme
     else if ((ecran === 'jeu' || ecran === 'carnet') && dernier) { va('carnet'); carnet.ouvre(id, dernier, quoi); }
   }
@@ -501,7 +590,7 @@ export function createUi(root, on = {}) {
   /** Une page trouvée, une inscription : on la lit, sauf si ce n'est pas le moment (les pages restent dans le journal). */
   function lis(e, state) {
     if (!e.texte) return;
-    if (e.veilleuse) { annonces.grande({ sous: e.texte, duree: 9000, rang: 3.5 }); return; }     // le grand moment : on lit sans rien lâcher
+    if (e.veilleuse) { annonces.recit(e.texte); return; }     // le grand moment : on lit sans rien lâcher
     if ((ecran === 'jeu' || ecran === 'dialogue') && !state.hero.inCombat) { va('dialogue'); dialogue.lit(e); }
     else if (e.page) annonces.petite({ sur: 'Page trouvée', titre: e.titre, dessin: icones.icone('lire') });
   }
@@ -524,10 +613,14 @@ export function createUi(root, on = {}) {
   const recharger = bouton('gros', 'Recharger', '<span>Recharger</span>');
   panne.firstChild.append(recharger);
   auToucher(recharger, () => location.reload());
-  const annonces = createAnnonces({ regles: R, reduit });
+  const annonces = createAnnonces({
+    regles: R, reduit, image: (o) => on.vignette?.(o),
+    montree: (a) => jeu.classList.toggle('grand-moment', a?.genre === 'grande'),      // pendant une grande annonce, le suivi s'efface
+  });
   jeu.append(annonces.e, annonces.lueur);
   if (on.titre !== false) root.append(titre);
-  root.append(mort, dialogue.e, carnet.e, pause.e, annonces.rideau, annonces.fin, voile, panne);
+  const avis = createAvis();
+  root.append(mort, dialogue.e, carnet.e, pause.e, annonces.rideau, annonces.fin, voile, avis.e, panne);
   let sortie = 0;
   /** `delai` : secondes avant de proposer « Recharger » (absent : jamais). */
   function message(titreMsg, texteMsg, delai) {
@@ -567,7 +660,8 @@ export function createUi(root, on = {}) {
     root.dataset.ecran = nom;
     for (const n in ECRANS) ECRANS[n].inert = n !== nom;
     jeu.inert = nom !== 'jeu';
-    if (nom !== 'jeu') { cacheRaison(); repos(); tiroir.bascule(false); for (const s of sorts) s.b.classList.remove('appui'); appuis.clear(); }
+    if (ECRANS[nom] && avant) veille(ECRANS[nom], nom === 'mort' ? 600 : 300);     // un double toucher n'agit pas sur l'écran qui s'ouvre
+    if (nom !== 'jeu') { cacheRaison(); fermeSort(); repos(); tiroir.bascule(false); for (const s of sorts) s.b.classList.remove('appui'); appuis.clear(); }
     if (nom === 'titre' || nom === 'mort') montre(null);
     if (nom !== 'menu') pause.pasSur();
     if (avant === 'carnet') carnet.quitte();
@@ -605,6 +699,10 @@ export function createUi(root, on = {}) {
   }
   const ro = new ResizeObserver(mesure);
   ro.observe(root);
+  // les annonces et les aides se posent sous le suivi, qui change de hauteur avec les quêtes
+  const roSuivi = new ResizeObserver(() => hautSuivi(Math.ceil(suivi.offsetHeight)));
+  const hautSuivi = memo((v) => jeu.style.setProperty('--suivi-h', `${v}px`));
+  roSuivi.observe(suivi);
   // téléphone retourné tête-bêche : même taille, mais l'encoche change de côté
   addEventListener('orientationchange', () => setTimeout(mesure, 250), { signal: stop.signal });
 
@@ -632,23 +730,74 @@ export function createUi(root, on = {}) {
   let hpAvant = null, absAvant = 0, cibleId = null, cibleHp = 0, adieu = 0, metres = 0;
   let objectif = null, aRendre = false, refuge = null, combatAvant = false;
 
+  // Les lignes du suivi : les quêtes du joueur ({ id… }, voir suivi dans core/quetes.js) et le prochain pas de l'histoire ({ pas }).
+  let entrees = [], suiviVu = null, zoneVue = '';
+  /**
+   * L'histoire garde toujours une ligne. Si aucune de ses quêtes n'est en cours, on dit qui aller voir pour la suite :
+   * en tête, ou juste après la quête que le joueur a mise devant.
+   */
+  function relisSuivi(state) {
+    const q = R.suivi(state);
+    if (q === suiviVu && zoneVue === state.zone) return;                // la même liste tant qu'aucune quête ne bouge
+    suiviVu = q; zoneVue = state.zone;
+    entrees = q.slice(0, 3);
+    const cours = Object.keys(state.quetes.encours), suite = (id) => R.QUETES[id].histoire;
+    if (cours.some(suite) || (cours.length && !R.ORDRE_QUETES.some((id) => suite(id) && R.disponible(state, id)))) return;
+    const pas = R.prochainPas(state);
+    if (!pas) return;
+    entrees.splice(entrees.length && state.quetes.epingles.includes(entrees[0].id) ? 1 : 0, 0, { pas, titre: pas.titre, prete: false, ou: pas });
+    entrees.length = Math.min(3, entrees.length);
+  }
+  /** La ligne touchée passe en premier : on épingle sa quête, ou on relâche les autres si c'est l'histoire. */
+  function passeDevant(i) {
+    const s = entrees[i];
+    if (!s || ecran !== 'jeu' || !dernier) return;
+    const { epingles } = dernier.quetes;
+    if (i && s.pas) for (const id of [...epingles]) R.epingle(dernier, id);
+    else if (i) { if (epingles.includes(s.id)) R.epingle(dernier, s.id); R.epingle(dernier, s.id); }
+    if (i) aideFaite('quetes');
+    for (const e of [lignesSuivi[0].e, boussole.e]) joue(e, [{ filter: 'brightness(1.9)', transform: 'scale(1.05)' }, { filter: 'none', transform: 'none' }], { duration: 480, easing: 'ease-out' });
+    lentT = -1; force = true;
+  }
+  /** Distance jusqu'à un but, arrondie pour ne pas trembler : « Ici » quand on y est, vide si on ne sait pas. */
+  function distance(ou, h) {
+    if (ou?.x == null) return '';
+    const d = Math.hypot(ou.x - h.x, ou.z - h.z);
+    return d <= Math.max(4, ou.r || 0) ? 'Ici' : `${d > 40 ? Math.round(d / 5) * 5 : Math.round(d)}${nb}m`;
+  }
+
   /** Cinq fois par seconde : les quêtes suivies, ce qu'on peut faire ici, les pastilles. */
   function relisLent(state) {
-    const q = R.suivi(state), n = Math.min(3, q.length), pas = n ? null : R.prochainPas(state);
-    objectif = n ? q[0].ou : pas;
-    aRendre = n > 0 && q[0].prete;
+    relisSuivi(state);
+    const n = entrees.length;
+    objectif = n ? entrees[0].ou : null;
+    aRendre = n > 0 && entrees[0].prete;
     refuge = R.ZONES[state.zone].refuge;
-    suiviVisible(n > 0 || !!pas);
+    suiviVisible(n > 0);
     nombreSuivi(n ? String(n) : '');
     for (let i = 0; i < 3; i++) {
-      const l = lignesSuivi[i], s = q[i];
-      l.la(i < n || (!i && !!pas));
-      if (s) {
-        const b = s.prete ? null : butOuvert(s);
-        l.prete(s.prete);
-        l.titre(s.titre);
-        l.but(b ? (b.n > 1 ? `${b.texte}  ${b.compte}/${b.n}` : b.texte) : `Retourne voir ${s.rend}`);
-      } else if (!i && pas) { l.prete(false); l.titre(pas.titre); l.but(`Va voir ${pas.nom}`); }
+      const l = lignesSuivi[i], s = entrees[i];
+      l.la(i < n);
+      l.ou = s ? s.ou : null;
+      if (!s) continue;
+      const b = s.prete || s.pas ? null : butOuvert(s), ailleurs = s.ou && s.ou.ici === false ? ` · ${R.ZONES[s.ou.zone].nom}` : '';
+      l.prete(s.prete);
+      l.titre(s.titre);
+      l.but((b ? (b.n > 1 ? `${b.texte}  ${b.compte}/${b.n}` : b.texte) : s.pas ? R.vaVoir(s.pas.pnj) : R.vaVoir(R.QUETES[s.id].rend, 'Retourne')) + ailleurs);
+      const m = distance(s.ou, state.hero);
+      l.metres(m); l.loin(!!m && m !== 'Ici');
+    }
+    // ce que les aides ont besoin de savoir, tant qu'elles n'ont pas servi
+    if (!faites.has('loup') || !faites.has('cible')) {
+      const h = state.hero;
+      moment.proche = Infinity; moment.autour = 0;
+      for (const m of state.mobs) {
+        if (m.mode === 'dead') continue;
+        const d = Math.hypot(m.x - h.x, m.z - h.z);
+        if (d < moment.proche) moment.proche = d;
+        if (d < 16 && m.mode === 'chase') moment.autour++;
+      }
+      moment.chasse = entrees.some((s) => s.id && !s.prete && R.QUETES[s.id].buts.some((b) => b.type === 'tuer' || b.type === 'butin'));
     }
     devant = ecran === 'jeu' && state.hero.alive ? R.interactionProche(state) : null;
     actionVisible(!!devant);
@@ -717,7 +866,10 @@ export function createUi(root, on = {}) {
     }
     hpAvant = h.hp; absAvant = abs;
     montreIncantation(h.incante);
-    boussole.met(extra?.yaw ?? h.yaw, h.x, h.z, objectif, refuge, aRendre);
+    const regard = extra?.yaw ?? h.yaw;
+    boussole.met(regard, h.x, h.z, objectif, refuge, aRendre);
+    // la petite flèche de chaque ligne : vers le haut, c'est droit devant
+    for (const l of lignesSuivi) if (l.ou?.x != null) l.tourne((Math.round(((regard - Math.atan2(l.ou.x - h.x, l.ou.z - h.z)) * 180) / Math.PI / 6) * 6) % 360);
     if (h.inCombat !== combatAvant) { combatAvant = h.inCombat; annonces.combat(h.inCombat); }
 
     // cible
@@ -798,17 +950,22 @@ export function createUi(root, on = {}) {
       case 'quete_avance': case 'quete_prise': case 'quete_prete': case 'quete_rendue': case 'quete_abandonnee': {
         lentT = -1; force = true;
         if (e.objets?.length) tiroir.pastille('sac', true);
-        const i = e.type === 'quete_avance' ? R.suivi(state).findIndex((q) => q.id === e.id) : -1;
+        noteTrouvaille(e.objets, state);
+        const i = e.type === 'quete_avance' ? entrees.findIndex((q) => q.id === e.id) : -1;
         if (i >= 0 && i < 3) joue(lignesSuivi[i].e, [{ filter: 'brightness(1.8)', transform: 'translateX(5px)' }, { filter: 'none', transform: 'none' }], { duration: 520, easing: 'ease-out' });
         break;
       }
       case 'lecture': lis(e, state); break;
       case 'chapitre': chapitre = true; if (ecran !== 'dialogue') finitChapitre(); break;
-      case 'loot_take': case 'coffre_ouvert': tiroir.pastille('sac', true); break;
+      case 'loot_take': aideFaite('butin');              // sans « break » : c'est aussi un objet de plus
+      case 'coffre_ouvert': tiroir.pastille('sac', true); noteTrouvaille(e.objets, state); break;
+      case 'pas_en_face': deDos = true; break;
       default:
     }
     annonces.evenement(e, state);
   }
+  /** Un des objets trouvés vaut-il mieux que ce qu'on porte ? L'aide le dira une fois. */
+  function noteTrouvaille(objets, state) { if (!faites.has('mieux') && objets?.some((o) => gainDe(R, state, o) > 0)) trouveMieux = true; }
 
   va('titre');
   mesure();
@@ -823,13 +980,14 @@ export function createUi(root, on = {}) {
     interact: agit,
     /** Joysticks : `stick.zone` et `stick.draw` se branchent sur createTouch. */
     stick,
-    /** Une aide a servi, elle ne reviendra pas : 'marcher' | 'tourner' | 'loup' | 'approche' | 'sort'. */
+    /** Une aide a servi, elle ne reviendra pas (voir AIDES) : 'marcher' | 'tourner' | 'loup' | 'approche' | 'sort'… */
     helpDone: aideFaite,
     /** Petite phrase au-dessus de la barre. */
     say: dit,
     openMenu: ouvreMenu, closeMenu: fermeMenu,
     /** Échap ou bouton retour : ferme ce qui est ouvert, sinon ouvre la pause. */
     toggleMenu() {
+      if (avis.retour()) return;
       if (ecran === 'menu') fermeMenu();
       else if (ecran === 'carnet') va('jeu');
       else if (ecran === 'dialogue') dialogue.ferme();
@@ -856,6 +1014,10 @@ export function createUi(root, on = {}) {
     loading: chargement,
     /** Message qui recouvre tout (image perdue, téléphone trop ancien) ; message(null) l'enlève. 3e valeur : secondes avant le bouton « Recharger ». */
     message,
+    /** Un avis qui attend une réponse, par-dessus tout (voir avis.js) : avis.ouvre({ titre, lignes, choix }), avis.ferme(). */
+    avis,
+    /** Une phrase d'alerte en haut de la pause, tant que le souci dure ('' : plus de souci). */
+    alerte: pause.alerte,
     /** Rideau sombre qui s'ouvre, pour cacher un changement de lieu. */
     curtain() { voile.animate([{ opacity: 1 }, { opacity: 1, offset: 0.15 }, { opacity: 0 }], { duration: 750, easing: 'ease-out' }); },
     showTitle: () => va('titre'),
@@ -868,8 +1030,8 @@ export function createUi(root, on = {}) {
     overlay,
     layout: zone,
     dispose() {
-      stop.abort(); ro.disconnect(); annonces.dispose();
-      for (const t of [sortie, raisonFin, gainFin]) clearTimeout(t);
+      stop.abort(); ro.disconnect(); roSuivi.disconnect(); annonces.dispose();
+      for (const t of [sortie, raisonFin, gainFin, longT]) clearTimeout(t);
       root.replaceChildren(); root.classList.remove('ui');
     },
   };

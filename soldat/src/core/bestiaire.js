@@ -95,7 +95,7 @@ const FICHES = {
   },
   croc_gris: {
     nom: 'Croc-Gris', zone: 'foret', niveaux: [5, 5], rang: 'chef',
-    pv: [116, 116], degats: [12, 16], cadence: [1.9, 2.4], rayon: 0.85, portee: 2.3, arretElan: 1.9, taille: [1.9, 1.9], vision: 11,
+    pv: [116, 116], degats: [9, 12], cadence: [1.9, 2.4], rayon: 0.85, portee: 2.3, arretElan: 1.9, taille: [1.9, 1.9], vision: 11,
     vitesseSprint: 6, souffle: 1.5, vitesseCourse: 4.2, reapparition: 300, repos: [1.4, 2.6],
     techniques: {
       grand_bond: { nom: 'Grand bond', forme: 'cercle', ou: 'joueur', rayon: 2.8, delai: 1.3, bondit: true, degats: [28, 33], recharge: [6, 8], premiere: [2, 3], depuis: [2.5, 18], epuise: 1.6 },
@@ -159,7 +159,7 @@ const FICHES = {
   },
   roi_vesse: {
     nom: 'Le Roi Vesse', zone: 'marais', niveaux: [10, 10], rang: 'chef', genre: 'plante',
-    pv: [122, 122], degats: [15, 19], cadence: [2.3, 2.9], rayon: 1.2, portee: 2.8, arretElan: 2.4, taille: [1, 1], vitesseSprint: 3.4, souffle: 1, vitesseCourse: 2.8, vision: 11, reapparition: 300, repos: [1.6, 2.8],
+    pv: [122, 122], degats: [12, 15], cadence: [2.3, 2.9], rayon: 1.2, portee: 2.8, arretElan: 2.4, taille: [1, 1], vitesseSprint: 3.4, souffle: 1, vitesseCourse: 2.8, vision: 11, reapparition: 300, repos: [1.6, 2.8],
     techniques: {
       champ: { nom: 'Champ de spores', forme: 'cercle', ou: 'joueur', rayon: 2.3, n: 4, ecart: 4.4, delai: 1.3, degats: [10, 13], sol: { ...SPORES, duree: 6, degats: [2, 3] }, recharge: [11, 14], premiere: [2, 3], depuis: [0, 18] },
       ecrasement: { nom: 'Écrasement', forme: 'cercle', ou: 'soi', rayon: 4.7, delai: 1.6, degats: [30, 36], recharge: [9, 12], premiere: [5, 7], depuis: [0, 5], epuise: 2 },
@@ -258,7 +258,7 @@ const FICHES = {
   },
   capitaine: {
     nom: 'Aubin Vaur', zone: 'cols', niveaux: [15, 15], rang: 'chef', genre: 'humain', equipement: 'epee_bouclier',
-    pv: [155, 155], degats: [26, 31], cadence: [1.8, 2.3], portee: 2.1, taille: [1.12, 1.12], rayon: 0.55, vitesseSprint: 6, souffle: 1.5, vitesseCourse: 4.3, vision: 12, reapparition: 600, repos: [1.3, 2.4],
+    pv: [155, 155], degats: [20, 24], cadence: [1.8, 2.3], portee: 2.1, taille: [1.12, 1.12], rayon: 0.55, vitesseSprint: 6, souffle: 1.5, vitesseCourse: 4.3, vision: 12, reapparition: 600, repos: [1.3, 2.4],
     techniques: {
       estoc: { nom: 'Estoc', forme: 'ligne', longueur: 10, largeur: 1.8, delai: 0.95, fonce: 20, degats: [28, 34], recharge: [7, 9], premiere: [1, 3], depuis: [2, 12], epuise: 1.4 },
       revers: { nom: 'Grand revers', forme: 'cone', rayon: 3.8, angle: 2.8, delai: 1.3, degats: [37, 44], recharge: [7, 9], premiere: [3, 5], depuis: [0, 3.6], epuise: 1.2 },

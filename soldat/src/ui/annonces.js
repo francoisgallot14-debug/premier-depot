@@ -1,5 +1,5 @@
 // Les annonces : montée de niveau, zone, lieu découvert, quête prête, coffre rare, Veilleuse rallumée.
-// Une seule à la fois, courte, jamais au milieu d'un combat ; aucune ne prend le doigt.
+// Une seule à la fois, courte, jamais au milieu d'un combat ni sur une conversation ; aucune ne prend le doigt.
 // Aussi : le rideau d'un changement de zone et les pages de récit (début du jeu, fin de chapitre).
 import * as icones from './icons.js';
 import { nb, propre, el, bouton, un, auToucher } from './menu.js';
@@ -8,6 +8,8 @@ const attends = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const RIDEAU_MIN = 1500;             // le temps de lire le nom, même si la zone est prête avant (ms)
 const FONDU = 380;
 const APRES_COMBAT = 0.7;            // un souffle entre la fin du combat et l'annonce (s)
+const LUE = 0.6;                     // une annonce coupée avant cette part de sa durée n'a pas été lue : elle reviendra
+const LIEU = { reste: 30, marge: 6 };   // un lieu découvert ne se dit plus après tant de secondes, ni à tant de mètres de son bord
 
 // ───────────────────────── Un paysage découpé, au bas du rideau ─────────────────────────
 const des = (g) => () => (g = (g * 16807) % 2147483647) / 2147483647;
@@ -30,15 +32,21 @@ function lisiere(h, theme, y, haut, pas) {
   return `${d}L830 ${y}V400Z`;
 }
 const cimes = (h, y, haut) => { let d = `M-20 400V${y}`; for (let x = -20; x < 830; x += 60 + h() * 50) d += `L${x} ${y - h() * haut * 0.3}L${x + 34 + h() * 20} ${y - haut * (0.5 + h() * 0.6)}`; return `${d}L840 ${y}V400Z`; };
-/** Une tour : (x, y) son pied, s sa taille. Allumée, elle porte une flamme et une lueur. */
-const tourR = (x, y, s, c, allumee, vacille) => `<g transform="translate(${x} ${y}) scale(${s})">${allumee ? '<circle cy="-62" r="74" fill="url(#rFeu)" class="halo-feu"/>' : ''}
-  <path d="M-15 30L-9.6 -44H-14V-56H-8.4V-51H-3V-56H3V-51H8.4V-56H14V-44H9.6L15 30Z" fill="${c}"/>${allumee ? `<path class="feu-tour${vacille ? ' vacille' : ''}" d="M0 -90C8 -78 14 -72 12.6 -63C11.4 -57 6 -54 0 -54S-11.4 -57 -12.6 -63C-13.6 -70 -8 -72 -6 -78C-2 -80 .8 -84 0 -90Z" fill="#ffb545"/><path d="M0 -73C4 -68 6 -65 5 -60C4.2 -57 2.4 -56 0 -56S-4.2 -57 -5 -60C-5.6 -64 -1 -67 0 -73Z" fill="#fff0b8"/>` : ''}</g>`;
-/** Le fond des rideaux. `allumee` : la Veilleuse du pays brûle. `feux` : pour un récit, les tours [{ x (0 à 1), y, s, allumee, vacille }]. */
+/** Une tour : (x, y) son pied, s sa taille. Allumée, elle porte une flamme et une lueur. `meurt` : dans tant de secondes, son feu s'éteint et fume. */
+const tourR = (x, y, s, c, allumee, vacille, meurt) => {
+  const halo = '<circle cy="-62" r="74" fill="url(#rFeu)" class="halo-feu"/>', feu = `<path class="feu-tour${vacille ? ' vacille' : ''}" d="M0 -90C8 -78 14 -72 12.6 -63C11.4 -57 6 -54 0 -54S-11.4 -57 -12.6 -63C-13.6 -70 -8 -72 -6 -78C-2 -80 .8 -84 0 -90Z" fill="#ffb545"/><path d="M0 -73C4 -68 6 -65 5 -60C4.2 -57 2.4 -56 0 -56S-4.2 -57 -5 -60C-5.6 -64 -1 -67 0 -73Z" fill="#fff0b8"/>`;
+  const groupe = (html, cls) => `<g class="${cls}" style="--d:${meurt}s">${html}</g>`, eteint = meurt != null;
+  return `<g transform="translate(${x} ${y}) scale(${s})">${eteint ? groupe(halo, 'feu-meurt') : allumee ? halo : ''}
+  <path d="M-15 30L-9.6 -44H-14V-56H-8.4V-51H-3V-56H3V-51H8.4V-56H14V-44H9.6L15 30Z" fill="${c}"/>${eteint ? groupe(feu, 'feu-meurt') + groupe(FUMEE, 'fumee') : allumee ? feu : ''}</g>`;
+};
+/** Ce qui reste d'un feu : une braise, et trois volutes qui montent l'une après l'autre. */
+const FUMEE = `<ellipse cy="-56" rx="7.5" ry="2.6" fill="#c8542a"/>${[0, 1, 2].map((i) => `<path style="--i:${i}" d="M0 -58C-9 -68 8 -74 0 -85C-8 -96 9 -101 1 -113" fill="none" stroke="#c3d2ca" stroke-width="5.5" stroke-linecap="round"/>`).join('')}`;
+/** Le fond des rideaux. `allumee` : la Veilleuse du pays brûle. `feux` : pour un récit, les tours [{ x (0 à 1), y, s, allumee, vacille, meurt }]. */
 function paysage(theme, allumee, feux) {
   const debout = innerHeight > innerWidth, L = debout ? 330 : 800, D = debout ? 330 : 0;     // debout, le ciel est plus haut
   const c = CIELS[theme] || CIELS.foret, h = des(31 + theme.length);
   const loin = theme === 'cols' ? cimes(h, 210, 120) : lisiere(h, theme, 236, 40, 26);
-  const tours = (feux || [{ x: 0.73, y: 214, s: 1.05, allumee }]).map((f) => tourR(f.x * L, f.y, f.s * (debout && feux ? 0.62 : 1), c.plans[1], f.allumee, f.vacille)).join('');
+  const tours = (feux || [{ x: 0.73, y: 214, s: 1.05, allumee }]).map((f) => tourR(f.x * L, f.y, f.s * (debout && feux ? 0.62 : 1), c.plans[1], f.allumee, f.vacille, f.meurt)).join('');
   return `<svg class="paysage" viewBox="0 0 ${L} ${340 + D}" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs>
     <linearGradient id="rCiel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${c.ciel[0]}"/><stop offset=".55" stop-color="${c.ciel[1]}"/><stop offset=".86" stop-color="${c.ciel[2]}"/></linearGradient>
     <radialGradient id="rFeu"><stop stop-color="#ffcf6a" stop-opacity=".95"/><stop offset=".35" stop-color="#ffb040" stop-opacity=".4"/><stop offset="1" stop-color="#ffb040" stop-opacity="0"/></radialGradient>
@@ -49,12 +57,19 @@ function paysage(theme, allumee, feux) {
 }
 
 // ───────────────────────── La file d'annonces ─────────────────────────
-export function createAnnonces({ regles: R, reduit }) {
+/** Ce qu'un objet du sac apporte de plus que celui qu'on porte : 7, ou 0 s'il n'est pas meilleur (ou pas pour cette classe). */
+export function gainDe(R, state, o) {
+  const e = R.baseDe(o)?.emplacement;
+  return e && R.peutPorter(state.hero.classe, o) ? Math.max(0, o.score - (state.equipement[e]?.score || 0)) : 0;
+}
+
+/** image(objet) : l'image d'un objet (adresse, promesse ou null). montree(a) : ce qui est à l'écran a changé (null : plus rien). */
+export function createAnnonces({ regles: R, reduit, image, montree }) {
   const e = el('div', 'annonce', { role: 'status', 'aria-live': 'polite' });
   const lueur = el('div', 'lueur', { 'aria-hidden': 'true' });
   const rideau = el('section', 'ecran zone', { 'aria-live': 'polite', 'aria-label': 'Voyage' });
   const fin = el('section', 'ecran fin', { role: 'dialog', 'aria-modal': 'true' });
-  let file = [], montre = null, minuteur = 0, combat = false, gele = false, rideauA = -1e9;
+  let file = [], montre = null, montreA = 0, minuteur = 0, combat = false, gele = false, rideauA = -1e9;
 
   /** Ajoute à la file. Une annonce au même titre remplace celle qui attend. */
   function ajoute(a) {
@@ -65,40 +80,58 @@ export function createAnnonces({ regles: R, reduit }) {
     plusTard(90);                    // ce qui arrive au même instant se range d'abord
   }
   function plusTard(ms) { if (montre) return; clearTimeout(minuteur); minuteur = setTimeout(suivante, ms); }
+  /** Encore vraie ? Une annonce peut attendre longtemps : `avant`, l'heure où elle ne vaut plus rien ; `vaut()`, ce qu'il faut pour la dire. */
+  const vaut = (a) => (!a.avant || performance.now() < a.avant) && (!a.vaut || a.vaut());
   function suivante() {
-    if (montre || gele || combat || !file.length) return;
-    const a = montre = file.shift();
-    e.className = `annonce ${a.genre}${a.dessin ? ' a-dessin' : ''}${a.niveau ? ' niveau' : ''}`;
+    if (montre || gele || combat) return;
+    file = file.filter(vaut);
+    if (!file.length) return;
+    const a = montre = file.shift(), mieux = a.mieux > 0 ? `<em class="mieux" aria-label="Meilleur de ${a.mieux}">▲${nb}${a.mieux}</em>` : '';
+    const dessin = a.image ? `<img alt="" src="${propre(a.image)}">` : a.dessin;
+    e.className = `annonce ${a.genre}${a.classe ? ` ${a.classe}` : ''}`;
+    e.style.setProperty('--r', a.teinte || '');
     e.innerHTML = a.genre === 'grande'
-      ? `${a.dessin ? `<div class="annonce-dessin">${a.dessin}</div>` : ''}${a.sur ? `<small>${propre(a.sur)}</small>` : ''}${a.titre ? `<strong${a.couleur ? ` style="color:${a.couleur}"` : ''}>${propre(a.titre)}</strong><i class="filet"></i>` : ''}${a.sous ? `<p>${a.html ? a.sous : propre(a.sous)}</p>` : ''}`
-      : `${a.dessin ? `<i>${a.dessin}</i>` : ''}<span>${a.sur ? `<small>${propre(a.sur)}</small>` : ''}<b${a.couleur ? ` style="color:${a.couleur}"` : ''}>${propre(a.titre)}</b></span>`;
+      ? `${dessin ? `<div class="annonce-dessin">${dessin}</div>` : ''}${a.sur ? `<small>${propre(a.sur)}</small>` : ''}${a.titre ? `<strong${a.teinte ? ' class="teinte"' : ''}>${propre(a.titre)}</strong>${mieux}<i class="filet"></i>` : ''}${a.sous ? `<p>${a.html ? a.sous : propre(a.sous)}</p>` : ''}`
+      : `${dessin ? `<i>${dessin}</i>` : ''}<span>${a.sur ? `<small>${a.teinte ? '<u></u>' : ''}${propre(a.sur)}</small>` : ''}<b>${propre(a.titre)}</b></span>${mieux}`;
     void e.offsetWidth;
     e.classList.add('la');
+    montreA = performance.now();
+    montree?.(a);
     if (a.lueur && !reduit) { lueur.className = `lueur ${a.lueur}`; lueur.animate([{ opacity: 0 }, { opacity: 1, offset: 0.18 }, { opacity: 0 }], { duration: a.duree + 600, easing: 'ease-out' }); }
-    minuteur = setTimeout(() => {
-      e.classList.remove('la');
-      minuteur = setTimeout(() => { montre = null; suivante(); }, 420);
-    }, a.duree);
+    minuteur = setTimeout(efface, a.duree);
+  }
+  function efface() {
+    clearTimeout(minuteur);
+    e.classList.remove('la');
+    minuteur = setTimeout(() => { montre = null; montree?.(null); suivante(); }, 420);
+  }
+  /** Une conversation s'ouvre, un combat commence : l'annonce s'en va tout de suite. Si on n'a pas eu le temps de la lire, elle reviendra. */
+  function retire() {
+    if (!montre || !e.classList.contains('la')) return;
+    if (performance.now() - montreA < montre.duree * LUE) file.unshift(montre);
+    lueur.getAnimations().forEach((x) => x.cancel());
+    efface();
   }
   /** Oublie ce qui dit déjà ce nom : un moment plus fort arrive. */
   function coupe(titre) {
     file = file.filter((x) => x.titre !== titre);
     if (montre?.titre !== titre) return;
-    clearTimeout(minuteur); e.classList.remove('la');
-    minuteur = setTimeout(() => { montre = null; suivante(); }, 300);
+    efface();
   }
   const grande = (a) => ajoute({ genre: 'grande', duree: 2900, ...a });
   const petite = (a) => ajoute({ genre: 'petite', duree: 2000, ...a });
+  /** Un moment du récit, lu sans rien lâcher : un bandeau sombre sur toute la largeur, le temps qu'il faut pour le lire. */
+  const recit = (texte) => grande({ sous: texte, classe: 'moment', duree: Math.max(7000, 2600 + texte.length * 48), rang: 3.5 });
 
   /** Traduit un événement du jeu en annonce. */
   function evenement(ev, state) {
     switch (ev.type) {
       case 'niveau': {
         const sort = ev.sorts?.length ? ev.sorts[ev.sorts.length - 1] : null, dits = [];
-        if (sort) dits.push(`<b class="nouveau-sort"><i>${icones.medaillonSort(sort)}</i><span><small>Nouveau sort</small>${propre(R.SORTS[sort].nom)}</span></b>`);
+        if (sort) dits.push(`<b class="nouveau-sort"><i>${icones.medaillonSort(sort)}</i><span><small>Nouveau sort</small>${propre(R.SORTS[sort].nom)}</span></b><span class="sort-texte">${propre(R.SORTS[sort].texte)}</span>`);
         if (ev.spe) dits.push('<span>Le moment est venu de choisir ta voie</span>');
         else if (ev.points > 0) dits.push(`<span>${ev.points > 1 ? `${ev.points}${nb}points` : `1${nb}point`} de talent à placer</span>`);
-        grande({ sur: 'Niveau', titre: String(ev.n), sous: dits.join(''), html: true, duree: sort ? 3900 : 3000, rang: 3, lueur: 'or', niveau: true });
+        grande({ sur: 'Niveau', titre: String(ev.n), sous: dits.join(''), html: true, duree: sort ? 6200 : 3000, rang: 3, lueur: 'or', classe: `niveau${sort ? ' a-sort' : ''}` });
         break;
       }
       case 'zone_entree': {
@@ -107,14 +140,19 @@ export function createAnnonces({ regles: R, reduit }) {
         if (performance.now() - rideauA > 6000) grande({ titre: z.nom, sous: z.sousTitre, rang: 1, lieu: true });   // sinon le rideau l'a déjà dit
         break;
       }
-      case 'decouverte': grande({ sur: 'Lieu découvert', titre: ev.nom, duree: 2300, lieu: true }); break;
-      case 'quete_prete': petite({ sur: 'Quête à rendre', titre: R.QUETES[ev.id].titre, dessin: icones.flamme('bleue'), duree: 2600, rang: 1 }); break;
-      case 'coffre_ouvert': {
-        if (ev.rare) grande({ sur: 'Coffre rare', titre: ev.objets?.[0] ? nomObjet(ev.objets[0]) : 'Une belle trouvaille', couleur: teinte(ev.objets?.[0]), sous: (ev.objets || []).slice(1).map(nomObjet).join(' · '), dessin: icones.icone('ouvrir'), rang: 2, lueur: 'or', duree: 3400 });
-        else for (const o of (ev.objets || []).slice(0, 2)) trouve(o);
+      case 'decouverte': {                       // seulement tant qu'on y est : après un combat, on est parfois déjà loin
+        const l = R.ZONES[state?.zone]?.lieux.find((x) => x.id === ev.lieu), h = state?.hero;
+        grande({ sur: 'Lieu découvert', titre: ev.nom, duree: 2300, lieu: true, avant: performance.now() + LIEU.reste * 1000, vaut: l && (() => Math.hypot(h.x - l.x, h.z - l.z) < l.r + LIEU.marge) });
         break;
       }
-      case 'loot_take': for (const o of ev.objets.slice(0, 3)) trouve(o); break;
+      case 'quete_prete': petite({ sur: 'Quête à rendre', titre: R.QUETES[ev.id].titre, dessin: icones.flamme('bleue'), duree: 2600, rang: 1 }); break;
+      case 'coffre_ouvert': {
+        const [o, ...autres] = ev.objets || [];
+        if (ev.rare) avecImage(grande, o, { sur: 'Coffre rare', titre: o ? nomObjet(o) : 'Une belle trouvaille', teinte: teinte(o), mieux: o && gainDe(R, state, o), sous: autres.map(nomObjet).join(' · '), dessin: icones.icone('ouvrir'), classe: 'coffre-rare', rang: 2, lueur: 'or', duree: 3400 });
+        else for (const x of (ev.objets || []).slice(0, 2)) trouve(x, state);
+        break;
+      }
+      case 'loot_take': for (const o of ev.objets.slice(0, 3)) trouve(o, state); break;
       case 'quete_rendue': petite({ sur: 'Quête terminée', titre: R.QUETES[ev.id].titre, dessin: icones.icone('coche'), rang: 2 }); break;
       case 'veilleuse': {
         const z = R.ZONES[ev.zone];
@@ -123,13 +161,24 @@ export function createAnnonces({ regles: R, reduit }) {
         break;
       }
       case 'specialisation': { const s = R.SPECIALISATIONS[ev.spe]; grande({ sur: 'Ta voie', titre: s.nom, sous: `${s.passif.nom}${nb}: ${s.passif.texte}`, rang: 2, duree: 3600 }); break; }
-      case 'rare': petite({ titre: 'Une bête rare rôde par ici', dessin: icones.icone('elite'), duree: 2600 }); break;
+      case 'rare': petite({ titre: 'Une bête rare rôde par ici', dessin: icones.icone('elite'), duree: 2600, avant: performance.now() + 15000 }); break;
       default:
     }
   }
   const nomObjet = (o) => R.nomObjet(o);
   const teinte = (o) => (o && o.rarete !== 'commun' ? R.RARETES[o.rarete].couleur : '');
-  const trouve = (o) => petite({ titre: nomObjet(o), couleur: teinte(o), dessin: icones.icone('sac') });
+  /** Un objet trouvé : son nom à l'encre, sa rareté par le bord et une pastille, son image, et ce qu'on y gagne. */
+  const trouve = (o, state) => avecImage(petite, o, { sur: o.rarete === 'commun' ? '' : R.RARETES[o.rarete].nom, titre: nomObjet(o), teinte: teinte(o), mieux: gainDe(R, state, o), dessin: icones.icone('sac'), classe: 'objet', duree: 2700 });
+  /** L'image se fabrique pendant que l'annonce attend son tour ; si elle arrive après, elle prend la place du dessin. */
+  function avecImage(dis, o, a) {
+    dis(a);
+    const mienne = file.find((x) => x.titre === a.titre && x.sur === a.sur);
+    Promise.resolve(o && image?.(o)).then((url) => {
+      if (!url || !mienne) return;
+      mienne.image = url;
+      if (montre === mienne) un(e, a.classe === 'objet' ? 'i' : '.annonce-dessin').innerHTML = `<img alt="" src="${propre(url)}">`;
+    }).catch(() => {});
+  }
 
   // ───────── Rideau de voyage ─────────
   /** @param {{nom, sousTitre?, theme?, niveaux?:[number,number], allumee?:boolean}} z @param {() => any} [pendant] ce qui se fait derrière */
@@ -146,19 +195,22 @@ export function createAnnonces({ regles: R, reduit }) {
   // ───────── Page de récit ─────────
   let suite = null;
   /**
-   * @param {{ sur?:string, titre:string, lignes:string[], bouton?:string, theme?:string, feux?:object[] }} o
+   * @param {{ sur?:string, titre:string, lignes:string[], bouton?:string, theme?:string, eteint?:number, feux?:object[] }} o
    * `feux` : voir paysage() ; par défaut, trois feux et deux au loin, dont un qui vacille.
+   * `eteint` : la plus grande tour s'éteint quand paraît la ligne de ce numéro (0 : la première), et plus rien ne vacille.
    */
   function montreFin(o) {
-    // les tours encadrent le texte en paysage ; debout, elles sont dessous
+    const quand = (i) => 0.7 + i * 1.5;          // la ligne i paraît après tant de secondes
+    // les tours encadrent le texte en paysage ; debout, elles sont dessous. La plus grande est la première.
     const feux = o.feux || (innerHeight > innerWidth
-      ? [[0.15, 228, 1.1], [0.46, 214, 1.25], [0.78, 226, 1.05], [0.62, 200, 0.6, true], [0.92, 204, 0.55]]
-      : [[0.092, 232, 1], [0.168, 216, 0.7], [0.908, 230, 0.92], [0.846, 210, 0.44, true], [0.806, 206, 0.38]]).map(([x, y, s, vacille]) => ({ x, y, s, allumee: true, vacille }));
+      ? [[0.46, 214, 1.25], [0.15, 228, 1.1], [0.78, 226, 1.05], [0.62, 200, 0.6, true], [0.92, 204, 0.55]]
+      : [[0.092, 232, 1], [0.168, 216, 0.7], [0.908, 230, 0.92], [0.846, 210, 0.44, true], [0.806, 206, 0.38]])
+      .map(([x, y, s, vacille], i) => ({ x, y, s, allumee: true, vacille: vacille && o.eteint == null, meurt: !i && o.eteint != null ? quand(o.eteint) + 0.7 : null }));
     const lignes = o.lignes || [];
     fin.setAttribute('aria-label', o.titre);
-    fin.innerHTML = `${paysage(o.theme || 'cols', false, feux)}<div class="fin-texte">${o.sur ? `<small>${propre(o.sur)}</small>` : ''}<h2>${propre(o.titre)}</h2><i class="filet"></i>${lignes.map((l, i) => `<p style="--d:${(0.7 + i * 1.5).toFixed(1)}s">${propre(l)}</p>`).join('')}</div>`;
+    fin.innerHTML = `${paysage(o.theme || 'cols', false, feux)}<div class="fin-texte">${o.sur ? `<small>${propre(o.sur)}</small>` : ''}<h2>${propre(o.titre)}</h2><i class="filet"></i>${lignes.map((l, i) => `<p style="--d:${quand(i).toFixed(1)}s">${propre(l)}</p>`).join('')}</div>`;
     const b = bouton('gros', o.bouton || 'Continuer', `<span>${propre(o.bouton || 'Continuer')}</span>`);
-    b.style.setProperty('--d', `${(0.9 + lignes.length * 1.5).toFixed(1)}s`);
+    b.style.setProperty('--d', `${(quand(lignes.length) + 0.2).toFixed(1)}s`);
     fin.append(b);
     fin.classList.remove('vite');
     return new Promise((r) => {
@@ -170,12 +222,16 @@ export function createAnnonces({ regles: R, reduit }) {
   }
 
   return {
-    e, lueur, rideau, fin, grande, petite, evenement, ouvreRideau, montreFin,
-    combat(v) { combat = v; if (!v) plusTard(APRES_COMBAT * 1000); },
-    gele(v) { gele = v; if (!v) plusTard(350); },
+    e, lueur, rideau, fin, grande, petite, recit, evenement, ouvreRideau, montreFin,
+    /** Un combat commence ou finit. Une petite annonce déjà là finit de se dire ; une grande cacherait l'ennemi. */
+    combat(v) { combat = v; if (!v) plusTard(APRES_COMBAT * 1000); else if (montre?.genre === 'grande') retire(); },
+    /** Un écran ou une conversation prend la place (true), ou la rend. */
+    gele(v) { gele = v; if (!v) plusTard(350); else retire(); },
     /** Tout oublier (nouvelle partie). */
-    vide() { file = []; clearTimeout(minuteur); montre = null; e.classList.remove('la'); },
+    vide() { file = []; clearTimeout(minuteur); montre = null; e.classList.remove('la'); montree?.(null); },
     get enAttente() { return file.length; },
+    /** Y a-t-il quelque chose à lire en ce moment ? */
+    get visible() { return !!montre; },
     get bouton() { return un(fin, '.gros'); },
     dispose() { clearTimeout(minuteur); },
   };

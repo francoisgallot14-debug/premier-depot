@@ -59,6 +59,7 @@ export function assemble(banque, genre, perso, liste) {
       if (j < 0) {
         table[i] = j = v++; let x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]; const nx = p.nor[i * 3], ny = p.nor[i * 3 + 1], nz = p.nor[i * 3 + 2];
         if (sour) { const c = x > 0 ? 1 : -1, dx = Math.abs(x) - 0.034, my = oeil.niveau + 0.0175, dy = (y - my) * sour[0]; y = my + dy + dx * Math.sin(sour[1]) + sour[2] / 1000 * (1 - (dx / 0.02) ** 2) + sour[3] / 1000; x = c * (0.034 + dx); z += 0.0012 * (sour[0] - 0.8); }
+        if (e.rentre && y > e.rentre) z += 0.032 * Math.min(1, (y - e.rentre) / 0.07);       // le haut d'une cape sous une étole
         if (e.avance) { x += e.avance[0]; y += e.avance[1]; z += e.avance[2]; }
         if (e.coude && y < e.coude[0]) { const d = e.coude[0] - y, k = d * (e.coude[1] - 1); y -= k; if (e.effile) { const f = 1 - e.effile * Math.min(1, d / 0.06); x *= f; z += k * 0.12; } }
         if (e.cheveux) { const c = e.cheveux; x = x * c[0] + c[3]; y = y * c[1] + c[4]; z = z * c[2] + c[5]; }

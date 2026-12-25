@@ -153,6 +153,8 @@ export const BUTIN = {
   duree: 600,               // il reste 10 minutes
   ecart: 1.1,               // distance entre le corps et l'objet posé
   marge: 0.4,               // place libre autour de l'objet : jamais dans un arbre ni un rocher
+  gens: 1.6,                // jamais plus près que ça de quelqu'un : on doit pouvoir marcher dessus sans que le bouton dise « Parler »
+  gardes: 20,               // combien la sauvegarde en retient, par zone
 };
 
 /**

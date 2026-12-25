@@ -3,7 +3,7 @@
 // Lit : state.map, state.zone, state.decouvertes, state.veilleuses, ZONES, suivi, marqueur et present (core/quetes.js).
 import * as icones from './icons.js';
 import { nb, propre, el, bouton, un, memo, texte, classe, auToucher } from './menu.js';
-import { butOuvert } from './journal.js';
+import { butOuvert, reperes } from './journal.js';
 
 const TOUR = Math.PI * 2;
 /** Le nord est vers les z négatifs (voir core/zones.js), l'est vers les x positifs. */
@@ -142,8 +142,38 @@ function coupe(nom) {
   return [a, mots.join(' ')];
 }
 
-/** Dessine toute la zone. Renvoie de quoi placer un point du monde sur l'image. */
-function dessineZone(g, W, H, state, zone) {
+/** Un endroit où l'on n'est pas encore allé : un rond de plume pâle, et « ? ». */
+function dessineInconnu(g, x, y, t) {
+  g.save();
+  g.translate(x, y);
+  g.beginPath(); g.arc(0, 0, 10 * t, 0, 7);
+  g.fillStyle = 'rgba(247,236,208,.8)'; g.fill();
+  g.setLineDash([3.4 * t, 2.6 * t]); g.lineWidth = 1.3 * t; g.strokeStyle = 'rgba(92,62,34,.7)'; g.stroke();
+  g.font = `700 ${(16 * t).toFixed(1)}px Grenze, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(92,62,34,.85)'; g.fillText('?', 0, 0.5 * t);
+  g.restore();
+}
+
+/**
+ * Les lieux dont une quête acceptée a parlé : un but s'y trouve, ou son nom est dans le texte. On les nomme avant d'y être allé.
+ * @returns {Set<string>} des id de lieux de la zone
+ */
+export function lieuxDits(R, state, zone) {
+  const dits = new Set(), ids = [...Object.keys(state.quetes.encours), ...state.quetes.faites].filter((id) => R.QUETES[id]);
+  const proche = (p, l) => !!p && Math.hypot(p.x - l.x, p.z - l.z) <= l.r;
+  for (const id of ids) {
+    const q = R.QUETES[id], ici = q.buts.filter((b) => (b.zone || q.zone) === zone.id), dit = JSON.stringify([q.textes.propose, q.buts.map((b) => [b.texte, b.indice?.nom])]);
+    for (const l of zone.lieux) {
+      if (dits.has(l.id)) continue;
+      const nom = l.nom.replace(/^(?:Le |La |Les |L’)/, '');
+      if ((q.zone === zone.id && dit.includes(nom)) || ici.some((b) => [b.lieu, ...(b.lieux || [])].some((x) => x && (x === l.id || proche(zone.points.find((o) => o.id === x), l)))
+        || (b.type === 'tuer' && b.n === 1 && proche(zone.meutes.find((m) => m.espece === b.espece && (!b.unique || m.nom === b.unique)), l)))) dits.add(l.id);
+    }
+  }
+  return dits;
+}
+
+/** Dessine toute la zone. `dits` : voir lieuxDits. `reperes` : [{x, z}], les épingles posées par-dessus (les noms les évitent). Renvoie de quoi placer un point du monde sur l'image. */
+function dessineZone(g, W, H, state, zone, dits, reperes) {
   const map = state.map, rayon = zone.rayon, k = Math.min(W, H) / 2 / (rayon + 11), cx = W / 2, cy = H / 2;
   const X = (x) => cx + x * k, Y = (z) => cy + z * k, h = des(4242), c = LAVIS[zone.theme] || LAVIS.foret, t = Math.min(W, H) / 346;
   const decouverts = new Set(state.decouvertes || []);
@@ -207,7 +237,8 @@ function dessineZone(g, W, H, state, zone) {
 
   // ce qui prend de la place : les lieux connus, le refuge, les passages
   const lieux = zone.lieux.filter((l) => decouverts.has(l.id) || l.genre === 'veilleuse');
-  const prises = [...lieux.map((l) => ({ x: X(l.x), y: Y(l.z), r: 17 * t })), { x: X(zone.refuge.x), y: Y(zone.refuge.z), r: 17 * t }, ...zone.passages.map((p) => ({ x: X(p.x), y: Y(p.z), r: 11 * t }))];
+  const inconnus = zone.lieux.filter((l) => !lieux.includes(l) && (l.genre !== 'cache' || dits.has(l.id)));      // une cachette ne se montre pas toute seule
+  const prises = [...lieux.map((l) => ({ x: X(l.x), y: Y(l.z), r: 17 * t })), ...inconnus.map((l) => ({ x: X(l.x), y: Y(l.z), r: 12 * t })), { x: X(zone.refuge.x), y: Y(zone.refuge.z), r: 17 * t }, ...zone.passages.map((p) => ({ x: X(p.x), y: Y(p.z), r: 11 * t }))];
 
   // arbres et sommets, du plus loin au plus près
   const signes = [], pas = 8.4 * t, grille = new Set();
@@ -233,9 +264,10 @@ function dessineZone(g, W, H, state, zone) {
   // les lieux
   const allumee = (state.veilleuses || []).includes(zone.id);
   for (const l of lieux) dessineLieu(g, l.genre, X(l.x), Y(l.z) + 12 * t, (l.genre === 'veilleuse' ? 38 : 30) * t, allumee);
+  for (const l of inconnus) dessineInconnu(g, X(l.x), Y(l.z), t);
 
   // les noms, là où ils gênent le moins
-  const boites = prises.map((p) => [p.x - p.r * 0.8, p.y - p.r, p.x + p.r * 0.8, p.y + p.r * 0.8]);
+  const boites = [...prises.map((p) => [p.x - p.r * 0.8, p.y - p.r, p.x + p.r * 0.8, p.y + p.r * 0.8]), ...reperes.map((p) => [X(p.x) - 13, Y(p.z) - 34, X(p.x) + 13, Y(p.z) + 2])];
   g.textBaseline = 'middle';
   function nomme(nom, x, y, taille, couleur, ecarts) {
     g.font = `700 ${taille}px Grenze, Georgia, serif`;
@@ -259,6 +291,7 @@ function dessineZone(g, W, H, state, zone) {
   dessineRefuge(g, maison[0], maison[1], 30 * t);
   nomme(zone.refuge.nom, maison[0], maison[1], T1 + 0.6, '#9c2a20', autour(13));
   for (const l of lieux) nomme(l.nom, X(l.x), Y(l.z), T1, ENCRE, autour(l.genre === 'veilleuse' ? 17 : 13));
+  for (const l of inconnus) if (dits.has(l.id)) nomme(l.nom, X(l.x), Y(l.z), T1 - 0.4, '#7d5c39', autour(10));
   for (const p of zone.passages) {
     const a = Math.atan2(p.x, p.z), x = X(p.x), y = Y(p.z);
     g.save(); g.translate(x, y); g.rotate(-a); g.scale(t, t); g.beginPath(); g.moveTo(-5, -7); g.lineTo(0, -4); g.lineTo(5, -7); g.lineTo(5, 1); g.lineTo(9, 1); g.lineTo(0, 11); g.lineTo(-9, 1); g.lineTo(-5, 1); g.closePath(); g.lineWidth = 4; g.strokeStyle = PAPIER; g.stroke(); g.lineWidth = 1.7; g.strokeStyle = ENCRE; g.fillStyle = '#c8573a'; g.stroke(); g.fill(); g.restore();
@@ -365,22 +398,33 @@ export function createCarte({ regles: R }) {
     const W = vue.clientWidth, H = vue.clientHeight;
     if (!W || !H) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
-    const cle = [zone.id, W, H, dpr, (etat.decouvertes || []).join(), (etat.veilleuses || []).join(), !!document.fonts?.check?.('700 12px Grenze')].join('|');
+    // les trois quêtes suivies (celle qu'on a demandé à voir passe devant), et les autres en simples points
+    const toutes = reperes(R, etat, ...Object.keys(etat.quetes.encours)), tenues = toutes.slice(0, 3), voulue = quete && toutes.find((q) => q.id === quete);
+    const suivies = voulue && !tenues.includes(voulue) ? [voulue, ...tenues.slice(0, 2)] : tenues, autres = toutes.filter((q) => !suivies.includes(q));
+    const epingles = suivies.filter((q) => q.ou.x != null), dits = lieuxDits(R, etat, zone);
+    const cle = [zone.id, W, H, dpr, (etat.decouvertes || []).join(), (etat.veilleuses || []).join(), [...dits].join(), epingles.map((q) => `${Math.round(q.ou.x)},${Math.round(q.ou.z)}`).join(' '), !!document.fonts?.check?.('700 12px Grenze')].join('|');
     if (cle !== dessinee) {
       dessinee = cle;
       toile.width = W * dpr; toile.height = H * dpr;
       const g = toile.getContext('2d');
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      place = dessineZone(g, W, H, etat, zone);
+      place = dessineZone(g, W, H, etat, zone, dits, epingles.map((q) => q.ou));
     }
-    const { X, Y } = place, h = etat.hero, suivies = R.suivi(etat) || [], quoi = (q) => (q.prete ? { texte: `Retourne voir ${q.rend}` } : butOuvert(q) || {});
+    const { X, Y } = place, h = etat.hero, quoi = (q) => (q.prete ? { texte: R.vaVoir(R.QUETES[q.id].rend, 'Retourne') } : butOuvert(q) || {});
+    // des épingles au même endroit s'écartent, pour qu'on lise leurs numéros
+    const tas = [];
+    for (const q of epingles) { const x = X(q.ou.x), y = Y(q.ou.z), t = tas.find((o) => Math.abs(o.x - x) < 22 && Math.abs(o.y - y) < 24); if (t) t.l.push(q); else tas.push({ x, y, l: [q] }); }
+    const ecarte = (q) => { const t = tas.find((o) => o.l.includes(q)); return (t.l.indexOf(q) - (t.l.length - 1) / 2) * 24; };
     // ce qui bouge est posé par-dessus le dessin
     const flammes = [...zone.pnj.filter((p) => R.present(etat, p)).map((p) => p.id), zone.tableau.id].map((id) => R.marqueur(etat, id));
-    const genre = flammes.includes('prete') ? 'bleue' : flammes.includes('nouvelle') ? 'doree' : '';
-    points.innerHTML = suivies.map((q, i) => q.ou.x == null ? '' : `<i class="point-but${q.id === quete || (!quete && !i) ? ' premier' : ''}" style="left:${X(q.ou.x).toFixed(1)}px;top:${Y(q.ou.z).toFixed(1)}px">${q.ou.ici && !q.prete && q.ou.r > 4 ? `<u style="width:${(X(q.ou.r) - X(-q.ou.r)).toFixed(0)}px"></u>` : ''}<b>${i + 1}</b></i>`).join('')
+    const genre = flammes.includes('prete') && !epingles.some((q) => q.prete && q.ou.ici) ? 'bleue' : flammes.includes('nouvelle') ? 'doree' : '';
+    const a = (p) => `left:${X(p.x).toFixed(1)}px;top:${Y(p.z).toFixed(1)}px`;
+    points.innerHTML = autres.map((q) => (q.ou.x != null && q.ou.ici ? `<i class="point-autre" style="${a(q.ou)}"></i>` : '')).join('')
+      + epingles.map((q) => `<i class="point-but${q.prete ? ' prete' : ''}${q === (voulue || suivies[0]) ? ' premier' : ''}" style="${a(q.ou)}">${q.ou.ici && !q.prete && q.ou.r > 4 ? `<u style="width:${(X(q.ou.r) - X(-q.ou.r)).toFixed(0)}px"></u>` : ''}<b style="margin-left:${ecarte(q)}px">${suivies.indexOf(q) + 1}</b></i>`).join('')
       + (genre ? `<i class="point-flamme" style="left:${(X(zone.refuge.x) + 15).toFixed(1)}px;top:${(Y(zone.refuge.z) - 15).toFixed(1)}px">${icones.flamme(genre)}</i>` : '')
-      + `<i class="point-moi" style="left:${X(h.x).toFixed(1)}px;top:${Y(h.z).toFixed(1)}px"><svg viewBox="0 0 32 32" style="transform:rotate(${(180 - (h.yaw * 180) / Math.PI).toFixed(0)}deg)"><path d="M16 2L26 27L16 21L6 27Z" fill="#c8402f" stroke="#fff6dc" stroke-width="5" stroke-linejoin="round"/><path d="M16 2L26 27L16 21L6 27Z" fill="#c8402f" stroke="#2a1a0f" stroke-width="2.2" stroke-linejoin="round"/><path d="M16 2L26 27L16 21Z" fill="#8f2219"/></svg></i>`;
-    liste.innerHTML = suivies.map((q, i) => `<li class="${q.prete ? 'prete' : ''}${q.id === quete ? ' vue' : ''}"><b>${i + 1}</b><span><strong>${propre(q.titre)}</strong>${propre(quoi(q).texte)}${quoi(q).n > 1 ? ` <em>${quoi(q).compte}/${quoi(q).n}</em>` : ''}</span></li>`).join('') || '<li class="rien"><span>Aucune quête en cours. Au refuge, une flamme dorée brûle au-dessus de ceux qui ont besoin de toi.</span></li>';
+      + `<i class="point-moi" style="${a(h)}"><svg viewBox="0 0 32 32" style="transform:rotate(${(180 - (h.yaw * 180) / Math.PI).toFixed(0)}deg)"><path d="M16 2L26 27L16 21L6 27Z" fill="#c8402f" stroke="#fff6dc" stroke-width="5" stroke-linejoin="round"/><path d="M16 2L26 27L16 21L6 27Z" fill="#c8402f" stroke="#2a1a0f" stroke-width="2.2" stroke-linejoin="round"/><path d="M16 2L26 27L16 21Z" fill="#8f2219"/></svg></i>`;
+    liste.innerHTML = suivies.map((q, i) => `<li class="${q.prete ? 'prete' : ''}${q.id === quete ? ' vue' : ''}"><b>${i + 1}</b><span><strong>${propre(q.titre)}</strong>${propre(quoi(q).texte)}${quoi(q).n > 1 ? ` <em>${quoi(q).compte}/${quoi(q).n}</em>` : ''}${q.ou.zone && !q.ou.ici ? `<small>Ailleurs${nb}: ${propre(R.ZONES[q.ou.zone].nom)}</small>` : ''}</span></li>`).join('') || '<li class="rien"><span>Aucune quête en cours. Au refuge, une flamme dorée brûle au-dessus de ceux qui ont besoin de toi.</span></li>';
+    if (autres.length) liste.append(el('li', 'autres', {}, `<b></b><span>${autres.length > 1 ? `${autres.length} autres quêtes, dans ton journal` : 'Une autre quête, dans ton journal'}</span>`));
     const vus = zone.lieux.filter((l) => (etat.decouvertes || []).includes(l.id)).length;
     compte.textContent = `Lieux découverts${nb}: ${vus} sur ${zone.lieux.length}`;
   }

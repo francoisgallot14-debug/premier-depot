@@ -5,7 +5,7 @@ import { norme } from './posture.js';
 const C = 3, R = 5, n = C * R, DT = 1 / 75, SUIT = 0.55, VITE = 4.5, id = (i, j) => (j * C + i) * 3;
 const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion();
 /** Le corps vu par la cape : [os, x, y, z (depuis l'os, axes du personnage), rayon]. */
-const BOULES = [['spine_03', 0, 0.02, 0.03, 0.2], ['spine_01', 0, 0.02, 0.03, 0.185], ['pelvis', 0, 0, 0.04, 0.225], ['pelvis', 0, -0.13, 0.03, 0.225], ['clavicle', 0.13, 0, -0.06, 0.1], ['thigh', 0, -0.2, 0.02, 0.115], ['thigh', 0, -0.4, 0.01, 0.1], ['calf', 0, -0.15, -0.01, 0.1], ['calf', 0, -0.36, -0.04, 0.095], ['upperarm', 0.13, 0, 0, 0.075]];
+const BOULES = [['spine_03', 0, 0.02, 0.03, 0.2], ['spine_01', 0, 0.02, 0.03, 0.185], ['pelvis', 0, 0, 0.04, 0.225], ['pelvis', 0, -0.13, 0.03, 0.225], ['clavicle', 0.13, 0, -0.06, 0.1], ['thigh', 0, -0.2, 0.02, 0.115], ['thigh', 0, -0.4, 0.01, 0.1], ['calf', 0, -0.15, -0.01, 0.1], ['calf', 0, -0.36, -0.04, 0.095], ['foot', 0, -0.035, -0.05, 0.095], ['upperarm', 0.13, 0, 0, 0.075]];
 
 export function createCape(corps, pantin) {
   const { os, repos, group } = corps, pos = new Float64Array(n * 3), old = new Float64Array(n * 3), rest = new Float64Array(n * 3), from = new Float64Array(C * 3), to = new Float64Array(C * 3);
@@ -49,7 +49,9 @@ export function createCape(corps, pantin) {
         for (let p = 0; p < C * 3; p += 3) { from[p] += mx; from[p + 2] += mz; }
         // elle accompagne à moitié les gestes du buste : sans cela, chaque coup la ferait claquer
         for (let c = 0; c < 3; c++) { let d = 0; for (let i = 0; i < C; i++) d += to[i * 3 + c] - from[i * 3 + c]; d *= SUIT / C; for (let p = C * 3 + c; p < n * 3; p += 3) { pos[p] += d; old[p] += d; } }
-        ventX += (-vx * f - ventX) * k; ventZ += (-vz * f - ventZ) * k;
+        // en reculant, le vent plaquerait le tissu contre les talons : on le retient
+        w.set(0, 0, 1).applyQuaternion(gq); const pousse = Math.max(0, -(vx * w.x + vz * w.z)) * f * 0.7;
+        ventX += (-vx * f - w.x * pousse - ventX) * k; ventZ += (-vz * f - w.z * pousse - ventZ) * k;
         const pas = Math.min(6, Math.ceil(dt / DT - 1e-3)), h = Math.min(dt, 0.1) / pas;
         for (let s = 1; s <= pas; s++) { avance(s / pas, sol, h, dos); hPrev = h; }
         from.set(to);

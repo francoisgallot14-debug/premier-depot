@@ -14,7 +14,8 @@ import { createUi } from '../ui/ui.js';
 import { createAutoQuality, NIVEAUX } from '../quality.js';
 import { createBoucle } from './boucle.js';
 import { createEcrans } from './ecrans.js';
-import { chauffe } from './chauffe.js';
+import { chauffe, compile } from './chauffe.js';
+import { createGarde } from './garde.js';
 import * as parties from './parties.js';
 import { createMonde } from './zone.js';
 
@@ -25,6 +26,9 @@ const IMPORTANTS = new Set(['niveau', 'quete_prise', 'quete_rendue', 'quete_pret
 
 /** Les phrases d'aide de la toute première partie (voir ui.helpDone). */
 const AIDES = ['marcher', 'tourner', 'loup', 'approche', 'sort'];
+
+/** Vérifier chaque programme de la carte graphique fait attendre le téléphone : dans le jeu livré, seulement à la demande des essais (adresse finie par #verifie). */
+const VERIFIE = typeof JEU_LIVRE === 'undefined' || location.hash === '#verifie';
 
 /** Laisse le navigateur afficher la page entre deux étapes lourdes. */
 const souffle = () => new Promise((f) => { let fait = false; const ok = () => { if (!fait) { fait = true; f(); } }; requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); });
@@ -39,23 +43,28 @@ export async function demarre() {
 
   // ───────────────────────── Garder la partie ─────────────────────────
   let depuis = 0, aGarder = false;
-  function sauve() {
+  /** siJoue : ne rien écrire si rien n'a changé (page cachée ou quittée). */
+  function sauve({ siJoue = false } = {}) {
     depuis = 0; aGarder = false;
-    if (jeu.id && jeu.state && jeu.mode !== 'titre') parties.garde(jeu.id, jeu.state);
+    gardien.sauve({ siJoue });
+    const camera = jeu.monde?.camera;
+    if (camera && JSON.stringify(camera) !== JSON.stringify(jeu.options.camera)) { jeu.options.camera = camera; parties.gardeOptions(jeu.options); }
   }
 
   // ───────────────────────── L'interface de jeu ─────────────────────────
   const ui = jeu.ui = createUi(document.getElementById('ui'), {
     titre: false, quality: jeu.options.qualite,
+    aides: jeu.options.aides, onAides(faites) { jeu.options.aides = faites; parties.gardeOptions(jeu.options); },
     onSpell: (id) => castSpell(jeu.state, id),
     onRevive() { ui.curtain(); if (revive(jeu.state)) { jeu.monde.cam.snap(jeu.state); boucle.oublie(); sauve(); } },
+    onEchec: () => sauve(),
     onReleaseTarget: () => selectTarget(jeu.state, null),
     onNextTarget: () => cibleSuivante(),
     onZone: () => change(jeu.state),
     onSac: () => jeu.ecrans.ouvreFiche(),
     onTitre() { sauve(); jeu.monde.cam.orbit(true); jeu.ecrans.ouvreTitre(); },
-    onCopie() { sauve(); return parties.texteDe(jeu.id); },
-    onTalents: sauve, onChapitre: sauve,
+    onCopie: () => gardien.texte(),
+    onTalents: () => sauve(), onChapitre: () => sauve(),
     onQuality(q) { jeu.options.qualite = q; jeu.options.cran = 0; parties.gardeOptions(jeu.options); if (jeu.pret) regleQualite(); },
     onScreen: (ecran) => jeu.touch?.setEnabled(ecran === 'jeu'),
     portraitPnj: (id) => { const p = jeu.state.pnj.find((x) => x.id === id); return p ? jeu.vignettes.portrait(p.perso, p.equipement) : null; },
@@ -68,7 +77,7 @@ export async function demarre() {
       if (e.type === 'pas_en_face') ui.say(RAISONS.pas_en_face);
       if (e.type === 'equip_change') habille();
     },
-    surImage(dt) { depuis += dt; if (depuis > TOUTES_LES || (aGarder && depuis > 1)) sauve(); },
+    surImage(dt) { depuis += dt; if (depuis > TOUTES_LES || (aGarder && depuis > 1)) sauve(); gardien.calme(); },
   });
 
   /** Le héros porte ce que dit la partie, et son portrait suit. */
@@ -94,19 +103,35 @@ export async function demarre() {
   function regleQualite() { if (jeu.options.qualite === 'auto') autoQ.apply(); else metNiveau(jeu.options.qualite, 1); }
 
   // ───────────────────────── Passer d'une zone, d'une partie à l'autre ─────────────────────────
+  let pertes = 0, enVoyage = false;     // pertes : combien de fois le téléphone a repris l'image
+  const perdue = () => jeu.perdu || jeu.stage.renderer.getContext().isContextLost();
   /** Construit l'image de la zone et prépare la carte graphique. À faire derrière un rideau. */
   async function change(state) {
     jeu.state = state;
+    enVoyage = true;
+    try {
+      for (let essai = 0; ; essai++) {
+        while (perdue()) await new Promise((f) => setTimeout(f, 60));      // le message et « Recharger » sont déjà là (voir ecoutePerte)
+        const avant = pertes;
+        try {
+          const detail = await prepareZone(state);
+          if (pertes === avant && !perdue()) { boucle.oublie(); boucle.redessine(); aGarder = true; return (temps.zone = detail); }
+        } catch (e) {
+          if ((pertes === avant && !perdue()) || essai > 4) throw e;       // une vraie erreur, pas l'image perdue en route
+        }
+      }
+    } finally { enVoyage = false; }
+  }
+  async function prepareZone(state) {
     const detail = await jeu.monde.ouvre(state);
     let t = performance.now();
     habille();
+    await compile(jeu.stage);             // d'abord fabriquer les programmes, sans bloquer la page ; dessiner ensuite
     boucle.image();
     detail.image = Math.round(performance.now() - t); t = performance.now();
-    await chauffe(jeu.stage);
+    await chauffe(jeu.stage, { deux: jeu.options.qualite === 'auto' });
     detail.chauffe = Math.round(performance.now() - t);
-    boucle.oublie(); boucle.redessine();
-    aGarder = true;
-    return (temps.zone = detail);
+    return detail;
   }
   /** Une partie commence ou reprend. recit : la page à lire avant (nouvelle partie). */
   async function commence(state, id, { recit = null } = {}) {
@@ -124,6 +149,7 @@ export async function demarre() {
     ui.curtain();
     sauve();
   }
+  const gardien = createGarde(jeu, { commence });
   jeu.ecrans = createEcrans(document.getElementById('ecrans'), jeu, { commence, sauve, tenueChangee: habille, pret: banques });
 
   // ───────────────────────── Doigts ─────────────────────────
@@ -146,13 +172,14 @@ export async function demarre() {
 
   // ───────────────────────── Le bouton « retour » du téléphone, l'écran éteint, la fenêtre ─────────────────────────
   /** Ferme l'écran du personnage qui est ouvert. */
-  function retour() { return jeu.mode !== 'jeu' && !!jeu.ecrans.retour(); }
+  function retour() { return ui.avis.retour() || (jeu.mode !== 'jeu' && !!jeu.ecrans.retour()); }
   const garde = () => { try { history.pushState({ jeu: 1 }, ''); } catch { /* cadre fermé : le bouton fera ce qu'il veut */ } };
   addEventListener('popstate', () => { if (retour()) garde(); else if (jeu.mode === 'jeu') { ui.toggleMenu(); garde(); } });
   addEventListener('pointerup', garde, { once: true });
 
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { ui.openMenu(); sauve(); } else boucle.reprend(); });
-  addEventListener('pagehide', () => { ui.openMenu(); sauve(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { ui.openMenu(); sauve({ siJoue: true }); } else { boucle.reprend(); gardien.verifie(); } });
+  addEventListener('pagehide', () => { ui.openMenu(); sauve({ siJoue: true }); });
+  addEventListener('pageshow', () => gardien.verifie());
 
   // Prise pour les essais automatiques (tests/smoke.mjs) : lire l'état, avancer d'un pas exact.
   window.__jeu = {
@@ -171,6 +198,8 @@ export async function demarre() {
   const etape = async (nom, part) => { temps[nom] = Math.round(performance.now() - t1); titre.attente(part); await souffle(); t1 = performance.now(); };
   titre.attente(0.04);
   jeu.ecrans.ouvreTitre();
+  document.getElementById('accueil')?.remove();      // l'écran d'attente écrit dans la page (index.html)
+  gardien.essaie();
   await souffle();
   t1 = performance.now();
   const niveau = jeu.options.qualite === 'auto' ? NIVEAUX[autoQ.level] : { qualite: jeu.options.qualite, pixels: 1 };
@@ -179,6 +208,7 @@ export async function demarre() {
     ui.message('Pas d’image 3D', 'Ce navigateur ne peut pas afficher la 3D (WebGL est absent ou coupé). Essaie avec une version récente de Chrome, Firefox ou Safari.');
     return;
   }
+  jeu.stage.renderer.debug.checkShaderErrors = VERIFIE;
   ecoutePerte();
   jeu.stage.setPixelRatioScale(niveau.pixels);
   await etape('scene', 0.12);
@@ -193,12 +223,13 @@ export async function demarre() {
   jeu.id = derniere?.id || null;
   jeu.heros = createHero({ perso: jeu.state.perso, equipement: jeu.state.equipement });
   jeu.stage.scene.add(jeu.heros.group);
-  jeu.monde = createMonde(jeu.stage, { heros: jeu.heros, overlay: ui.overlay, qualite: niveau.qualite, souffle });
+  jeu.monde = createMonde(jeu.stage, { heros: jeu.heros, overlay: ui.overlay, qualite: niveau.qualite, souffle, camera: jeu.options.camera });
   await etape('heros', 0.45);
   temps.zone = await jeu.monde.ouvre(jeu.state);
   habille();
   await etape('monde', 0.75);
   jeu.monde.cam.orbit(true);
+  await compile(jeu.stage);
   boucle.image();
   await etape('image', 0.85);
   await chauffe(jeu.stage);
@@ -211,22 +242,28 @@ export async function demarre() {
   titre.attente(null);
   boucle.demarre();
   requestAnimationFrame(() => requestAnimationFrame(() => canvas.classList.remove('cache')));
-  // le studio, pendant que le joueur regarde le titre
-  setTimeout(() => jeu.ecrans.prepare(), 600);
+  // pendant que le joueur regarde le titre : le studio, puis l'autre qualité (en changer en plein combat n'arrête pas l'image)
+  setTimeout(async () => {
+    await jeu.ecrans.prepare();
+    if (jeu.options.qualite !== 'auto' || enVoyage || perdue()) return;
+    await chauffe(jeu.stage, { deux: true }).catch(() => {});
+    boucle.redessine();
+  }, 600);
 
   /** Le téléphone peut reprendre la mémoire de l'image à tout moment, même pendant le chargement. */
   function ecoutePerte() {
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
-      jeu.perdu = true;
+      jeu.perdu = true; pertes++;
       ui.openMenu(); sauve();
       ui.message('L’image s’est arrêtée', 'Le téléphone a repris de la mémoire. Le jeu revient tout seul dans un instant.', 4);
     });
-    canvas.addEventListener('webglcontextrestored', () => {
+    canvas.addEventListener('webglcontextrestored', async () => {
       if (!jeu.pret) { location.reload(); return; }   // en plein chargement : on reprend tout
       jeu.perdu = false; boucle.remesure();
-      jeu.vignettes.vide();
-      ui.message(null);
+      jeu.vignettes.vide(); jeu.ecrans.fiche.images();
+      if (!enVoyage) await chauffe(jeu.stage).catch(() => {});      // la carte graphique a tout oublié : on la prépare avant de rendre la main
+      if (!jeu.perdu) { ui.message(null); boucle.redessine(); }
     });
   }
 }

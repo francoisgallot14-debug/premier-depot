@@ -236,6 +236,41 @@ describe('limites', () => {
       }
     }
   });
+  test('ce que le joueur a choisi survit à une porte, à la mort et au titre', () => {
+    const { rig, camera } = setup(PORTRAIT), s = fake();
+    rig.snap(s);
+    assert.deepEqual(rig.reglages, { hauteur: null, zooms: [1, 1] });
+    rig.incline(-1, 0.25); rig.zoom(0.7); run(rig, s, 2, 60);
+    const vu = [rig.pitch, rig.dist];
+    const memes = (r, quand) => { near(r.pitch, vu[0], 1e-3, `${quand} : hauteur`); near(r.dist, vu[1], 1e-3, `${quand} : distance`); };
+    rig.snap(s); memes(rig, 'relevé');
+    rig.orbit(true); run(rig, s, 1, 60); rig.orbit(false); run(rig, s, 4, 60); memes(rig, 'après le titre');
+    const garde = JSON.parse(JSON.stringify(rig.reglages)), autre = createCameraRig(camera, PLAT).reprend(garde);
+    autre.snap(s); memes(autre, 'autre zone');
+    // un réglage abîmé ne casse rien
+    for (const r of [null, {}, { hauteur: 'x', zooms: 3 }, { hauteur: NaN, zooms: [null, Infinity] }, { hauteur: 99, zooms: [-5, 1e9] }]) {
+      const c = createCameraRig(camera, PLAT).reprend(r); c.snap(s); c.update(1 / 60, s);
+      assert.ok(Number.isFinite(c.pitch + c.dist) && c.dist >= CAMERA.distMin - 1e-6 && c.dist <= CAMERA.distMax + 1e-6);
+    }
+  });
+  test('un pincement téléphone debout ne change pas le cadrage téléphone couché', () => {
+    const { rig, camera } = setup(PORTRAIT), s = fake();
+    rig.snap(s); rig.zoom(3); run(rig, s, 2, 60);
+    near(rig.dist, CAMERA.distMin, 1e-3);
+    camera.aspect = PAYSAGE[0] / PAYSAGE[1]; run(rig, s, 3, 60);
+    near(rig.dist, CAMERA.paysage.dist, 1e-3);
+    camera.aspect = PORTRAIT[0] / PORTRAIT[1]; run(rig, s, 3, 60);
+    near(rig.dist, CAMERA.distMin, 1e-3);
+  });
+  test('en conversation, elle se met du côté où rien ne gêne', () => {
+    for (const cote of [1, -1]) {
+      const a = cote * CAMERA.parle.cote * Math.PI / 180, objet = { x: -Math.sin(a) * 3, z: 0.75 - Math.cos(a) * 3, r: 0.4 };
+      const { rig, camera } = setup(PORTRAIT, { ...PLAT, props: [objet], trees: [] }), s = fake();
+      rig.snap(s); rig.update(1 / 60, s);
+      rig.parle({ x: 0, z: 1.5 }, s.hero); run(rig, s, 3, 60);
+      assert.ok(camera.position.x * cote > 1, `objet ${cote > 0 ? 'à gauche' : 'à droite'} : œil en ${camera.position.x.toFixed(2)}`);
+    }
+  });
   test('relève : la caméra revient d’un coup derrière lui', () => {
     const { rig, camera } = setup();
     const s = fake({ x: 30, z: 20 });

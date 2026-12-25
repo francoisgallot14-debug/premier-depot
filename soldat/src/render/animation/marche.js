@@ -52,9 +52,9 @@ export function createMarche() {
     },
     /** Les deux appuis (voir createAppuis) : ils disent quel pied traîne. */
     pieds: null, rebond: 0,
-    /** Écrit la foulée dans P : pieds, hanches, buste, bras. garde : 0 à 1 ; libre : combien les bras balancent. */
-    foulee(P, garde, bras, jambe = J0) {
-      const { appui, w, course: C, bouge } = m, parcours = appui * m.long / jambe, av = parcours * 0.43, ar = av - parcours, bout = -0.55 * (1 - appui) / appui, dev = borne(m.devant, 0, 1), leve = 1 - 0.42 * (1 - dev);
+    /** Écrit la foulée dans P : pieds, hanches, buste, bras. garde : 0 à 1 ; libre : combien les bras balancent ; robe : il en porte une. */
+    foulee(P, garde, bras, jambe = J0, robe = false) {
+      const { appui, w, course: C, bouge } = m, parcours = appui * m.long / jambe, av = parcours * 0.43, ar = av - parcours, bout = -0.55 * (1 - appui) / appui, dev = borne(m.devant, 0, 1), leve = (1 - 0.42 * (1 - dev)) * (robe ? 0.62 : 1);      // sous une robe, les talons montent moins
       if (m.actif) {
         for (let i = 0; i < K; i++) for (let c = 0; c < 4; c++) table[i][c] = VOL_MARCHE[i][c] + (VOL_COURSE[i][c] - VOL_MARCHE[i][c]) * C;
         for (let i = 0; i < 2; i++) {

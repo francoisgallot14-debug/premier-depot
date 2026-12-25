@@ -30,7 +30,8 @@ export function createEcrans(racine, jeu, { commence, sauve, tenueChangee, pret 
   const titre = createTitre(racine, {
     parties: parties.liste, portrait,
     surJoue(id) {
-      const state = id === jeu.id && jeu.state ? jeu.state : parties.ouvre(id);
+      // un autre onglet a pu la faire avancer : dans ce cas, on la relit
+      const state = id === jeu.id && jeu.state && parties.aJour(id) ? jeu.state : parties.ouvre(id);
       if (!state) { titre.rafraichis(); return; }
       titre.ferme();
       commence(state, id);
@@ -45,8 +46,12 @@ export function createEcrans(racine, jeu, { commence, sauve, tenueChangee, pret 
     },
     surEfface(id) { parties.efface(id); if (id === jeu.id) jeu.id = null; },
     surCopie: parties.texteDe,
-    surColle: parties.colle,
+    surColle(p, texte) { oublie(p); return parties.colle(p, texte); },
+    effacee: parties.effacee,
+    surRends() { const id = parties.rends(); if (id === jeu.id) jeu.id = null; return id; },
   });
+  /** Une autre partie arrive à cette place : celle qui est en mémoire n'est plus la sienne. */
+  function oublie(p) { if (jeu.id === parties.idDe(p) && !parties.texteDe(jeu.id)) jeu.id = null; }
   /** Ce que porte un débutant de cette classe. */
   const tenues = new Map();
   function tenueDe(classe) {
@@ -65,7 +70,7 @@ export function createEcrans(racine, jeu, { commence, sauve, tenueChangee, pret 
       range();
       const id = parties.idDe(parties.libre(place)), state = createGame({ classe, perso, seed: 7, graineButin: parties.graine() });
       parties.garde(id, state);
-      await commence(state, id, { recit: { sur: ZONES.foret.nom, titre: 'Les Veilleuses', lignes: INTRO, bouton: 'Commencer', theme: 'foret' } });
+      await commence(state, id, { recit: { sur: ZONES.foret.nom, titre: 'Les Veilleuses', lignes: INTRO, bouton: 'Commencer', theme: 'foret', eteint: INTRO.length - 1 } });   // la grande tour s'éteint avec la dernière phrase
     },
     surAnnule() {
       creation.ferme();
@@ -112,6 +117,8 @@ export function createEcrans(racine, jeu, { commence, sauve, tenueChangee, pret 
     get studio() { return studio; },
     /** Compile le studio pendant un moment calme : la première ouverture ne fait plus attendre. */
     prepare() { return leStudio().prepare(); },
+    /** Ferme tout, quel que soit l'écran ouvert (une autre partie va prendre la place). */
+    range() { titre.ferme(); creation.ferme(); fiche.ferme(); retouche = false; range(); },
     /** Bouton « retour » du téléphone. true : quelque chose s'est fermé. */
     retour() {
       if (creation.ouvert) return creation.retour();

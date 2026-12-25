@@ -1,7 +1,7 @@
 // Le journal : les quêtes en cours, celles qui sont faites, et l'histoire telle qu'on l'a vécue.
 // Tout est lu par les fonctions de core/quetes.js (suivi, butsDe, textesDe, recompenseDe, epingle, carnet).
 import * as icones from './icons.js';
-import { nb, propre, el, bouton, un, auToucher } from './menu.js';
+import { nb, propre, el, bouton, un, auToucher, resteABas } from './menu.js';
 
 /** Ce que chaque quête de l'histoire laisse dans le journal, une fois rendue. */
 const RECIT = {
@@ -26,8 +26,24 @@ const RECIT = {
 };
 const VUES = [['encours', 'En cours'], ['faites', 'Faites'], ['histoire', 'L’histoire']];
 
-/** Une parole déjà entre guillemets : ceux qu'elle contient passent au deuxième rang, “ainsi”. */
-const cite = (t) => t.replace(/«\s*/g, '“').replace(/\s*»/g, '”');
+/** Une parole entre guillemets : ceux qu'elle contient passent au deuxième rang, “ainsi”. Un papier du tableau a déjà les siens. */
+const cite = (t) => (/^\s*«/.test(t) ? t : `«${nb}${t.replace(/«\s*/g, '“').replace(/\s*»/g, '”')}${nb}»`);
+
+/** L'écart entre le niveau d'une quête et le sien, en un mot : la couleur (la même que pour les monstres) ne fait que le répéter. */
+const MESURE = { gris: 'une promenade', vert: 'facile', jaune: 'à ta mesure', orange: 'corsé', rouge: 'trop dur pour l’instant' };
+/** { niveau, ecart, mot } : de quoi écrire le niveau conseillé d'une quête (data-ecart donne la couleur, voir .conseil). */
+export function conseil(R, state, id) {
+  const { niveau } = R.QUETES[id], ecart = R.couleurNiveau(state, { niveau });
+  return { niveau, ecart, mot: MESURE[ecart] };
+}
+/** Une quête en cours telle que le suivi la montre, même si elle n'y est pas : { id, titre, prete, buts, ou… } (voir suivi dans core/quetes.js). */
+export function reperes(R, state, ...ids) {
+  const l = R.refaitSuivi(state);                     // refait : en pause, le suivi du jeu n'a pas encore appris ce qu'on vient d'y épingler
+  for (const id of ids) if (state.quetes.encours[id] && !l.some((s) => s.id === id)) l.push({ id, titre: R.QUETES[id].titre, prete: R.estPrete(state, id), buts: R.butsDe(state, id), ou: {} });
+  R.vaOu(state, l);
+  for (const s of l) s.ou ||= {};
+  return l;
+}
 /** Le premier but qu'on peut faire maintenant, dans une ligne du suivi. */
 export function butOuvert(s) {
   for (const b of s.buts) if (!b.fait && !b.ferme) return b;
@@ -37,7 +53,7 @@ export function butOuvert(s) {
 export function cadeaux(R, state, id) {
   const r = R.recompenseDe(state, id), p = r.promesse;
   const teinte = p && R.RARETES[p.rarete] ? R.RARETES[p.rarete].couleur : '';
-  return `<p class="cadeaux">${r.xp ? `<span>${icones.icone('xp')}${r.xp}${nb}points d’expérience</span>` : ''}${p ? `<span>${icones.icone('sac')}${p.parmi > 1 ? `Un objet à choisir parmi ${p.parmi}` : p.n > 1 ? `${p.n}${nb}objets` : 'Un objet'}${p.rarete !== 'commun' ? ` <b class="rarete" style="--r:${teinte}">${propre(R.RARETES[p.rarete].nom.toLowerCase())}</b>` : ''}</span>` : ''}</p>`;
+  return `<p class="cadeaux">${r.xp ? `<span>${icones.icone('xp')}${r.xp}${nb}points d’expérience</span>` : ''}${p ? `<span>${icones.icone('sac')}${p.parmi > 1 ? `Un objet à choisir parmi${nb}${p.parmi}` : p.n > 1 ? `${p.n}${nb}objets` : 'Un objet'}${p.rarete !== 'commun' ? ` <b class="rarete" style="--r:${teinte}">${propre(R.RARETES[p.rarete].nom.toLowerCase())}</b>` : ''}</span>` : ''}</p>`;
 }
 
 export function createJournal({ regles: R, surCarte, surSuit }) {
@@ -45,7 +61,7 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
   const liste = un(e, '.journal-liste'), detail = un(e, '.journal-detail');
   let vue = 'encours', choisie = null, etat = null;
   const boutons = VUES.map(([id, nom]) => {
-    const b = bouton('', nom, nom);
+    const b = bouton('', nom, `${nom}<small></small>`);
     b.setAttribute('role', 'radio');
     auToucher(b, () => { vue = id; choisie = null; liste.scrollTop = detail.scrollTop = 0; montre(); });
     un(e, '.bascule').append(b);
@@ -59,39 +75,65 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
       const fait = !encours || b.fait;
       return `<li class="${fait ? 'fait' : b.ferme ? 'ferme' : ''}"><i>${fait ? icones.icone('coche') : ''}</i><span>${propre(b.texte)}</span>${b.n > 1 ? `<b>${encours ? b.compte : b.n}/${b.n}</b>` : ''}</li>`;
     }).join('');
-    const d = el('div', 'journal-fiche', {}, `<h3>${propre(q.titre)}</h3>${encours ? `<p class="conseil${q.niveau > etat.hero.niveau ? ' dur' : ''}">Niveau conseillé${nb}: ${q.niveau}</p>` : ''}<p class="dit">${propre(cite(R.textesDe(etat, id, encours ? 'propose' : 'rendu').slice(-2).join(' ')))}</p><ul class="buts">${buts}</ul>
-      ${encours ? `<p class="rend">${prete ? 'C’est fait. Retourne voir' : 'À rendre à'} <b>${propre(R.PNJS[q.rend].nom)}</b>${q.zone !== etat.zone ? `, ${propre(R.ZONES[q.zone].nom)}` : ''}</p>${cadeaux(R, etat, id)}` : ''}`);
+    const c = conseil(R, etat, id), loin = R.PNJS[q.rend].zone !== etat.zone && R.PNJS[q.rend].zone, parole = `<p class="dit">${propre(cite(R.textesDe(etat, id, encours ? 'propose' : 'rendu').slice(-2).join(' ')))}</p>`;
+    // ce qu'il faut faire et ce qu'on y gagne d'abord : l'histoire se relit ensuite, à son rythme
+    const d = el('div', 'journal-fiche', {}, `<h3>${propre(q.titre)}</h3>${encours ? `<p class="conseil" data-ecart="${c.ecart}">Niveau conseillé${nb}: ${c.niveau}, ${c.mot}</p>` : parole}<ul class="buts">${buts}</ul>
+      ${encours ? `<p class="rend">${prete ? 'C’est fait. ' : ''}${propre(prete ? R.vaVoir(q.rend, 'Retourne') : `À rendre ${R.aQui(q.rend)}`)}${loin ? `, ${propre(R.ZONES[loin].nom)}` : ''}</p>${cadeaux(R, etat, id)}${parole}` : ''}`);
     if (!encours) return d;
     const boite = el('div', 'journal-actions'), tenue = etat.quetes.epingles.includes(id);
     const suivre = bouton(`papier-btn${tenue ? ' tenu' : ''}`, 'Garder cette quête en premier', `<i>${icones.icone('epingle')}</i><span>${tenue ? 'Suivie' : 'Suivre'}</span>`);
     suivre.setAttribute('aria-pressed', String(tenue));
-    auToucher(suivre, () => { R.epingle(etat, id); surSuit(); montre(); });
-    const voir = bouton('papier-btn', 'Voir sur la carte', `<i>${icones.icone('carte')}</i><span>Voir sur la carte</span>`);
+    auToucher(suivre, () => { R.epingle(etat, id); surSuit(); montre(id); });
+    const voir = bouton('papier-btn', 'Voir sur la carte', `<i>${icones.icone('carte')}</i><span><em>Voir sur la </em>carte</span>`);
     auToucher(voir, () => surCarte(id));
     boite.append(suivre, voir);
-    d.append(boite);
+    d.prepend(boite);                                    // couché, à côté du titre ; debout, juste avant la parole (order, dans style.css)
     return d;
   }
 
-  function montre() {
+  /** `touchee` : la ligne qu'on vient de toucher ; elle reste sous le doigt, même si une autre se replie au-dessus d'elle. */
+  function montre(touchee) {
+    const ligne = () => touchee && liste.querySelector(`[data-id="${touchee}"]`), avant = ligne(), haut = avant ? avant.offsetTop - liste.scrollTop : liste.scrollTop;
+    remplit();
+    const apres = ligne(), suite = apres?.nextElementSibling;
+    liste.scrollTop = apres ? apres.offsetTop - haut : haut;
+    if (suite?.classList.contains('journal-fiche')) {   // ce qui se déplie se voit en entier, si ça tient
+      const bas = suite.offsetTop + suite.offsetHeight - liste.offsetTop - liste.scrollTop - liste.clientHeight;
+      if (bas > 0) liste.scrollTop += Math.min(bas, apres.offsetTop - liste.offsetTop - liste.scrollTop);
+    }
+    resteABas(liste); resteABas(detail);
+  }
+  function remplit() {
     e.dataset.vue = vue;
-    for (const [id, b] of boutons) b.setAttribute('aria-checked', String(id === vue));
+    const { encours, faites, epingles } = etat.quetes, n = { encours: Object.keys(encours).length, faites: faites.length };
+    for (const [id, b] of boutons) { b.setAttribute('aria-checked', String(id === vue)); un(b, 'small').textContent = n[id] || ''; }
     liste.replaceChildren(); detail.replaceChildren();
     if (vue === 'histoire') { histoire(); return; }
-    const { encours, faites, epingles } = etat.quetes, enCours = vue === 'encours', debout = !!e.closest('.debout');
+    const enCours = vue === 'encours', debout = !!e.closest('.debout');
     const rang = (id) => (epingles.includes(id) ? 0 : R.estPrete(etat, id) ? 1 : R.QUETES[id].histoire ? 2 : 3);
-    const ids = enCours ? Object.keys(encours).sort((a, b) => rang(a) - rang(b)) : [...faites].reverse();
+    // faites : région par région, la dernière rendue en premier
+    const recentes = [...faites].reverse(), regions = [...new Set(recentes.map((id) => R.QUETES[id].zone))];
+    const ids = enCours ? Object.keys(encours).sort((a, b) => rang(a) - rang(b)) : regions.flatMap((z) => recentes.filter((id) => R.QUETES[id].zone === z));
     if (!ids.length) {
-      const pas = enCours && R.prochainPas(etat);
-      liste.append(el('p', 'vide', {}, !enCours ? 'Rien encore. Chaque chose en son temps.' : pas ? `Aucune quête en cours. ${propre(pas.nom)} aimerait te parler${pas.ici ? '' : `, vers ${propre(R.ZONES[pas.zone].nom)}`}.` : 'Tu as aidé tout le monde. Le tableau du refuge a toujours de petits travaux.'));
+      const pas = enCours && R.prochainPas(etat), qui = pas && R.quiCest(pas.pnj);
+      liste.append(el('p', 'vide', {}, !enCours ? 'Rien encore. Chaque chose en son temps.' : pas ? `Aucune quête en cours. ${propre(qui[0].toUpperCase() + qui.slice(1))} aimerait te parler${pas.ici ? '' : `, vers ${propre(R.ZONES[pas.zone].nom)}`}.` : 'Tu as aidé tout le monde. Le tableau du refuge a toujours de petits travaux.'));
       return;
     }
     if (!ids.includes(choisie)) choisie = debout && !enCours ? null : ids[0];
+    const ou = enCours ? Object.fromEntries(reperes(R, etat, ...ids).map((s) => [s.id, s.ou])) : {};
+    let region = null;
     for (const id of ids) {
-      const q = R.QUETES[id], prete = enCours && R.estPrete(etat, id), but = enCours && !prete ? butOuvert({ buts: R.butsDe(etat, id) }) : null;
-      const b = bouton(`journal-quete${id === choisie ? ' choisie' : ''}`, q.titre, `<i>${enCours ? icones.flamme(prete ? 'bleue' : 'doree') : icones.icone('coche')}</i><span><b>${propre(q.titre)}</b><small>${!enCours ? propre(R.ZONES[q.zone].nom) : prete ? `Retourne voir ${propre(R.PNJS[q.rend].nom)}` : propre(but?.texte)}</small></span><em>${but?.n > 1 ? `${but.compte}/${but.n}` : ''}</em>`);
+      const q = R.QUETES[id], prete = enCours && R.estPrete(etat, id), but = enCours && !prete ? butOuvert({ buts: R.butsDe(etat, id) }) : null, c = conseil(R, etat, id);
+      if (!enCours && q.zone !== region) {
+        region = q.zone;
+        const combien = ids.filter((x) => R.QUETES[x].zone === region).length;
+        liste.append(el('h4', 'journal-region', {}, `${propre(R.ZONES[region].nom)}<small>${combien}${nb}quête${combien > 1 ? 's' : ''}</small>`));
+      }
+      const loin = ou[id]?.zone && !ou[id].ici ? `<small class="ailleurs">${propre(R.ZONES[ou[id].zone].nom)}</small>` : '';
+      const b = bouton(`journal-quete${id === choisie ? ' choisie' : ''}`, q.titre, `<i>${enCours ? icones.flamme(prete ? 'bleue' : 'doree') : icones.icone('coche')}</i><span><b>${propre(q.titre)}</b><small>${propre(!enCours ? `Pour ${R.quiCest(q.donneur)}` : prete ? R.vaVoir(q.rend, 'Retourne') : but?.texte)}</small>${loin}</span>${enCours ? `<em>${but?.n > 1 ? `${but.compte}/${but.n}` : ''}<small class="conseil" data-ecart="${c.ecart}">niv.${nb}${c.niveau}</small></em>` : ''}`);
+      b.dataset.id = id;
       b.setAttribute('aria-expanded', String(id === choisie));
-      auToucher(b, () => { choisie = debout && choisie === id ? null : id; montre(); });
+      auToucher(b, () => { choisie = debout && choisie === id ? null : id; detail.scrollTop = 0; montre(id); });
       liste.append(b);
       if (id === choisie) (debout ? liste : detail).append(fiche(id));
     }
@@ -114,6 +156,6 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
   return {
     id: 'journal', nom: 'Journal', e,
     /** `quoi` : l'id d'une quête à montrer. */
-    ouvre(state, quoi) { etat = state; if (quoi && state.quetes.encours[quoi]) { vue = 'encours'; choisie = quoi; } montre(); },
+    ouvre(state, quoi) { etat = state; if (quoi && state.quetes.encours[quoi]) { vue = 'encours'; choisie = quoi; } montre(quoi); },
   };
 }

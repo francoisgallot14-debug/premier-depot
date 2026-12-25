@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { toonRamp, shared } from '../materials.js';
 import { OMBRE_GLSL } from '../scene.js';
+import { souvenir } from './memoire.js';
 import { teinte, vec3, abs, min, max, hypot, floor, sqrt, borne, doux } from './outils.js';
 
 // ───────────────────────── Carte du sol ─────────────────────────
@@ -11,67 +12,72 @@ const PIXEL = 0.3125;     // mètres par point de la carte
 /**
  * Carte lue par le sol et l'herbe : R distance au sentier (0 à 4 m), G clairière (0,5 = bord),
  * B ombre des feuillages (0 soleil, 1 ombre), A pied des arbres et des rochers.
+ * cle : le nom de cette région. S'il est donné, le calcul est gardé pour la prochaine visite (les deux dernières régions, 1 à 2 Mo chacune).
  */
-export function cuireCarte(map, ombres, S, { sentiers = map.trails, places = [], accessoires = [] } = {}) {
+export function cuireCarte(map, ombres, S, { sentiers = map.trails, places = [], accessoires = [], cle = null } = {}) {
   const n = 2 * Math.ceil((map.radius + 24) / PIXEL), k = PIXEL, COTE_CARTE = n * k;
-  const sentier = new Float32Array(n * n).fill(4), clair = new Float32Array(n * n).fill(8);
-  const jour = new Float32Array(n * n).fill(1), pied = new Float32Array(n * n);
   const monde = (i) => (i + 0.5) * k - COTE_CARTE / 2, index = (x) => floor((x + COTE_CARTE / 2) / k);
   const zone = (x0, x1, z0, z1, f) => {
     for (let j = max(0, index(z0)); j <= min(n - 1, index(z1)); j++) {
       for (let i = max(0, index(x0)); i <= min(n - 1, index(x1)); i++) f(j * n + i, monde(i), monde(j));
     }
   };
-  for (const t of sentiers) {
-    for (let s = 0; s < t.length - 1; s++) {
-      const a = t[s], b = t[s + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1;
-      zone(min(a.x, b.x) - 4, max(a.x, b.x) + 4, min(a.z, b.z) - 4, max(a.z, b.z) + 4, (q, x, z) => {
-        const u = borne(((x - a.x) * dx + (z - a.z) * dz) / l2, 0, 1), d = hypot(x - a.x - dx * u, z - a.z - dz * u);
-        if (d < sentier[q]) sentier[q] = d;
+  const sx = S.x / S.y, sz = S.z / S.y, L = hypot(sx, sz), ux = sx / L, uz = sz / L, etire = sqrt(1 + L * L);
+  function peins() {
+    const sentier = new Float32Array(n * n).fill(4), clair = new Float32Array(n * n).fill(8);
+    const jour = new Float32Array(n * n).fill(1), pied = new Float32Array(n * n);
+    for (const t of sentiers) {
+      for (let s = 0; s < t.length - 1; s++) {
+        const a = t[s], b = t[s + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1;
+        zone(min(a.x, b.x) - 4, max(a.x, b.x) + 4, min(a.z, b.z) - 4, max(a.z, b.z) + 4, (q, x, z) => {
+          const u = borne(((x - a.x) * dx + (z - a.z) * dz) / l2, 0, 1), d = hypot(x - a.x - dx * u, z - a.z - dz * u);
+          if (d < sentier[q]) sentier[q] = d;
+        });
+      }
+    }
+    // terre battue (camps, puits, places) : comme un bout de sentier rond
+    for (const o of places) {
+      const R = o.r + 4;
+      zone(o.x - R, o.x + R, o.z - R, o.z + R, (q, x, z) => { sentier[q] = min(sentier[q], max(0, hypot(x - o.x, z - o.z) - o.r + 1)); });
+    }
+    for (const g of map.glades) {
+      const R = g.r + 8;
+      zone(g.x - R, g.x + R, g.z - R, g.z + R, (q, x, z) => { clair[q] = min(clair[q], hypot(x - g.x, z - g.z) - g.r); });
+    }
+    for (const list of [map.trees, map.rocks, map.stumps, accessoires]) {
+      for (const o of list) {
+        const R = o.r + 2.4;
+        zone(o.x - R, o.x + R, o.z - R, o.z + R, (q, x, z) => { pied[q] = max(pied[q], 1 - doux(o.r * 0.7, R, hypot(x - o.x, z - o.z))); });
+      }
+    }
+    // ombres portées : chaque silhouette projetée le long du soleil
+    for (const o of ombres) {
+      const cx = o.x - sx * o.h, cz = o.z - sz * o.h, R = max(o.r, o.ry) * etire + 0.4;
+      zone(cx - R, cx + R, cz - R, cz + R, (q, x, z) => {
+        const dx = x - cx, dz = z - cz, a = (dx * ux + dz * uz) / hypot(o.r, o.ry * L), b = (-dx * uz + dz * ux) / o.r;
+        jour[q] *= 1 - o.force * (1 - doux(0.62, 1.12, hypot(a, b)));
       });
     }
-  }
-  // terre battue (camps, puits, places) : comme un bout de sentier rond
-  for (const o of places) {
-    const R = o.r + 4;
-    zone(o.x - R, o.x + R, o.z - R, o.z + R, (q, x, z) => { sentier[q] = min(sentier[q], max(0, hypot(x - o.x, z - o.z) - o.r + 1)); });
-  }
-  for (const g of map.glades) {
-    const R = g.r + 8;
-    zone(g.x - R, g.x + R, g.z - R, g.z + R, (q, x, z) => { clair[q] = min(clair[q], hypot(x - g.x, z - g.z) - g.r); });
-  }
-  for (const list of [map.trees, map.rocks, map.stumps, accessoires]) {
-    for (const o of list) {
-      const R = o.r + 2.4;
-      zone(o.x - R, o.x + R, o.z - R, o.z + R, (q, x, z) => { pied[q] = max(pied[q], 1 - doux(o.r * 0.7, R, hypot(x - o.x, z - o.z))); });
+    for (const o of [...map.trees.map((t) => ({ x: t.x, z: t.z, r: t.r, h: 6 })), ...map.rocks.map((t) => ({ x: t.x, z: t.z, r: t.r * 0.9, h: t.r * 0.7 })), ...map.stumps.map((t) => ({ x: t.x, z: t.z, r: t.r, h: 0.5 })), ...accessoires]) {
+      const ex = o.x - sx * o.h, ez = o.z - sz * o.h, dx = ex - o.x, dz = ez - o.z, l2 = dx * dx + dz * dz || 1e-6;
+      zone(min(o.x, ex) - o.r, max(o.x, ex) + o.r, min(o.z, ez) - o.r, max(o.z, ez) + o.r, (q, x, z) => {
+        const u = borne(((x - o.x) * dx + (z - o.z) * dz) / l2, 0, 1), d = hypot(x - o.x - dx * u, z - o.z - dz * u);
+        jour[q] *= 1 - 0.95 * (1 - doux(o.r * 0.62, o.r * 1.05, d));
+      });
     }
+    const data = new Uint8Array(n * n * 4);
+    for (let q = 0; q < n * n; q++) {
+      let ombre = 1 - jour[q];
+      ombre *= 1 - 0.8 * doux(1, -4.5, clair[q]);             // les clairières restent au soleil
+      ombre *= 1 - 0.3 * doux(2.2, 0.4, sentier[q]);
+      data[q * 4] = (sentier[q] / 4) * 255;
+      data[q * 4 + 1] = borne(0.5 - clair[q] / 16, 0, 1) * 255;
+      data[q * 4 + 2] = borne(ombre, 0, 1) * 255;
+      data[q * 4 + 3] = pied[q] * 255;
+    }
+    return data;
   }
-  // ombres portées : chaque silhouette projetée le long du soleil
-  const sx = S.x / S.y, sz = S.z / S.y, L = hypot(sx, sz), ux = sx / L, uz = sz / L, etire = sqrt(1 + L * L);
-  for (const o of ombres) {
-    const cx = o.x - sx * o.h, cz = o.z - sz * o.h, R = max(o.r, o.ry) * etire + 0.4;
-    zone(cx - R, cx + R, cz - R, cz + R, (q, x, z) => {
-      const dx = x - cx, dz = z - cz, a = (dx * ux + dz * uz) / hypot(o.r, o.ry * L), b = (-dx * uz + dz * ux) / o.r;
-      jour[q] *= 1 - o.force * (1 - doux(0.62, 1.12, hypot(a, b)));
-    });
-  }
-  for (const o of [...map.trees.map((t) => ({ x: t.x, z: t.z, r: t.r, h: 6 })), ...map.rocks.map((t) => ({ x: t.x, z: t.z, r: t.r * 0.9, h: t.r * 0.7 })), ...map.stumps.map((t) => ({ x: t.x, z: t.z, r: t.r, h: 0.5 })), ...accessoires]) {
-    const ex = o.x - sx * o.h, ez = o.z - sz * o.h, dx = ex - o.x, dz = ez - o.z, l2 = dx * dx + dz * dz || 1e-6;
-    zone(min(o.x, ex) - o.r, max(o.x, ex) + o.r, min(o.z, ez) - o.r, max(o.z, ez) + o.r, (q, x, z) => {
-      const u = borne(((x - o.x) * dx + (z - o.z) * dz) / l2, 0, 1), d = hypot(x - o.x - dx * u, z - o.z - dz * u);
-      jour[q] *= 1 - 0.95 * (1 - doux(o.r * 0.62, o.r * 1.05, d));
-    });
-  }
-  const data = new Uint8Array(n * n * 4);
-  for (let q = 0; q < n * n; q++) {
-    let ombre = 1 - jour[q];
-    ombre *= 1 - 0.8 * doux(1, -4.5, clair[q]);             // les clairières restent au soleil
-    ombre *= 1 - 0.3 * doux(2.2, 0.4, sentier[q]);
-    data[q * 4] = (sentier[q] / 4) * 255;
-    data[q * 4 + 1] = borne(0.5 - clair[q] / 16, 0, 1) * 255;
-    data[q * 4 + 2] = borne(ombre, 0, 1) * 255;
-    data[q * 4 + 3] = pied[q] * 255;
-  }
+  const data = cle ? souvenir('carte', cle, peins).slice() : peins();      // une copie : trouer() écrit dedans
   const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
   const lire = (x, z, canal) => data[(borne(index(z), 0, n - 1) * n + borne(index(x), 0, n - 1)) * 4 + canal] / 255;

@@ -28,7 +28,7 @@ export const CAMERA = {
   duelPortrait: { angle: 22, meute: 0.55, monte: 0 },
   // un monstre bien plus haut que nous (de `de` à `a` mètres) : elle recule de `recul` pour voir sa tête, et monte moins,
   // puisqu'on le voit déjà par-dessus le personnage
-  grand: { de: 2, a: 3.3, recul: 0.4, reculPortrait: 0.1, angle: 0.65, monte: -0.06, loin: 11 },
+  grand: { de: 2, a: 3.3, recul: 0.68, reculPortrait: 0.1, angle: 1, anglePortrait: 0.65, monte: -0.13, loin: 11 },
   // conversation : elle se met de côté pour montrer les deux, puis revient exactement où le joueur l'avait laissée
   parle: { cote: 38, angle: 13, distPaysage: 4.7, distPortrait: 5.6, montePaysage: 0.2, montePortrait: 0.13, haut: 1.15 },
   recul: 0.08,            // recule d'autant par loup en plus autour du soldat (0,08 = 8 %)
@@ -77,7 +77,8 @@ export function createCameraRig(camera, map, opts = {}) {
   const reduced = opts.reduced ?? !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   let ready = false, orbiting = false, startOrbit = false;
   let yaw = 0, yawGoal = 0, pitch = CAMERA.angle * RAD, pitchGoal = pitch;
-  let userZoom = 1;
+  const zooms = [1, 1];               // rapprochement choisi : téléphone couché, téléphone debout. Chaque sens garde le sien
+  let sienne = null;                  // la hauteur choisie par le joueur : elle survit aux portes, à la mort et au titre
   let dos = 0;                        // direction du dos du soldat, adoucie ; yaw = dos + regard
   let regard = 0, regardGoal = 0, tenu = false, revient = 0;   // le doigt qui regarde autour
   let capH = 0;                       // direction du soldat à l'image d'avant
@@ -111,7 +112,7 @@ export function createCameraRig(camera, map, opts = {}) {
     goal.cote = lerp(a.cote || 0, b.cote || 0, p);
     goal.monte = lerp(a.monte || 0, b.monte || 0, p) + cadreAuto * lerp(CAMERA.duelPaysage.monte, CAMERA.duelPortrait.monte, p) * (1 - grand) + grand * CAMERA.grand.monte * (1 - p);
     const base = lerp(a.dist, b.dist, p);
-    goal.dist = orbiting ? base : clamp(base * userZoom, CAMERA.distMin, CAMERA.distMax);
+    goal.dist = orbiting ? base : clamp(base * lerp(zooms[0], zooms[1], p), CAMERA.distMin, CAMERA.distMax);
     goal.avant = lerp(a.avant, b.avant, p) * (goal.dist / base);
   }
 
@@ -134,7 +135,7 @@ export function createCameraRig(camera, map, opts = {}) {
   }
 
   /** Ce que la caméra ajoute d'elle-même au corps à corps, tant que le joueur n'a rien réglé. */
-  const aide = () => (aLui ? 0 : duelUp * (1 - CAMERA.grand.angle * grand) * lerp(CAMERA.duelPaysage.angle, CAMERA.duelPortrait.angle, portraitness()) * RAD);
+  const aide = () => (aLui ? 0 : duelUp * (1 - lerp(CAMERA.grand.angle, CAMERA.grand.anglePortrait, portraitness()) * grand) * lerp(CAMERA.duelPaysage.angle, CAMERA.duelPortrait.angle, portraitness()) * RAD);
   /** De combien la tête de ce monstre dépasse la nôtre : 0 (un loup, un homme) à 1 (le Roi Vesse, la Vouivre). */
   const hautDe = (w) => smooth(CAMERA.grand.de, CAMERA.grand.a, gabarit(w.espece).hauteur * (w.size || 1) + (w.haut || 0));
 
@@ -142,10 +143,11 @@ export function createCameraRig(camera, map, opts = {}) {
   function penche(d) {
     const borne = (v) => clamp(v, CAMERA.angleMin * RAD, CAMERA.angleMax * RAD);
     pitchGoal = borne(pitchGoal + d);
-    if (aLui || Math.abs(pitchGoal - CAMERA.angle * RAD) < CAMERA.aMoi * RAD) return;
+    if (aLui) { sienne = pitchGoal; return; }
+    if (Math.abs(pitchGoal - CAMERA.angle * RAD) < CAMERA.aMoi * RAD) return;
     const a = aide();
     aLui = true;
-    pitch = borne(pitch + a); pitchGoal = borne(pitchGoal + a);
+    pitch = borne(pitch + a); pitchGoal = sienne = borne(pitchGoal + a);
   }
 
   const rig = {
@@ -175,8 +177,18 @@ export function createCameraRig(camera, map, opts = {}) {
     /** Pincement : facteur > 1 (doigts qui s'écartent) = on se rapproche. */
     zoom(factor) {
       if (orbiting || !(factor > 0)) return;
-      const p = portraitness(), base = lerp(CAMERA.paysage.dist, CAMERA.portrait.dist, p);
-      userZoom = clamp(userZoom / factor, CAMERA.distMin / base, CAMERA.distMax / base);
+      const p = portraitness(), base = lerp(CAMERA.paysage.dist, CAMERA.portrait.dist, p), z = clamp(lerp(zooms[0], zooms[1], p) / factor, CAMERA.distMin / base, CAMERA.distMax / base);
+      if (p < 1) zooms[0] = z; if (p > 0) zooms[1] = z;       // un écran presque carré règle les deux
+    },
+
+    /** Ce que le joueur a choisi (hauteur, rapprochement couché et debout), à garder d'une zone à l'autre et d'un jour à l'autre. */
+    get reglages() { return { hauteur: sienne, zooms: [...zooms] }; },
+    /** À donner avant snap(). Tout ce qui n'est pas un nombre raisonnable est ignoré. */
+    reprend(r) {
+      const n = (v) => typeof v === 'number' && Number.isFinite(v);
+      sienne = n(r?.hauteur) ? clamp(r.hauteur, CAMERA.angleMin * RAD, CAMERA.angleMax * RAD) : null;
+      for (let i = 0; i < 2; i++) { const base = (i ? CAMERA.portrait : CAMERA.paysage).dist, z = r?.zooms?.[i]; zooms[i] = n(z) ? clamp(z, CAMERA.distMin / base, CAMERA.distMax / base) : 1; }
+      return rig;
     },
 
     /** Secousse courte, force de 0 à 1. Les coups reçus, les loups tués et la fin de charge la déclenchent déjà. */
@@ -194,18 +206,19 @@ export function createCameraRig(camera, map, opts = {}) {
       if (qui && !enParole) {
         parleX = qui.x - h.x; parleZ = qui.z - h.z;
         const vers = Math.atan2(parleX, parleZ), a = angleDiff(yaw, vers - CAMERA.parle.cote * RAD), b = angleDiff(yaw, vers + CAMERA.parle.cote * RAD);
-        parleYaw = Math.abs(a) < Math.abs(b) ? a : b;
+        const ga = gene(yaw + a), gb = gene(yaw + b);          // du côté libre ; à égalité, du plus proche
+        parleYaw = ga !== gb ? (ga < gb ? a : b) : Math.abs(a) < Math.abs(b) ? a : b;
       }
       enParole = !!qui;
     },
 
-    /** Se replace d'un coup derrière le soldat (nouvelle partie, « Se relever »). */
+    /** Se replace d'un coup derrière le soldat (nouvelle partie, « Se relever »). La hauteur et le rapprochement choisis restent. */
     snap(state) {
       const h = state.hero;
       yaw = yawGoal = h.yaw;
-      pitch = pitchGoal = CAMERA.angle * RAD;
+      pitch = pitchGoal = sienne ?? CAMERA.angle * RAD;
       capH = dos = h.yaw;
-      regard = regardGoal = revient = 0; tenu = aLui = false; cadreAuto = 0;
+      regard = regardGoal = revient = 0; tenu = false; aLui = sienne != null; cadreAuto = 0;
       turnRate = souple = trauma = wide = back = settle = terre = corpsX = corpsZ = duelUp = meleeX = meleeZ = crowd = grand = parle = 0; enParole = false;
       computeGoal();
       Object.assign(cur, goal);
@@ -240,7 +253,7 @@ export function createCameraRig(camera, map, opts = {}) {
       if (settle === 1) {
         dos = yaw; regard = regardGoal = 0;
         yawGoal = yaw + angleDiff(yaw, h.yaw);
-        pitchGoal = CAMERA.angle * RAD; aLui = false;
+        pitchGoal = sienne ?? CAMERA.angle * RAD; aLui = sienne != null;
       }
       settle = Math.max(0, settle - dt / 1.6);
 
@@ -307,6 +320,16 @@ export function createCameraRig(camera, map, opts = {}) {
     },
   };
 
+  /** Combien d'objets du décor se trouvent entre l'œil et la conversation, vue de ce côté. */
+  function gene(cap) {
+    const d = lerp(CAMERA.parle.distPaysage, CAMERA.parle.distPortrait, portraitness()), fx = Math.sin(cap), fz = Math.cos(cap), mx = foc.x + parleX * 0.5, mz = foc.z + parleZ * 0.5;
+    let n = 0;
+    for (const liste of [map.props, map.trees]) for (const o of liste || []) {
+      const ox = mx - o.x, oz = mz - o.z, a = ox * fx + oz * fz;      // a : à combien de mètres devant la conversation
+      if (a > 0.9 && a < d + 0.6 && Math.abs(ox * fz - oz * fx) < (o.r || 0.3) + 0.7) n++;
+    }
+    return n;
+  }
   /** De combien lever l'œil pour voir le soldat par-dessus le relief (0 presque partout). */
   function butte(x, y, z) {
     const buste = foc.y + CAMERA.butte.buste; let plus = 0;

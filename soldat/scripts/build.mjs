@@ -4,10 +4,10 @@
 import { build, transform } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = join(RACINE, 'dist');
+const PAGE = resolve(process.argv[2] || join(RACINE, 'dist', 'petit-soldat.html'));   // un autre chemin : pour essayer sans toucher au jeu livré
 const LIMITE = 9 * 1024 * 1024;   // taille visée, polices et banques de modèles (humains et bêtes) comprises
 const RESUME = 'Petit Soldat est un jeu de rôle et d’action en 3D pour téléphone, jouable hors ligne et en français. '
   + 'On crée son personnage (visage, coiffure, carrure), on choisit une classe parmi trois, soldat, rôdeur ou mage, puis une voie et des talents. '
@@ -19,6 +19,7 @@ const RESUME = 'Petit Soldat est un jeu de rôle et d’action en 3D pour télé
 const js = await build({
   entryPoints: [join(RACINE, 'src', 'main.js')],
   bundle: true, format: 'iife', minify: true, target: ['es2020'], platform: 'browser',
+  define: { JEU_LIVRE: 'true' },      // voir VERIFIE dans src/jeu/demarrage.js
   legalComments: 'none', write: false, logLevel: 'warning', metafile: true,
 });
 const script = js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').trim();   // une balise fermante couperait le script
@@ -70,8 +71,8 @@ ${balisage}
 </body>
 </html>
 `;
-mkdirSync(DIST, { recursive: true });
-writeFileSync(join(DIST, 'petit-soldat.html'), page);
+mkdirSync(dirname(PAGE), { recursive: true });
+writeFileSync(PAGE, page);
 const n = Buffer.byteLength(page), ko = (x) => (x / 1024).toFixed(1);
-console.log(`dist/petit-soldat.html  ${ko(n)} Ko (script ${ko(script.length)} Ko, style ${ko(css.length)} Ko dont ${fontes} polices)`);
+console.log(`${PAGE.replace(`${RACINE}/`, '')}  ${ko(n)} Ko (script ${ko(script.length)} Ko, style ${ko(css.length)} Ko dont ${fontes} polices)`);
 if (n > LIMITE) { console.error(`Trop gros : la limite est ${ko(LIMITE)} Ko.`); process.exit(1); }

@@ -7,6 +7,8 @@ import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as coeur from '../src/core/index.js';
+import { lieuxDits } from '../src/ui/carte.js';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 let pw = null;
@@ -14,7 +16,7 @@ try { pw = createRequire(import.meta.url)('playwright'); } catch {
   try { pw = createRequire(join(execSync('npm root -g', { encoding: 'utf8' }).trim(), 'x.js'))('playwright'); } catch { /* absent */ }
 }
 const skip = !pw && 'Playwright absent';
-let browser, page, url;
+let browser, page, url, urlPerso;
 const erreurs = [];
 
 before(async () => {
@@ -26,17 +28,31 @@ before(async () => {
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, '_monde.html'), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><canvas id="c"></canvas><div id="ui"></div><script>${js.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script>`);
   url = pathToFileURL(join(out, '_monde.html')).href;
+  // le titre et la création, sans la 3D : on note ce qu'ils demandent
+  const perso = await build({ stdin: { resolveDir: RACINE, contents: `
+    import { createTitre } from './src/ui/titre.js'; import { createCreation } from './src/ui/creation.js'; import { createTouch } from './src/ui/touch.js'; import { createPause } from './src/ui/menu.js';
+    const root = document.getElementById('ui'), rien = () => {};
+    createTouch(document.getElementById('c'), {});
+    const partie = (id, classe) => ({ id, classe, niveau: 3, zone: 'foret', date: Date.now(), perso: { nom: 'Mahaut' } });
+    window.__parties = [partie('p0', 'mage'), partie('p1', 'soldat')]; window.__peint = []; window.__colle = []; window.__perso = [];
+    window.__titre = createTitre(root, { parties: () => __parties, portrait: () => new Promise((r) => __peint.push(r)), surJoue: rien, surNouveau: rien, surEfface: rien, surCopie: () => 'petit-soldat, toute la partie', surColle: (place, t) => { __colle.push([place, t]); if (!/petit-soldat/.test(t)) return false; __parties = [...__parties, partie('p2', 'rodeur')]; return true; } });
+    window.__creation = createCreation(root, { surChange: (p) => __perso.push(p), surFini: rien, surAnnule: rien });
+    const ui = Object.assign(document.createElement('div'), { className: 'ui debout', hidden: true }); document.body.append(ui); ui.dataset.ecran = 'menu';
+    window.__pause = createPause({ onReprend: rien, onCopie: () => 'petit-soldat, la partie en cours' }); ui.append(__pause.e); window.__menu = ui;` }, bundle: true, format: 'iife', write: false, target: 'es2020' });
+  const cssPerso = css + readFileSync(join(RACINE, 'src/ui/personnage.css'), 'utf8').replace(/url\((['"]?)\.\.\/\.\.\/assets/g, `url($1${pathToFileURL(join(RACINE, 'assets'))}`);
+  writeFileSync(join(out, '_perso.html'), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${cssPerso}</style><canvas id="c"></canvas><div id="ui"></div><script>${perso.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script>`);
+  urlPerso = pathToFileURL(join(out, '_perso.html')).href;
   browser = await pw.chromium.launch();
 });
 after(async () => { await browser?.close(); });
 
-async function ouvre(width, height) {
+async function ouvre(width, height, adresse = url) {
   await page?.context().close();
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
   page = await ctx.newPage();
   page.on('pageerror', (e) => erreurs.push(e.message));
-  await page.goto(url);
-  await page.waitForFunction(() => window.__shots);
+  await page.goto(adresse);
+  await page.waitForFunction(() => window.__shots || window.__creation);
 }
 beforeEach(async () => { if (!skip) { erreurs.length = 0; await ouvre(390, 844); } });
 
@@ -113,6 +129,175 @@ test('talents : rien n’est pris avant « Valider » ; la voie se choisit au ni
   assert.deepEqual(erreurs, []);
 });
 
+test('talents : permis dès que plus rien ne nous poursuit ; un refus s’écrit dans l’écran et garde les points', { skip }, async () => {
+  const pris = () => dans(() => Object.values(__etat().hero.talents).reduce((a, b) => a + b, 0));
+  // juste après un combat gagné : le jeu nous croit encore au combat quelques secondes, et il est en pause
+  await dans(() => { __partie({ niveau: 4 }); for (const m of __etat().mobs) m.mode = 'idle'; __etat().hero.inCombat = true; __ui.openPage('talents'); });
+  assert.equal(await mot('.talents-refus'), '');
+  await touche('.talent-actions .or'); await touche('.talents-pied .plein');
+  assert.equal(await pris(), 1, 'le point est pris');
+  // un monstre aux trousses : on dit pourquoi, là où l'on regarde
+  await dans(() => { __etat().mobs[0].mode = 'chase'; });
+  await touche('.talent-actions .or');
+  await page.waitForTimeout(330); await page.locator('.talents-pied .plein').tap({ force: true });       // pâli, il répond quand même
+  assert.equal(await pris(), 1);
+  assert.match(await mot('.talents-refus'), /monstre te poursuit/);
+  assert.equal(await dans(() => { const r = document.querySelector('.talents-refus').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.className; }), 'talents-refus', 'rien ne le couvre');
+  // on referme, on s'en débarrasse, on revient : le point attendait
+  await touche('.carnet-fermer');
+  await dans(() => { __etat().mobs[0].mode = 'dead'; __ui.openPage('talents'); });
+  await touche('.talents-pied .plein');
+  assert.equal(await pris(), 2);
+  assert.deepEqual(erreurs, []);
+});
+
+test('les gens et les tableaux se nomment avec leur article', () => {
+  const { vaVoir, aQui, quiCest, PNJS } = coeur;
+  assert.deepEqual([vaVoir('brune'), vaVoir('brune', 'Retourne'), vaVoir('tancrede'), vaVoir('tableau_foret', 'Retourne'), vaVoir('tableau_marais')],
+    ['Va voir la sergente Brune', 'Retourne voir la sergente Brune', 'Va voir Tancrède', 'Retourne au tableau du Guet', 'Va au tableau des Pilotis']);
+  assert.deepEqual([aQui('brune'), aQui('tableau_cols'), aQui('eloi')], ['à la sergente Brune', 'au tableau du Relais', 'à Éloi']);
+  for (const id in PNJS) { assert.ok(quiCest(id), id); if (PNJS[id].tableau) assert.match(quiCest(id), /^le /, id); }
+});
+
+/** Huit quêtes en cours, toutes les autres (ou presque) derrière soi. */
+const chargee = () => dans(() => {
+  const { ORDRE_QUETES, QUETES, prendQuete } = __coeur, voulues = ['c3', 'c4', 'c5', 'c11', 'c14', 'c10', 'c16', 'kc1'], fermees = new Set(voulues);
+  for (let n = 0; n !== fermees.size;) { n = fermees.size; for (const id of ORDRE_QUETES) if ((QUETES[id].apres || []).some((x) => fermees.has(x))) fermees.add(id); }
+  const s = __partie({ niveau: 13, spe: 'rempart', zone: 'cols', veilleuses: ['foret', 'marais'], decouvertes: ['arche_vent'], quetes: { faites: ORDRE_QUETES.filter((id) => !fermees.has(id)) } });
+  for (const id of voulues) prendQuete(s, id);
+  __avance(0.3);
+  return [Object.keys(s.quetes.encours).length, s.quetes.faites.length];
+});
+
+test('huit quêtes en cours, des dizaines de faites : le journal et la carte restent clairs', { skip }, async () => {
+  const [n, faites] = await chargee();
+  assert.equal(n, 8);
+  assert.ok(faites >= 25, `${faites} faites`);
+  await dans(() => __ui.openPage('journal'));
+  const l = await dans(() => ({ lignes: [...document.querySelectorAll('.journal-quete')].map((b) => [b.dataset.id, b.querySelector('.conseil').dataset.ecart, b.querySelector('.conseil').textContent]), compte: [...document.querySelectorAll('.journal .bascule small')].map((x) => x.textContent) }));
+  assert.equal(l.lignes.length, 8);
+  assert.deepEqual(l.compte.slice(0, 2), ['8', String(faites)]);
+  for (const [id, ecart, dit] of l.lignes) assert.ok(dit.endsWith(String(coeur.QUETES[id].niveau)) && ecart === coeur.couleurNiveau({ hero: { niveau: 13 } }, { niveau: coeur.QUETES[id].niveau }), `${id} ${ecart} ${dit}`);
+  // un papier du tableau a déjà ses guillemets ; une parole en reçoit, une seule fois
+  const paroles = await dans(() => [...document.querySelectorAll('.journal-quete')].map((x) => x.dataset.id).map((id) => { const b = document.querySelector(`.journal-quete[data-id="${id}"]`); if (!b.classList.contains('choisie')) b.click(); return document.querySelector('.journal-fiche .dit').textContent; }));
+  for (const p of paroles) { assert.match(p, /^«\u00a0?[^«]/, p); assert.doesNotMatch(p, /«\s*«|»\s*»/, p); assert.equal(p.split('«').length, p.split('»').length, p); }
+  // la dernière n'est pas parmi les trois suivies : la carte la montre quand même, en premier
+  const derniere = await dans(() => document.querySelector('.journal-quete.choisie').dataset.id);
+  await dans(() => { document.querySelector('.journal-actions').scrollIntoView({ block: 'center' }); });
+  await touche('.journal-actions .papier-btn:nth-child(2)');
+  assert.equal(await mot('.carte-legende li.vue strong'), coeur.QUETES[derniere].titre);
+  assert.equal(await dans(() => document.querySelectorAll('.carte-legende li:not(.autres)').length), 3);
+  assert.match(await mot('.carte-legende .autres'), /5 autres quêtes/);
+  assert.ok(await dans(() => document.querySelector('.point-but.premier')), 'son épingle est posée');
+  const bs = await dans(() => [...document.querySelectorAll('.point-but b')].map((b) => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }));
+  for (const [i, a] of bs.entries()) for (const b of bs.slice(i + 1)) assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) > 15, 'deux épingles l’une sur l’autre');
+  // les faites, rangées par région
+  await dans(() => { __ui.openPage('journal'); document.querySelectorAll('.journal .bascule button')[1].click(); });
+  assert.deepEqual(await dans(() => [document.querySelectorAll('.journal-quete').length, document.querySelectorAll('.journal-region').length]), [faites, 3]);
+  assert.deepEqual(erreurs, []);
+});
+
+test('la carte nomme les lieux dont une quête acceptée a parlé, pas les autres', () => {
+  const dits = (zone, encours, faites = []) => [...lieuxDits(coeur, { quetes: { encours: Object.fromEntries(encours.map((id) => [id, {}])), faites } }, coeur.ZONES[zone])];
+  assert.deepEqual(dits('foret', []), []);
+  assert.ok(dits('foret', ['f4']).includes('reserve'));
+  assert.ok(dits('marais', [], ['m5']).includes('cimetiere'), 'une quête faite ne s’oublie pas');
+  assert.deepEqual(dits('cols', ['f4']), []);
+});
+
+test('le niveau conseillé se lit avant d’accepter, avec sa couleur', { skip }, async () => {
+  await dans(() => { __partie({ niveau: 1 }); __pose('tancrede'); __avance(0.4); __ui.interact(); });
+  await jusqua('.parole .buts');
+  assert.deepEqual(await dans(() => { const c = document.querySelector('.contrat h3 .conseil'); return [c.dataset.ecart, /Niveau conseillé.*\d/.test(c.textContent)]; }), ['jaune', true]);
+});
+
+test('couché, rien ne passe sous les boutons du journal, et la récompense se voit sans défiler', { skip }, async () => {
+  for (const [w, h] of [[844, 390], [640, 360]]) {
+    await ouvre(w, h); await chargee();
+    await dans(() => __ui.openPage('journal'));
+    await page.waitForTimeout(350);
+    const r = await dans(() => {
+      const f = document.querySelector('.journal-fiche'), a = document.querySelector('.journal-actions').getBoundingClientRect(), cadre = document.querySelector('.journal-detail').getBoundingClientRect(), sous = [];
+      const w = document.createTreeWalker(f, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (n.parentElement.closest('.journal-actions') || !n.data.trim()) continue;
+        const g = document.createRange(); g.selectNodeContents(n);
+        for (const c of g.getClientRects()) if (c.right > a.left + 1 && c.left < a.right - 1 && c.bottom > a.top + 1 && c.top < a.bottom - 1) sous.push(n.data.slice(0, 30));
+      }
+      return { sous, visible: document.querySelector('.journal-fiche .cadeaux').getBoundingClientRect().bottom <= cadre.bottom };
+    });
+    assert.deepEqual(r, { sous: [], visible: true }, `${w}x${h}`);
+  }
+});
+
+/** Un presse-papiers refusé, comme dans une page isolée. */
+const sansPressePapiers = () => dans(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('refusé')), readText: () => Promise.reject(new Error('refusé')) }, configurable: true }); document.execCommand = () => false; });
+const appuiLong = (sel) => dans((s) => { const e = document.querySelector(s); return ['selectstart', 'contextmenu'].map((t) => e.dispatchEvent(new Event(t, { bubbles: true, cancelable: true }))); }, sel);
+
+test('copier et coller sans presse-papiers : le texte se montre, se choisit et s’écrit à la main', { skip }, async () => {
+  await ouvre(390, 844, urlPerso);
+  await sansPressePapiers();
+  await dans(() => __titre.ouvre());
+  // tant que le jeu se prépare, l'écusson de la classe ; puis le portrait
+  assert.equal(await dans(() => document.querySelectorAll('.p-sans-visage .p-attente svg').length), 2);
+  await dans(() => { __peint[0]('data:image/gif;base64,R0lGODlhAQABAAAAACw='); });
+  await page.waitForFunction(() => document.querySelectorAll('.p-sans-visage').length === 1, null, { timeout: 3000 });
+  await touche('.p-choisie .p-lien');
+  assert.equal(await dans(() => { const t = document.querySelector('.p-boite textarea'); return t.value.slice(t.selectionStart, t.selectionEnd); }), 'petit-soldat, toute la partie');
+  assert.match(await mot('.p-boite p'), /doigt appuyé/);
+  assert.deepEqual(await appuiLong('.p-boite textarea'), [true, true], 'l’appui long reste au téléphone');
+  await touche('.p-boite .p-plein');
+  await touche('.p-registre .p-papier > .p-lien');
+  await page.locator('.p-boite textarea').fill('petit-soldat, gardé dans mes notes');
+  await touche('.p-boite .p-plein');
+  assert.deepEqual(await dans(() => [__colle, document.querySelectorAll('.p-place:not(.p-vide)').length, document.querySelector('.p-boite').hidden]), [[[2, 'petit-soldat, gardé dans mes notes']], 3, true]);
+  assert.deepEqual(erreurs, []);
+});
+
+test('pause : « Copier ma partie » refusé montre le texte, déjà choisi', { skip }, async () => {
+  await ouvre(640, 360, urlPerso);
+  await sansPressePapiers();
+  await dans(() => { __menu.hidden = false; __menu.classList.remove('debout'); });
+  assert.equal(await dans(() => document.querySelector('.copie-main').hidden), true);
+  await dans(() => [...document.querySelectorAll('.menu .petit')].find((b) => /Copier/.test(b.textContent)).click());
+  await page.waitForFunction(() => !document.querySelector('.copie-main').hidden, null, { timeout: 3000 });
+  assert.equal(await dans(() => { const t = document.querySelector('.copie-main textarea'); return t.value.slice(t.selectionStart, t.selectionEnd); }), 'petit-soldat, la partie en cours');
+  assert.deepEqual(await appuiLong('.copie-main textarea'), [true, true]);
+  const r = await dans(() => [...document.querySelectorAll('.copie-main button, .copie-main textarea')].map((b) => { const q = b.getBoundingClientRect(); return q.height >= 43.5 && q.top >= 0 && q.bottom <= innerHeight && q.left >= 0 && q.right <= innerWidth; }));
+  assert.deepEqual(r, [true, true, true]);
+  await touche('.copie-main .plein');
+  assert.equal(await dans(() => document.querySelector('.copie-main').hidden), true);
+  assert.deepEqual(erreurs, []);
+});
+
+test('création : les cheveux juste après le genre, une flèche vers la suite, et une coiffure pour chacun', { skip }, async () => {
+  for (const [w, h] of [[360, 640], [640, 360]]) {
+    await ouvre(w, h, urlPerso);
+    await dans(() => __creation.ouvre({ premier: true }));
+    await touche('.pe-creation .p-gros');
+    const dernier = () => dans(() => { const p = __perso.at(-1); return [p.genre, p.cheveux]; });
+    const vus = () => dans(() => { const r = document.querySelector('.p-rail').getBoundingClientRect(); return [...document.querySelectorAll('.p-onglet')].filter((o) => { const b = o.getBoundingClientRect(); return b.left >= r.left - 1 && b.right <= r.right - 32; }).map((o) => o.textContent); });
+    assert.deepEqual((await vus()).slice(0, 3), ['Genre', 'Cheveux', 'Barbe'], `${w}x${h}`);
+    const [homme] = [(await dernier())[1]];
+    await page.locator('.p-mot', { hasText: 'Femme' }).tap();
+    assert.notEqual((await dernier())[1], homme, 'une autre coiffure');
+    // choisie à la main, elle ne bouge plus
+    await touche('.p-onglet:nth-child(2)');
+    await page.locator('.p-mot', { hasText: 'Tresse' }).tap();
+    await touche('.p-onglet:nth-child(1)');
+    await page.locator('.p-mot', { hasText: 'Homme' }).tap();
+    assert.deepEqual(await dernier(), ['homme', 'tresse']);
+    // la flèche mène aux derniers onglets, puis s'efface
+    const fleche = () => dans(() => { const f = document.querySelector('.p-apres'), r = f.getBoundingClientRect(); return f.hidden ? null : [r.width, r.height]; });
+    const [l, t] = await fleche();
+    assert.ok(l >= 44 && t >= 44, `${l}×${t}`);
+    for (let i = 0; i < 6 && await fleche(); i++) { await touche('.p-apres'); await page.waitForTimeout(350); }
+    assert.equal(await fleche(), null, 'au bout, plus de flèche');
+    assert.ok((await dans(() => { const o = [...document.querySelectorAll('.p-onglet')].at(-1).getBoundingClientRect(); return o.right; })) <= w + 1);
+  }
+  assert.deepEqual(erreurs, []);
+});
+
 test('annonces : une à la fois, et pas en plein combat', { skip }, async () => {
   const la = () => dans(() => (document.querySelector('.annonce').classList.contains('la') ? document.querySelector('.annonce').textContent : ''));
   await dans(() => { __partie({ niveau: 4 }); const h = __etat().hero; h.inCombat = true; __ui.update(__etat(), {}); __ui.annonces.combat(true); __ui.onEvent({ type: 'decouverte', nom: 'La Mare aux Lunes' }, __etat()); __ui.onEvent({ type: 'niveau', n: 4, sorts: ['tourbillon'], points: 1 }, __etat()); });
@@ -121,6 +306,189 @@ test('annonces : une à la fois, et pas en plein combat', { skip }, async () => 
   await dans(() => __ui.annonces.combat(false));
   await page.waitForFunction(() => /Mare/.test(document.querySelector('.annonce.la')?.textContent || ''), null, { timeout: 9000 });
   assert.equal(await dans(() => document.querySelectorAll('.annonce.la').length), 1);
+});
+
+// ───────── Ce qui se voit pendant le jeu ─────────
+/** Les lignes du suivi, telles qu'on les lit : [titre, but, distance]. */
+const lignes = () => dans(() => [...document.querySelectorAll('.suivi-quete.la')].map((l) => ['b', 'small', 'em'].map((x) => l.querySelector(x).textContent)));
+const laPetite = () => dans(() => document.querySelector('.annonce.la')?.textContent ?? '');
+/** Pose un doigt sur `sel`, attend, et le lève. */
+async function appuie(sel, ms) {
+  const cdp = await page.context().newCDPSession(page), [x, y] = await dans((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, x, y }] });
+  await page.waitForTimeout(ms);
+  return async () => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ id: 1, x, y }] }); await cdp.detach(); };
+}
+
+test('suivi : l’histoire garde une ligne, une ligne touchée passe en premier, chacune dit où', { skip }, async () => {
+  const { f6, f7 } = coeur.QUETES;
+  await dans(() => { __partie({ niveau: 3, quetes: { faites: ['f1', 'f2', 'f3'] } }, ['f6', 'f7']); __avance(0.3); });
+  let l = await lignes();
+  assert.match(l[0][1], /^Va voir /, 'aucune quête d’histoire en cours : on dit qui aller voir');
+  assert.deepEqual(l.slice(1).map((x) => x[0]), [f6.titre, f7.titre]);
+  for (const [titre, , ou] of l) assert.match(ou, /^\d+\u00a0m$|^Ici$/, titre);
+  const fleche = () => dans(() => document.querySelector('.suivi-quete.la u').style.transform);
+  const avant = await fleche();
+  await dans(() => { __etat().hero.yaw += Math.PI / 2; __avance(0.1); });
+  assert.notEqual(await fleche(), avant, 'la flèche suit le regard');
+  // on touche la deuxième : elle passe devant, la boussole la suit
+  await touche('.suivi-quete:nth-child(2)');
+  await dans(() => __avance(0.3));
+  l = await lignes();
+  assert.equal(l[0][0], f6.titre);
+  assert.match(l[1][1], /^Va voir /, 'l’histoire reste juste après');
+  assert.equal(await mot('.boussole small'), l[0][2].replace('\u00a0', ' '));
+  assert.equal(await ecran(), 'jeu');
+  // et l'histoire, touchée à son tour, repasse devant
+  await touche('.suivi-quete:nth-child(2)');
+  await dans(() => __avance(0.3));
+  assert.match((await lignes())[0][1], /^Va voir /);
+  assert.deepEqual(erreurs, []);
+});
+
+test('suivi : une quête d’histoire en cours reste dans les deux premières lignes', () => {
+  const s = coeur.createGame({ seed: 7, niveau: 5, spe: 'rempart', quetes: { faites: ['f1', 'f2', 'f3'] } });
+  for (const id of ['f4', 'f6', 'f7', 'f9', 'f10']) coeur.prendQuete(s, id);
+  const annexes = Object.keys(s.quetes.encours).filter((id) => !coeur.QUETES[id].histoire).slice(0, 3);
+  assert.equal(annexes.length, 3);
+  for (const id of annexes) coeur.epingle(s, id);
+  const ids = coeur.refaitSuivi(s).map((q) => q.id);
+  assert.deepEqual(ids, [annexes[2], 'f4', annexes[1]], 'la dernière touchée, l’histoire, puis les autres');
+});
+
+test('suivi : ni aide ni petite annonce ne le cache, dans 4 formats', { skip }, async () => {
+  for (const [w, h] of [[390, 844], [360, 640], [844, 390], [640, 360]]) {
+    await ouvre(w, h, `${url}#aides`);
+    const couvre = (sel) => dans((q) => {
+      const e = document.querySelector(q);
+      if (!e) return 'absent';
+      const a = e.getBoundingClientRect(), dits = [];
+      if (getComputedStyle(document.querySelector('.suivi')).opacity !== '1') dits.push('suivi effacé');
+      for (const x of document.querySelectorAll('.suivi-quete.la, .cadre.soldat, .boussole, .btn-menu')) { const b = x.getBoundingClientRect(); if (b.width && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) dits.push(x.className); }
+      if (a.left < 0 || a.right > innerWidth) dits.push('dehors');
+      return dits.join();
+    }, sel);
+    await dans(() => { __partie({ niveau: 3, quetes: { faites: ['f1', 'f2', 'f3'] } }, ['f6', 'f7']); __avance(1); });
+    await page.waitForTimeout(400);
+    assert.equal(await couvre('.aide-marcher.visible'), '', `aide ${w}x${h}`);
+    await dans(() => { for (const a of ['marcher', 'tourner', 'talent', 'quetes']) __ui.helpDone(a); __ui.onEvent({ type: 'loot_take', objets: [__coeur.nouvelObjet(__etat(), 'epaulieres_mailles', 60, 'legendaire')] }, __etat()); __avance(0.1); });
+    await page.waitForFunction(() => document.querySelector('.annonce.la'), null, { timeout: 3000 });
+    await page.waitForTimeout(600);
+    assert.equal(await couvre('.annonce.la'), '', `annonce ${w}x${h}`);
+  }
+  assert.deepEqual(erreurs, []);
+});
+
+test('nouveau sort : ce qu’il fait, il brille jusqu’au premier usage, sa fiche en gardant le doigt', { skip }, async () => {
+  const { charge, bouclier } = coeur.SORTS, neufs = () => dans(() => [...document.querySelectorAll('.sort.nouveau')].map((b) => b.dataset.sort));
+  await dans(() => { const s = __partie({ niveau: 2 }); __avance(0.3); s.hero.niveau = 3; s.hero.sorts.push('charge'); __avance(0.1); __ui.onEvent({ type: 'niveau', n: 3, sorts: ['charge'], points: 1 }, s); });
+  await page.waitForTimeout(500);
+  const dit = await laPetite();
+  assert.ok(dit.includes(charge.nom) && dit.includes(charge.texte), dit);
+  assert.deepEqual(await neufs(), ['charge'], 'lui seul brille');
+  // le doigt reste sur un sort : il part tout de suite, et sa fiche s'ouvre
+  const leve = await appuie('.sort[data-sort="bouclier"]', 700);
+  const fiche = await mot('.fiche-sort.la');
+  assert.ok(fiche?.includes(bouclier.nom) && fiche.includes(bouclier.texte.replace(/\s+/g, ' ')) && /Recharge/.test(fiche), fiche);
+  assert.ok(await dans(() => __etat().hero.cds.bouclier > 0), 'le sort est bien parti');
+  await leve();
+  await page.waitForTimeout(1700);
+  assert.equal(await mot('.fiche-sort.la'), null, 'et se referme seule');
+  const ferme = await appuie('.sort.ferme', 700);
+  assert.match(await mot('.fiche-sort.la'), /Au niveau \d/);
+  await ferme();
+  // premier usage : il ne brille plus ; un toucher bref n'ouvre rien
+  await dans(() => { __avance(1.6); const w = __etat().mobs.find((m) => m.espece === 'loup'); Object.assign(__etat().hero, { x: w.x - 12, z: w.z, yaw: Math.PI / 2 }); __devant('loup', 12); __avance(0.05); });
+  await touche('.sort[data-sort="charge"]');
+  assert.deepEqual(await neufs(), []);
+  assert.equal(await mot('.fiche-sort.la'), null);
+  // choisir sa voie refait la barre : les sorts déjà connus n'y brillent pas
+  await dans(() => { const s = __partie({ niveau: 5 }); __avance(0.2); s.hero.spe = 'rempart'; s.hero.niveau = 5; s.hero.sorts.push('x'); __avance(0.1); });
+  assert.deepEqual(await neufs(), []);
+  assert.deepEqual(erreurs, []);
+});
+
+test('aides : une seule à la fois, chacune une seule fois, gardées sur le téléphone', { skip }, async () => {
+  await ouvre(390, 844, `${url}#aides`);
+  const joue = () => dans(() => {
+    const vues = [], note = () => { const v = [...document.querySelectorAll('.aide.visible')].map((e) => e.className.match(/aide-(\w+)/)[1]); if (v.length > 1) vues.push(`deux : ${v}`); else if ((v[0] || '') !== (vues.at(-1) ?? '')) vues.push(v[0] || ''); };
+    const passe = (s) => { for (let t = 0; t < s; t += 0.2) { __avance(0.2); note(); } };
+    const s = __partie({ niveau: 3, quetes: { faites: ['f1', 'f2', 'f3'] } }, ['f6', 'f7']);
+    passe(4); __ui.helpDone('marcher'); passe(2); __ui.helpDone('tourner'); passe(30);
+    const w = s.mobs.find((x) => x.espece === 'loup'); Object.assign(s.hero, { x: w.x, z: w.z, maxHp: 9000, hp: 9000 }); __devant('loup', 2, { hp: 9000, maxHp: 9000 }); s.hero.yaw += Math.PI; __ui.onEvent({ type: 'pas_en_face' }, s);
+    passe(12);
+    s.mobs.forEach((x) => { x.mode = 'dead'; }); s.hero.targetId = null; passe(40);
+    return { vues: vues.filter(Boolean), gardees: window.__aides };
+  });
+  const { vues, gardees } = await joue();
+  assert.equal(new Set(vues).size, vues.length, vues.join());
+  assert.deepEqual(vues.slice(0, 5), ['marcher', 'tourner', 'loup', 'talent', 'quetes']);
+  assert.ok(vues.includes('face') && vues.includes('sort'), vues.join());
+  for (const v of vues) assert.ok(gardees.includes(v), `${v} pas gardée`);
+  // la fois suivante, sur le même téléphone : plus aucune de celles-là
+  await ouvre(390, 844, `${url}#aides=${gardees.join()}`);
+  assert.deepEqual((await joue()).vues.filter((v) => gardees.includes(v)), []);
+  assert.deepEqual(erreurs, []);
+  // et le téléphone les garde avec les réglages
+  const boite = new Map(); globalThis.localStorage = { getItem: (k) => boite.get(k) ?? null, setItem: (k, v) => { boite.set(k, v); }, removeItem: (k) => { boite.delete(k); } };
+  const parties = await import('../src/jeu/parties.js');
+  assert.deepEqual(parties.litOptions().aides, []);
+  parties.gardeOptions({ ...parties.litOptions(), aides: gardees });
+  assert.deepEqual(parties.litOptions().aides, gardees);
+  delete globalThis.localStorage;
+});
+
+test('annonces : jamais sur une conversation ; un lieu qu’on a quitté ne se dit plus', { skip }, async () => {
+  const decouvre = () => dans(() => { const l = __coeur.ZONES.foret.lieux.find((x) => x.id === 'mare') || __coeur.ZONES.foret.lieux[0]; Object.assign(__etat().hero, { x: l.x, z: l.z }); __ui.onEvent({ type: 'decouverte', lieu: l.id, nom: l.nom, x: l.x, z: l.z }, __etat()); return l.nom; });
+  await dans(() => __partie({ niveau: 1 }));
+  const nom = await decouvre();
+  await page.waitForTimeout(400);
+  assert.ok((await laPetite()).includes(nom));
+  // à peine lue, on parle à quelqu'un : elle s'efface, et revient après
+  await dans(() => __ui.talk(__coeur.dialogue(__etat(), 'tancrede')));
+  assert.equal(await ecran(), 'dialogue');
+  assert.equal(await laPetite(), '');
+  await page.waitForTimeout(1200);
+  assert.equal(await laPetite(), '', 'rien ne se pose sur la conversation');
+  await dans(() => __ui.play());
+  await page.waitForFunction((n) => document.querySelector('.annonce.la')?.textContent.includes(n), nom, { timeout: 3000 });
+  // découvert en plein combat, et déjà loin quand il finit : on n'en parle plus
+  await dans(() => { __partie({ niveau: 1 }); __ui.annonces.combat(true); });
+  await decouvre();
+  await dans(() => { __etat().hero.x += 60; __ui.annonces.combat(false); });
+  await page.waitForTimeout(1300);
+  assert.deepEqual([await laPetite(), await dans(() => __ui.annonces.enAttente)], ['', 0]);
+  assert.deepEqual(erreurs, []);
+});
+
+test('butin : le nom à l’encre, la rareté en toutes lettres et au bord, l’image, et ce qu’on y gagne', { skip }, async () => {
+  const trouve = async (base, score, rarete) => {
+    const porte = await dans(([b, n, r]) => { const s = __partie({ niveau: 3 }); window.__image = 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; const o = { uid: 900, base: b, score: n, rarete: r }; __ui.onEvent({ type: 'loot_take', objets: [o] }, s); return s.equipement[__coeur.baseDe(o).emplacement]?.score || 0; }, [base, score, rarete]);
+    await page.waitForTimeout(450);
+    return dans((porte) => { const a = document.querySelector('.annonce.la'), t = (q) => a.querySelector(q)?.textContent ?? null; return { porte, encre: getComputedStyle(a.querySelector('b')).color, mot: t('small'), mieux: t('.mieux'), image: !!a.querySelector('img[src^="data:"]'), bord: a.style.getPropertyValue('--r') }; }, porte);
+  };
+  const rare = await trouve('casque_cuir', 40, 'rare');
+  assert.deepEqual([rare.encre, rare.mot, rare.image, rare.bord], ['rgb(58, 36, 20)', coeur.RARETES.rare.nom, true, coeur.RARETES.rare.couleur]);
+  assert.equal(rare.mieux, `▲\u00a0${40 - rare.porte}`);
+  const commun = await trouve('arc_affut', 40, 'commun');
+  assert.deepEqual([commun.encre, commun.mot, commun.mieux, commun.bord], ['rgb(58, 36, 20)', null, null, ''], 'commun, et pas pour cette classe : ni couleur ni promesse');
+  assert.deepEqual(erreurs, []);
+});
+
+test('introduction : cinq feux, puis la Veilleuse s’éteint avec la dernière phrase', { skip }, async () => {
+  for (const [w, h] of [[390, 844], [844, 390]]) {
+    await ouvre(w, h);
+    const r = await dans(() => {
+      const { fin } = __ui.annonces, tours = () => [fin.querySelectorAll('.feu-tour').length, fin.querySelectorAll('.feu-meurt .feu-tour').length, fin.querySelectorAll('.vacille').length];
+      __ui.annonces.montreFin({ titre: 'x', lignes: __coeur.INTRO, eteint: __coeur.INTRO.length - 1 });
+      const intro = tours(), quand = parseFloat(fin.querySelector('.feu-meurt').style.getPropertyValue('--d')), phrase = parseFloat([...fin.querySelectorAll('p')].at(-1).style.getPropertyValue('--d'));
+      fin.classList.add('vite');
+      const nuit = getComputedStyle(fin.querySelector('.feu-meurt')).opacity;
+      __ui.annonces.montreFin({ titre: 'x', lignes: ['x'] });
+      return { intro, apres: quand > phrase && quand < phrase + 1.5, nuit, ailleurs: tours() };
+    });
+    assert.deepEqual(r, { intro: [5, 1, 0], apres: true, nuit: '0', ailleurs: [5, 0, 1] }, `${w}x${h}`);
+  }
 });
 
 test('toute l’histoire : chaque quête se propose, se suit, se lit et se rend sans erreur', { skip }, async () => {
@@ -151,9 +519,9 @@ test('toute l’histoire : chaque quête se propose, se suit, se lit et se rend 
   assert.deepEqual(erreurs, []);
 });
 
-test('tout tient à l’écran et se touche, dans 6 formats', { skip }, async () => {
+test('tout tient à l’écran et se touche, dans 7 formats', { skip }, async () => {
   const toutes = [];
-  for (const [w, h] of [[390, 844], [360, 640], [844, 390], [667, 375], [915, 412], [800, 360]]) {
+  for (const [w, h] of [[390, 844], [360, 640], [844, 390], [667, 375], [915, 412], [800, 360], [640, 360]]) {
     await ouvre(w, h);
     for (const nom of ['calme', 'tiroir', 'chef', 'dialogue-proposer', 'dialogue-rendre', 'dialogue-tableau', 'journal', 'journal-histoire', 'carte', 'royaume', 'talents', 'talents-debut', 'specialisation', 'niveau', 'coffre', 'zone', 'fin', 'pause']) {
       const fautes = await dans(async (n) => {

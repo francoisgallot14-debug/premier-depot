@@ -109,10 +109,15 @@ const FRAG = /* glsl */`
       o = sur(o, vec3(0.13, 0.09, 0.08), bord(r - R * 0.10, pm) * 0.5);
     } else if (g == ${ONDE}) {                            // ───── onde de lumière qui court sur le sol
       float av = 1.0 - (1.0 - u) * (1.0 - u), b = R * av, e = R * 0.075 * (1.0 - u);
-      float queue = smoothstep(b - R * 0.38, b, r) * step(r, b);
-      o = sur(o, vC.rgb, queue * 0.32 * (1.0 - u));
-      o = sur(o, vC.rgb, bord(abs(r - b) - e, pm) * (1.0 - u * u) * 0.9);
-      o = sur(o, mix(vC.rgb, vec3(1.0), 0.8), bord(abs(r - b) - e * 0.42, pm) * (1.0 - u * u));
+      float queue = smoothstep(b - R * 0.38, b, r) * step(r, b), loin = smoothstep(9.0, 13.0, R), k = 1.0 - u * u;
+      vec4 petite = sur(o, vC.rgb, queue * 0.32 * (1.0 - u));
+      petite = sur(petite, vC.rgb, bord(abs(r - b) - e, pm) * k * 0.9);
+      petite = sur(petite, mix(vC.rgb, vec3(1.0), 0.8), bord(abs(r - b) - e * 0.42, pm) * k);
+      // une vague immense (la Veilleuse) : vue de près, un trait net serait un ruban peint. Une lueur douce, donc, qui laisse voir le sol
+      float w = r - b + 0.35 * bruit(q * 0.55, t * 2.0), devant = exp(-w * w * (w > 0.0 ? 1.6 : 0.30)), traine = smoothstep(-R * 0.34, 0.0, w) * step(w, 0.0);
+      float pli = 0.72 + 0.28 * sin(w * 1.7 + 0.8 * bruit(q * 0.3, t)), f = (devant * 0.40 + traine * traine * 0.20 * pli) * k;
+      vec4 vague = vec4(mix(vC.rgb, vec3(1.0, 0.95, 0.80), 0.7 * exp(-w * w * 5.0)) * f, f * 0.8);   // elle tend vers l'or sans jamais brûler l'image
+      o = mix(petite, vague, loin);
     } else {                                              // ───── les lames qui tournent : tant que c'est rouge, on n'y va pas
       float tour = fract(-an / 6.28318 * 3.0 - t * 2.6), larg = 0.36 * smoothstep(0.15, 0.6, r / R), e = max(0.075, pm * 1.4);
       o = sur(o, vec3(0.80, 0.08, 0.06), step(r, R) * 0.24);

@@ -15,8 +15,10 @@ const perso = { nom: 'Maël' };
 const neutre = { x: 0, y: 0 };
 
 let state;
-const ui = createUi(root, { onSpell: (id) => castSpell(state, id), onNextTarget: () => coeur.cycleTarget(state), onReleaseTarget: () => selectTarget(state, null), onZone: (id) => { window.__zones.push([id, root.dataset.ecran]); } });
-for (const a of ['marcher', 'tourner', 'loup', 'approche', 'sort']) ui.helpDone(a);
+const ui = createUi(root, { onSpell: (id) => castSpell(state, id), onNextTarget: () => coeur.cycleTarget(state), onReleaseTarget: () => selectTarget(state, null), onZone: (id) => { window.__zones.push([id, root.dataset.ecran]); },
+  vignette: () => window.__image, aides: (/#aides=([\w,]+)/.exec(location.hash)?.[1] || '').split(',').filter(Boolean), onAides: (l) => { window.__aides = l; } });
+// #aides : comme sur un téléphone neuf ; #aides=marcher,sort : celles-là sont déjà vues. Sinon, aucune ne vient.
+if (!/#aides/.test(location.hash)) for (const a of ['marcher', 'tourner', 'loup', 'approche', 'sort', 'face', 'cible', 'butin', 'mieux', 'talent', 'fiche', 'quetes']) ui.helpDone(a);
 
 /** Une partie à ce moment de l'histoire. */
 function partie(opts, encours = []) {

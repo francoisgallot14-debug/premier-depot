@@ -1,7 +1,8 @@
 // L'écran titre : le registre du Guet, où dorment jusqu'à quatre personnages.
 // En bas du fichier : les petits outils partagés par les trois écrans du personnage (titre, création, fiche).
 import { ornementEpee } from './icons.js';
-import { poseMatieres } from './menu.js';
+import { filtreFantomes, veille } from './fantomes.js';
+import { poseMatieres, resteABas } from './menu.js';
 import { CLASSES } from '../core/classes.js';
 import { ZONES } from '../core/zones.js';
 
@@ -12,6 +13,7 @@ import { ZONES } from '../core/zones.js';
  *   portrait: (perso, equipement) => Promise<string>,
  *   surJoue: (id) => void, surNouveau: (place) => void, surEfface: (id) => void,
  *   surCopie: (id) => string, surColle: (place, texte) => boolean,
+ *   effacee?: () => { perso, niveau }|null, surRends?: () => id|null,     la dernière partie effacée, et la remettre
  * }} on  « place » : le rang (0 à 3) d'une ligne vide ; id : celui de la partie.
  */
 export function createTitre(root, on) {
@@ -23,8 +25,29 @@ export function createTitre(root, on) {
   const page = el('div', 'p-registre', el('div', 'p-papier', lignes, coller));
   const accroche = el('p', 'p-accroche', 'Cinq feux tiennent la Blême à distance. Cette nuit, l’un d’eux s’est éteint.');
   const boite = el('div', 'p-boite');
+  new ResizeObserver(() => resteABas(page.firstChild)).observe(lignes);       // la ligne choisie s'ouvre, l'écran tourne
   boite.hidden = true;
   ecran.section.append(el('div', 'p-titre-haut', el('h1', '', el('span', '', 'Petit'), ' ', el('span', '', 'Soldat')), dessin('p-trait', ornementEpee()), accroche), page, jouer, boite);
+
+  // ce qui ne va pas (« Ce téléphone ne garde pas ta partie »), sous le nom du jeu, tant que ça dure
+  const alerte = el('p', 'p-alerte');
+  alerte.hidden = true;
+  alerte.setAttribute('role', 'status');
+  ecran.section.firstChild.append(alerte);
+  // une partie effacée : on peut changer d'avis pendant quelques secondes (et plus tard, dans « Coller une partie »)
+  const annule = el('div', 'p-annule', el('span', ''), bouton('p-encre', () => { finAnnule(); remets(); }, 'Annuler'));
+  let annuleT = 0;
+  annule.hidden = true;
+  annule.setAttribute('role', 'status');
+  ecran.section.append(annule);
+  const finAnnule = () => { clearTimeout(annuleT); annule.hidden = true; };
+  function remets() {
+    const id = on.surRends?.();
+    rafraichis();
+    const p = liste.find((x) => x && x.id === id);
+    if (p) choisit(id);
+    dis(ecran.section, p ? `${p.perso?.nom || 'Ton personnage'} est de retour.` : `Le registre est plein${nb}: efface d’abord un personnage.`);
+  }
 
   let liste = [], choisie = null;
   const premiereVide = () => liste.findIndex((p) => !p);
@@ -35,19 +58,26 @@ export function createTitre(root, on) {
     return li;
   }
   function lignePartie(p, place) {
-    const li = el('li', 'p-place'), img = el('img', ''), nom = p.perso?.nom || 'Sans nom';
+    const li = el('li', 'p-place p-sans-visage'), img = el('img', ''), nom = p.perso?.nom || 'Sans nom';
     img.alt = '';
-    Promise.resolve(on.portrait?.(p.perso, p.equipement)).then((url) => { if (url) { img.src = url; img.classList.add('p-la'); } }).catch(() => {});
+    // le portrait se peint une fois le jeu prêt : en attendant, l'écusson de la classe tient sa place
+    Promise.resolve(on.portrait?.(p.perso, p.equipement)).then((url) => { if (url) { img.src = url; li.classList.remove('p-sans-visage'); } }).catch(() => {});
     const qui = bouton('p-qui', () => choisit(p.id),
-      el('span', 'p-portrait', img),
+      el('span', 'p-portrait', dessin('p-attente', ecusson(p.classe)), img),
       el('span', 'p-mots', el('b', 'p-nom', nom),
         el('span', 'p-etat', `${CLASSES[p.classe]?.nom || p.classe}, niveau${nb}${p.niveau}`),
-        el('span', 'p-ou', ZONES[p.zone]?.nom || p.zone), el('span', 'p-quand', quand(p.date))),
+        el('span', 'p-ou', ZONES[p.zone]?.nom || p.zone), el('span', 'p-quand', `${quand(p.date)}${p.secours ? ' · copie d’avant, la dernière était abîmée' : ''}`)),
       dessin('p-blason', ecusson(p.classe)));
-    const sur = el('div', 'p-sur', el('p', '', `Effacer ${nom} pour toujours${nb}?`),
-      bouton('p-encre', () => li.classList.remove('p-efface'), 'Garder'),
-      bouton('p-encre p-rouge', () => { on.surEfface(p.id); choisie = null; rafraichis(); dis(ecran.section, `${nom} est effacé du registre.`); }, 'Effacer'));
-    li.append(qui, el('div', 'p-gestes', bouton('p-lien', () => ouvreCopie(p.id, nom), 'Copier ma partie'), bouton('p-lien', () => li.classList.add('p-efface'), 'Effacer')), sur);
+    const rouge = bouton('p-encre p-rouge', () => {
+      on.surEfface(p.id); choisie = null; rafraichis();
+      annule.firstChild.textContent = `${nom} est effacé du registre.`;
+      annule.hidden = false;
+      clearTimeout(annuleT); annuleT = setTimeout(finAnnule, 12000);
+    }, 'Effacer');
+    const sur = el('div', 'p-sur', el('p', '', `Effacer ${nom}${nb}?`), bouton('p-encre', () => li.classList.remove('p-efface'), 'Garder'), rouge);
+    /** Le bouton rouge attend une seconde : un toucher de trop n'efface personne. */
+    const demande = () => { li.classList.add('p-efface'); rouge.disabled = true; setTimeout(() => { rouge.disabled = false; }, 1000); };
+    li.append(qui, el('div', 'p-gestes', bouton('p-lien', () => ouvreCopie(p.id, nom), 'Copier ma partie'), bouton('p-lien', demande, 'Effacer')), sur);
     li.dataset.id = p.id;
     li.dataset.place = place;
     return li;
@@ -99,7 +129,7 @@ export function createTitre(root, on) {
     return t;
   }
   function ouvreCopie(id, nom) {
-    const champ = champTexte(on.surCopie(id) || ''), mot = el('p', '');
+    const champ = champTexte(on.surCopie(id) || ''), mot = el('p', '', 'Ce texte contient toute ta partie.');
     champ.readOnly = true;
     champ.setAttribute('aria-label', 'Le texte de ta partie');
     const copie = async () => {
@@ -126,15 +156,19 @@ export function createTitre(root, on) {
       if (neuve) { choisit(neuve.id); dis(ecran.section, `${neuve.perso?.nom || 'Ton personnage'} est de retour.`); }
     };
     ouvreBoite('Coller une partie', mot, champ, bouton('p-encre', fermeBoite, 'Annuler'), bouton('p-encre p-plein', essaie, 'Reprendre cette partie'));
+    const cote = on.effacee?.();
+    if (cote) boite.firstChild.append(bouton('p-lien', () => { fermeBoite(); finAnnule(); remets(); }, `Reprendre ${cote.perso?.nom || 'le personnage'}, niveau${nb}${cote.niveau}, laissé de côté`));
     navigator.clipboard?.readText?.().then((t) => { if (!champ.value && /petit-soldat/.test(t)) champ.value = t; }).catch(() => {});
   }
 
-  const ferme = ecran.ferme;
+  const ferme = () => { finAnnule(); ecran.ferme(); };
   return {
     ouvre() { rafraichis(); fermeBoite(); ecran.ouvre(); },
     ferme, rafraichis,
     /** Préparation du jeu : part de 0 à 1, puis null quand on peut jouer. */
     attente(part) { attend = part; ditJouer(); },
+    /** Un souci à montrer tant qu'il dure ('' : aucun). */
+    alerte(t) { alerte.textContent = t || ''; alerte.hidden = !t; },
     get ouvert() { return ecran.ouvert; },
     /** Bouton « retour » du téléphone : ferme ce qui est ouvert par-dessus. false : il n'y avait rien. */
     retour() { const oui = !boite.hidden; fermeBoite(); return oui; },
@@ -218,9 +252,10 @@ export function dis(section, texte) {
 
 /**
  * Un écran plein, ajouté à root et caché. Il s'occupe du sens du téléphone (classe « debout ») et des boutons :
- * ils répondent au doigt levé, sauf si le doigt a glissé (défilement).
+ * ils répondent au doigt levé, sauf si le doigt a glissé (défilement). Les touchers qui ne comptent pas : voir fantomes.js.
  */
 export function creeEcran(root, nom, label, surEchap) {
+  filtreFantomes();
   const section = el('section', `pe pe-${nom}`), stop = new AbortController(), o = { signal: stop.signal };
   section.hidden = true;
   section.setAttribute('aria-label', label);
@@ -234,10 +269,9 @@ export function creeEcran(root, nom, label, surEchap) {
   };
   addEventListener('resize', taille, o);
 
-  let b = null, doigt = null, x = 0, y = 0, fait = -1e9, avale = false;
+  let b = null, doigt = null, x = 0, y = 0, fait = -1e9;
   section.addEventListener('pointerdown', (e) => {
     if (b || e.button) return;
-    avale = false;
     b = e.target.closest?.('button') || null;
     if (!b || b.disabled) { b = null; return; }
     doigt = e.pointerId; x = e.clientX; y = e.clientY;
@@ -250,14 +284,11 @@ export function creeEcran(root, nom, label, surEchap) {
     c.classList.remove('p-appui');
     if (!ok || Math.hypot(e.clientX - x, e.clientY - y) > 16) return;
     fait = e.timeStamp;
-    avale = true;
     gestes.get(c)?.(e);
   };
   addEventListener('pointerup', (e) => leve(e, true), o);
   addEventListener('pointercancel', (e) => leve(e, false), o);
-  // après un doigt, le navigateur invente un clic au même endroit : il toucherait ce qui vient d'apparaître
-  addEventListener('touchend', (e) => { if (avale && e.cancelable) e.preventDefault(); avale = false; }, { ...o, passive: false, capture: true });
-  section.addEventListener('click', (e) => {        // clavier, lecteur d'écran
+  section.addEventListener('click', (e) => {        // clavier, souris, lecteur d'écran
     const c = e.target.closest?.('button');
     if (c && !c.disabled && e.timeStamp - fait > 700) gestes.get(c)?.(e);
   }, o);
@@ -265,7 +296,7 @@ export function creeEcran(root, nom, label, surEchap) {
 
   return {
     section,
-    ouvre() { section.hidden = false; taille(); },
+    ouvre() { if (section.hidden) veille(section); section.hidden = false; taille(); },
     ferme() { section.hidden = true; document.activeElement?.blur?.(); },
     get ouvert() { return !section.hidden; },
     dispose() { stop.abort(); section.remove(); },

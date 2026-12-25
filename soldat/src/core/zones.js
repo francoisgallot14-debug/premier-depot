@@ -60,7 +60,7 @@ export const ACCESSOIRES = {
  *  - `points` : ce qu'on peut toucher pour une quête (une borne, une cloche…) ; `accueil` dit s'ils servent toujours ;
  *  - `iles` : terre ferme au milieu des eaux ; `relief` : bosses, plateaux ; `falaises` : barrières de rochers ;
  *  - `pnj` : `des` et `jusqua` (nom d'une quête rendue) disent quand le personnage est là ;
- *  - `groupe` dans les meutes : plusieurs espèces qui vivent ensemble et s'entraident.
+ *  - `groupe` dans les meutes : plusieurs espèces qui vivent ensemble et s'entraident ; `jusqua` : il ne revient plus une fois cette quête finie.
  */
 export const ZONES = {
   // ═════════════════════════ La forêt, niveaux 1 à 5 ═════════════════════════
@@ -448,7 +448,7 @@ export const ZONES = {
       { x: 29, z: 63, r: 6.5, n: 3, espece: 'squelette_guerrier', niveaux: [13, 14] },
       { x: -34, z: -69, r: 6, n: 1, espece: 'yeti', niveaux: [13, 13], rang: 'elite', nom: 'Vieux-Blanc' },
       { x: 55, z: 43, r: 8, n: 1, espece: 'vouivre', niveaux: [14, 14], rang: 'chef' },
-      { x: 49, z: -29, r: 7, n: 1, espece: 'capitaine', niveaux: [15, 15], rang: 'chef' },
+      { x: 49, z: -29, r: 7, n: 1, espece: 'capitaine', niveaux: [15, 15], rang: 'chef', jusqua: 'c8' },
       { x: 7, z: -72.6, r: 4.5, n: 1, espece: 'crane_errant', niveaux: [14, 14], rang: 'elite', nom: 'Le Crieur' },        // tout au fond, derrière le campement du nord
     ],
     largeurSentier: 1.6,

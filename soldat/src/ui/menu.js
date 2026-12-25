@@ -46,6 +46,12 @@ export function auToucher(b, f) {
   b.addEventListener('click', (e) => { if (e.timeStamp - fait > 700) f(e); });   // clavier, lecteur d'écran
   return b;
 }
+/** Dit au style qu'une page défilante continue plus bas (classe « encore » : elle s'estompe au bord). À rappeler quand son contenu change. */
+export function resteABas(e) {
+  const regarde = () => e.classList.toggle('encore', e.scrollHeight - e.scrollTop - e.clientHeight > 6);
+  if (!e.dataset.suivi) { e.dataset.suivi = 'oui'; e.addEventListener('scroll', regarde, { passive: true }); }
+  regarde();
+}
 /** Un bouton qui demande confirmation : le premier toucher change son texte, le second agit. */
 export function deuxFois(b, question, f) {
   const mot = un(b, 'span'), normal = mot.textContent;
@@ -227,32 +233,41 @@ export function createPause(o) {
   if (o.onTitre) auToucher(quitte, () => o.onTitre());               // la partie est gardée : rien à confirmer
   else pasSur = deuxFois(quitte, `Vraiment${nb}?`, () => o.onRestart?.());
   rangee.append(plein, quitte);
-  const colonne = el('div', 'colonne');
-  colonne.append(reprendre, reglage, rangee);
+  const colonne = el('div', 'colonne'), alerte = el('p', 'alerte', { role: 'status', hidden: '' });
+  colonne.append(alerte, reprendre, reglage, rangee);
   if (o.onCopie) {
     const copier = bouton('petit', 'Copier ma partie', '<span>Copier ma partie</span>');
-    auToucher(copier, () => copie(o.onCopie(), un(copier, 'span')));
+    auToucher(copier, () => copie(o.onCopie() || '', un(copier, 'span')));
     const r = el('div', 'rangee');
     r.append(copier);
     colonne.append(r);
   }
-  /** Met un texte dans le presse-papiers ; si le téléphone refuse, on dit comment faire. */
+  // le texte de la partie, à copier à la main : un téléphone, ou la page qui montre le jeu, peut refuser le presse-papiers
+  const main = el('div', 'copie-main', { role: 'dialog', 'aria-label': 'Le texte de ta partie' }, `<div class="copie-page"><h3>Ta partie</h3><p>Ton téléphone refuse la copie automatique. Garde le doigt appuyé sur le texte, puis «${nb}Copier${nb}».</p><textarea class="defile" readonly spellcheck="false" aria-label="Le texte de ta partie"></textarea></div>`);
+  const champ = un(main, 'textarea'), tout = bouton('papier-btn', 'Tout sélectionner', '<span>Tout sélectionner</span>'), note = bouton('papier-btn plein', 'C’est noté', '<span>C’est noté</span>');
+  const choisitTout = () => { champ.focus({ preventScroll: true }); champ.select(); champ.setSelectionRange(0, champ.value.length); };
+  const range = () => { main.hidden = true; champ.value = ''; };
+  auToucher(tout, choisitTout);
+  auToucher(note, range);
+  { const r = el('div', 'rangee'); r.append(tout, note); main.firstChild.append(r); }
+  main.hidden = true;
+  /** Met un texte dans le presse-papiers ; si c'est refusé, on montre le texte. */
   async function copie(t, mot) {
     let ok = false;
     try { await navigator.clipboard.writeText(t); ok = true; } catch {
-      const z = el('textarea', 'hors-vue'); z.value = t; e.append(z); z.select();
-      try { ok = document.execCommand('copy'); } catch { /* refusé */ }
-      z.remove();
+      champ.value = t; main.hidden = false; choisitTout();
+      try { ok = document.execCommand('copy'); } catch { /* refusé aussi */ }
+      if (ok) range();
     }
-    const avant = 'Copier ma partie';
-    mot.textContent = ok ? 'Partie copiée' : 'Le téléphone refuse';
-    setTimeout(() => { mot.textContent = avant; }, 2200);
+    if (!ok) return;
+    mot.textContent = 'Partie copiée';
+    setTimeout(() => { mot.textContent = 'Copier ma partie'; }, 2200);
   }
   const gestes = `Joystick gauche${nb}: avancer, reculer, pas de côté. Joystick droit${nb}: tourner et regarder. En haut de l’écran${nb}: glisse pour regarder autour de toi sans te tourner, pince pour zoomer.`;
   colonne.append(el('p', 'gestes', {}, gestes));       // couché ; debout, ce texte est sous les sorts
   const rappel = el('ul', 'rappel', { 'aria-label': 'Tes sorts' });
   planche.append(colonne, rappel);
-  e.append(planche);
+  e.append(planche, main);
   e.addEventListener('pointerup', (ev) => { if (ev.target === e) o.onReprend(); });
 
   const docu = document.documentElement;
@@ -271,7 +286,11 @@ export function createPause(o) {
   document.addEventListener('fullscreenchange', () => { un(plein, 'span').textContent = enPlein() ? 'Réduire' : 'Plein écran'; }, { signal: o.signal });
 
   return {
-    e, reprendre, metQualite, pasSur,
+    e, reprendre, metQualite,
+    /** Ce qui ne va pas, au-dessus de « Reprendre » : « Ce téléphone ne garde pas ta partie… ». */
+    alerte(t) { alerte.textContent = t || ''; alerte.hidden = !t; },
+    /** En quittant le menu : plus rien d'ouvert par-dessus, plus rien à confirmer. */
+    pasSur() { pasSur(); range(); },
     /** La liste des sorts : [{ id, nom, texte }], ceux que le joueur connaît. */
     sorts(liste) {
       rappel.innerHTML = liste.map((s) => `<li><i>${icones.medaillonSort(s.id)}</i><span><b>${propre(s.nom)}</b>${propre(s.texte)}</span></li>`).join('') + `<li class="gestes"><span>${gestes}</span></li>`;

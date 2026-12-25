@@ -1,8 +1,9 @@
 // L'écran des talents : le tronc de la classe, l'arbre de la voie choisie, et le grand choix du niveau 5.
-// Un point posé reste « en attente » (en or) : rien ne change tant qu'on n'a pas validé.
+// Un point posé reste « en attente » (en or) : rien ne change tant qu'on n'a pas validé, et il attend encore si on referme le carnet.
+// Un refus s'écrit dans l'écran même : les annonces du jeu sont dessous, et arrêtées.
 // Tout est lu par core/talents.js (talentsDe, etatTalent, prendTalent, rendTalents, choisisSpe) et core/classes.js.
 import * as icones from './icons.js';
-import { nb, propre, el, bouton, un, auToucher, deuxFois } from './menu.js';
+import { nb, propre, el, bouton, un, auToucher, deuxFois, resteABas } from './menu.js';
 
 /** Le petit dessin de chaque talent (voir GLYPHES dans icons.js). */
 const DESSINS = {
@@ -21,12 +22,13 @@ const ARBRES = {
   soldat: ['#8a5a2e', 'epee'], rodeur: ['#64792f', 'fleche'], mage: ['#6b4f9c', 'livre'],
   rempart: ['#3f6d9c', 'bouclier'], lame: ['#b03326', 'epee'], traqueur: ['#a9761a', 'cible'], trappeur: ['#557a34', 'piege'], braise: ['#c9561c', 'flamme'], givre: ['#2f86ad', 'flocon'],
 };
+const DANGER = 'Un monstre te poursuit. Sème-le ou bats-le, puis reviens.';
 const points = (n, mot) => `${n}${nb}point${n > 1 ? 's' : ''}${mot ? ` ${mot}` : ''}`;
 
-export function createTalents({ regles: R, dit, on }) {
+export function createTalents({ regles: R, on }) {
   const e = el('div', 'talents', {}, `<header class="page-tete"><h2>Talents</h2><p class="solde"></p></header>
-    <div class="talents-corps"><div class="defile arbres"></div><aside class="talent-detail"></aside></div><footer class="talents-pied"></footer>`);
-  const arbres = un(e, '.arbres'), detail = un(e, '.talent-detail'), pied = un(e, '.talents-pied'), solde = un(e, '.solde');
+    <div class="talents-corps"><div class="defile arbres"></div><aside class="talent-detail"></aside></div><p class="talents-refus" role="status"></p><footer class="talents-pied"></footer>`);
+  const arbres = un(e, '.arbres'), detail = un(e, '.talent-detail'), pied = un(e, '.talents-pied'), solde = un(e, '.solde'), avis = un(e, '.talents-refus');
   let etat = null, choisi = null, attente = [], voie = null, change = false;
 
   /** Le personnage comme il serait une fois les points validés. */
@@ -43,7 +45,15 @@ export function createTalents({ regles: R, dit, on }) {
     for (const x of reste) if (R.etatTalent(essai(), x).possible) attente.push(x);
   }
 
-  function montre() {
+  /** Un geste refusé : on dit pourquoi, là où l'on regarde. */
+  function refuse(r) {
+    montre(r.code === 'en_combat' ? DANGER : r.reason);
+    avis.animate([{ transform: 'none' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'none' }], { duration: 220 });
+  }
+
+  function montre(mot = '') { remplit(mot); resteABas(arbres); }
+  function remplit(mot) {
+    avis.textContent = mot || (R.poursuivi(etat) ? DANGER : '');
     const h = etat.hero, E = essai(), P = R.PROGRESSION, libres = h.points - attente.length;
     const aChoisir = h.niveau >= P.niveauSpe && (!h.spe || change);
     e.dataset.vue = aChoisir ? 'voie' : 'arbres';
@@ -65,31 +75,33 @@ export function createTalents({ regles: R, dit, on }) {
     if (attente.length) {
       const annule = bouton('papier-btn', 'Annuler', '<span>Annuler</span>'), valide = bouton('papier-btn plein', 'Valider', `<span>Valider ${attente.length > 1 ? points(attente.length) : 'ce point'}</span>`);
       auToucher(annule, () => { attente = []; montre(); });
+      valide.setAttribute('aria-disabled', String(R.poursuivi(etat)));
       auToucher(valide, valider);
       pied.append(annule, valide);
     } else {
       if (Object.keys(h.talents).length) {
         const rends = bouton('papier-btn discret', 'Reprendre mes points', '<span>Reprendre mes points</span>');
-        deuxFois(rends, `Tout reprendre${nb}?`, () => { const r = R.rendTalents(etat); if (!r.ok) dit(r.reason); montre(); });
+        deuxFois(rends, `Tout reprendre${nb}?`, () => { const r = R.rendTalents(etat); if (r.ok) montre(); else refuse(r); });
         pied.append(rends);
       }
       if (h.spe) {
         const ici = R.auRefuge(etat), autre = bouton('papier-btn discret', 'Changer de voie', `<span>${ici ? 'Changer de voie' : 'Changer de voie : au refuge'}</span>`.replace(' :', `${nb}:`));
         autre.setAttribute('aria-disabled', String(!ici));
-        auToucher(autre, () => { if (!R.auRefuge(etat)) { dit(R.RAISONS.hors_refuge); return; } change = true; voie = null; montre(); });
+        auToucher(autre, () => { if (!R.auRefuge(etat)) { refuse({ reason: 'Rejoins d’abord un refuge pour changer de voie.' }); return; } change = true; voie = null; montre(); });
         pied.append(autre);
       }
     }
   }
 
   function valider() {
-    const poses = attente;
-    attente = [];
-    for (const id of poses) {
-      const r = R.prendTalent(etat, id);
-      if (!r.ok) { dit(r.reason); break; }
+    const poses = [];
+    let refus = null;
+    while (attente.length && !refus) {
+      const r = R.prendTalent(etat, attente[0]);
+      if (r.ok) poses.push(attente.shift()); else refus = r;      // ce qui n'a pas pu être appris attend toujours
     }
-    montre();
+    if (refus) refuse(refus); else montre();
+    if (!poses.length) return;
     for (const id of new Set(poses)) {
       const c = arbres.querySelector(`[data-id="${id}"] .talent-rond`);
       c?.animate([{ transform: 'scale(1)', filter: 'brightness(1)' }, { transform: 'scale(1.22)', filter: 'brightness(1.7)', offset: 0.35 }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 560, easing: 'ease-out' });
@@ -171,12 +183,12 @@ export function createTalents({ regles: R, dit, on }) {
       auToucher(retour, () => { change = false; montre(); });
       pied.append(retour);
     }
-    const ok = bouton('papier-btn plein', 'Choisir', `<span>${voie ? `Suivre la voie${nb}: ${propre(S[voie].nom)}` : 'Touche une voie pour la choisir'}</span>`);
-    ok.setAttribute('aria-disabled', String(!voie));
+    const ok = bouton('papier-btn plein', 'Choisir', `<span>${voie ? `Suivre la voie${nb}: ${propre(S[voie].nom)}` : 'Choisis une voie'}</span>`);
+    ok.setAttribute('aria-disabled', String(!voie || R.poursuivi(etat)));
     auToucher(ok, () => {
       if (!voie) return;
       const r = R.choisisSpe(etat, voie);
-      if (!r.ok) { dit(r.reason); return; }
+      if (!r.ok) { refuse(r); return; }
       change = false; voie = null; attente = []; choisi = null;
       arbres.scrollTop = 0;
       montre();
@@ -188,7 +200,12 @@ export function createTalents({ regles: R, dit, on }) {
 
   return {
     id: 'talents', nom: 'Talents', e,
-    ouvre(state) { if (state !== etat || state.hero.points < attente.length) attente = []; etat = state; montre(); },
-    ferme() { attente = []; change = false; voie = null; },
+    ouvre(state) {
+      const gardes = state === etat ? attente : [];
+      etat = state; attente = [];
+      for (const id of gardes) if (R.etatTalent(essai(), id).possible) attente.push(id);
+      montre();
+    },
+    ferme() { change = false; voie = null; },
   };
 }

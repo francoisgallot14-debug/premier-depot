@@ -189,6 +189,18 @@ test('toucher bref : vise un loup, même dans la zone du joystick ou pendant la 
   assert.equal((await lis()).journal.length, n);
 });
 
+test('quêtes suivies : un doigt qui glisse dessus regarde autour, un toucher bref ne vise personne', { skip }, async () => {
+  const c = await centre('.suivi-quete.la');
+  await pose(5, ...c); await glisse(5, c[0] + 90, c[1]);
+  let s = await lis();
+  assert.ok(total(s.journal, 'camera', 'dx') > 50, JSON.stringify(s.journal.slice(0, 4)));
+  await leve(5);
+  await pose(5, ...c); await leve(5);
+  s = await lis();
+  assert.deepEqual([s.roles, s.ecran, s.journal.filter((e) => e.t === 'tap')], [[], 'jeu', []]);
+  assert.deepEqual(erreurs, []);
+});
+
 test('pincer zoome sans tourner ni viser, le joystick continue', { skip }, async () => {
   await pose(1, 100, 290); await glisse(1, 100, 230);
   await pose(2, 500, 90); await pose(3, 600, 90);
@@ -355,6 +367,9 @@ test('écrans : Jouer, menu pendant la course, Recommencer en deux fois, Se rele
   assert.equal((await lis()).ecran, 'jeu');
   await page.evaluate(() => { __partie(12); const h = __etat().hero; h.hp = 0; h.alive = false; __avance(1.5); });
   assert.equal((await lis()).ecran, 'mort');
+  await pose(9, ...(await centre('.mort .gros'))); await leve(9);
+  assert.equal((await lis()).ecran, 'mort', 'à peine ouvert, il n’écoute pas : un dernier coup donné ne relève personne');
+  await page.waitForTimeout(300);                              // il écoute au bout de 600 ms (voir veille dans ui/fantomes.js)
   await touche('.mort .gros');
   s = await lis();
   assert.equal(s.ecran, 'jeu');

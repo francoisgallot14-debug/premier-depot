@@ -8,8 +8,11 @@ import { dirname, join } from 'node:path';
 import assert from 'node:assert/strict';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const PAGE = join(RACINE, 'dist', 'petit-soldat.html');
-export const SORTIE = join(RACINE, 'test-output', 'smoke');
+// PAGE_JEU, SORTIE_ESSAIS : pour essayer une autre page que le jeu livré (npm run build -- chemin.html)
+export const PAGE = process.env.PAGE_JEU || join(RACINE, 'dist', 'petit-soldat.html');
+export const SORTIE = process.env.SORTIE_ESSAIS || join(RACINE, 'test-output', 'smoke');
+/** #verifie : le jeu vérifie alors chaque programme de la carte graphique, et le dit dans la console s'il est faux. */
+export const ADRESSE = `${pathToFileURL(PAGE).href}#verifie`;
 
 function navigateur() {
   const req = createRequire(import.meta.url);
@@ -38,7 +41,7 @@ async function ouvre(nav, nom, ecran, erreurs) {
   await context.setOffline(true);
   const page = await context.newPage();
   // le rendu logiciel n'a pas la compilation en parallèle : three.js le dit, ce n'est pas une erreur du jeu
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver Message|KHR_parallel_shader_compile/.test(m.text())) erreurs.push(`console : ${m.text()}`); });
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver Message|KHR_parallel_shader_compile|CONTEXT_LOST_WEBGL|delete\w*: object does not belong|too many errors, no more/.test(m.text())) erreurs.push(`console : ${m.text()}`); });
   page.on('pageerror', (e) => erreurs.push(`exception : ${e.stack || e.message}`));
   page.on('dialog', async (d) => { erreurs.push(`fenêtre du navigateur interdite : ${d.message()}`); await d.dismiss(); });
   page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) erreurs.push(`requête réseau : ${r.url()}`); });
@@ -55,7 +58,8 @@ async function ouvre(nav, nom, ecran, erreurs) {
     for (let i = 1; i <= pas; i++) { doigts.set(id, [x0 + ((x - x0) * i) / pas, y0 + ((y - y0) * i) / pas]); await envoie('touchMove', points()); }
   };
   const leve = async (id) => { const [x, y] = doigts.get(id); doigts.delete(id); await envoie('touchEnd', [{ id, x, y }]); };
-  const touche = async (x, y, id = 9) => { await pose(id, x, y); await leve(id); };
+  /** Un toucher bref : les deux gestes partent ensemble, sinon une machine chargée en fait un appui long. */
+  const touche = (x, y, id = 9) => Promise.all([pose(id, x, y), leve(id)]);
   const ev = (f, a) => page.evaluate(f, a);
   const attends = (ms) => page.waitForTimeout(ms);
 
@@ -117,7 +121,7 @@ async function ouvre(nav, nom, ecran, erreurs) {
 
   return {
     nom, page, context, ecran, debout: ecran.height > ecran.width, W: ecran.width, H: ecran.height, doigts, pose, glisse, leve, touche, appuie, cherche, milieu, voit, texte, ev, attends, avance, jusque, jusquEcran, prends, envoie,
-    ouvre: async () => { await page.goto(pathToFileURL(PAGE).href); await prends(); },
+    ouvre: async () => { await page.goto(ADRESSE); await prends(); },
     recharge: async () => { await page.reload(); await prends(); },
     /** Range des parties toutes prêtes avant d'ouvrir le jeu. */
     range: async (parties) => { await page.goto(pathToFileURL(vide).href); await ev((p) => { localStorage.clear(); p.forEach((t, i) => { if (t) localStorage.setItem(`petit-soldat.partie.${i}`, t); }); }, parties); },

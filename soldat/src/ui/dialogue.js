@@ -3,7 +3,7 @@
 // Lit : dialogue(state, pnj) de core/monde.js (ce qu'il a à dire), puis core/quetes.js (textesDe, butsDe, recompenseDe, prendQuete, rendQuete).
 import * as icones from './icons.js';
 import { nb, propre, el, bouton, un, auToucher } from './menu.js';
-import { cadeaux } from './journal.js';
+import { cadeaux, conseil } from './journal.js';
 
 /** Pose une image qui peut arriver plus tard (adresse, ou promesse d'adresse). */
 export function image(e, source) {
@@ -80,7 +80,7 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
     page(`${repliques[0] ? `<p class="replique${tableau ? ' ecrit' : ''}">${propre(repliques[0])}</p>` : ''}<div class="choix-quetes"></div>`, tableau ? 'affiches' : '');
     const boite = un(corps, '.choix-quetes');
     const ligne = (id, genre, f) => {
-      const q = R.QUETES[id], b = bouton(`choix-quete ${genre}`, q.titre, `<i>${icones.flamme(genre === 'prete' ? 'bleue' : genre === 'neuve' ? 'doree' : 'grise')}</i><span><b>${propre(q.titre)}</b><small>${genre === 'prete' ? 'C’est fait' : genre === 'neuve' ? (tableau ? propre(q.buts[0].texte) : 'Nouvelle quête') : 'En cours'}</small></span>`);
+      const q = R.QUETES[id], c = genre === 'neuve' && conseil(R, etat, id), b = bouton(`choix-quete ${genre}`, q.titre, `<i>${icones.flamme(genre === 'prete' ? 'bleue' : genre === 'neuve' ? 'doree' : 'grise')}</i><span><b>${propre(q.titre)}</b><small>${genre === 'prete' ? 'C’est fait' : genre === 'neuve' ? (tableau ? propre(q.buts[0].texte) : 'Nouvelle quête') : 'En cours'}</small></span>${c ? `<em class="conseil" data-ecart="${c.ecart}">niv.${nb}${c.niveau}</em>` : ''}`);
       auToucher(b, () => f(id));
       boite.append(b);
       principal ||= b;
@@ -96,8 +96,8 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
 
   function propose(id) {
     parle(R.textesDe(etat, id, 'propose'), () => {
-      const q = R.QUETES[id];
-      page(`<h3>${propre(q.titre)}${q.niveau > etat.hero.niveau + 1 ? `<small>niveau ${q.niveau}</small>` : ''}</h3>${buts(id)}${cadeaux(R, etat, id)}`, 'contrat');
+      const q = R.QUETES[id], c = conseil(R, etat, id);
+      page(`<h3>${propre(q.titre)}<small class="conseil" data-ecart="${c.ecart}">Niveau conseillé${nb}: ${c.niveau}, ${c.mot}</small></h3>${buts(id)}${cadeaux(R, etat, id)}`, 'contrat');
       action('Plus tard', ferme);
       action('J’accepte', () => {
         const r = R.prendQuete(etat, id);

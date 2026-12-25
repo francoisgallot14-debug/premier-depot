@@ -33,7 +33,13 @@ export default async function zones(o) {
   await jusquEcran('jeu');
   await avance(0.5);
   const memoire = () => ev(() => { const m = __jeu.stage.renderer.info; let n = 0; __jeu.stage.scene.traverse(() => { n++; }); return { geometries: m.memory.geometries, textures: m.memory.textures, programmes: m.programs.length, objets: n, page: document.querySelectorAll('*').length }; });
-  const releves = {}, durees = [];
+  // sa caméra : il recule en pinçant, regarde de plus haut ; aucune porte ne doit y toucher
+  const camera = () => ev(() => [__jeu.cam.dist, __jeu.cam.pitch]);
+  await o.pose(3, 100, 420); await o.pose(4, 290, 420); await o.glisse(3, 150, 420); await o.glisse(4, 240, 420); await o.leve(3); await o.leve(4);
+  await o.pose(1, 195, 380); await o.glisse(1, 195, 420); await o.leve(1); await avance(1.5);
+  const sienne = await camera(), pareille = async (quand) => { const c = await camera(); assert.ok(Math.abs(c[0] - sienne[0]) < 0.05 && Math.abs(c[1] - sienne[1]) < 0.01, `caméra ${quand} : ${c} au lieu de ${sienne}`); };
+  assert.ok(sienne[0] > 9 && sienne[1] > 0.5, `le joueur a réglé sa caméra : ${sienne}`);
+  const releves = {}, durees = [], programmes = {};
   for (const vers of ['marais', 'cols', 'marais', 'foret', 'marais', 'foret']) {
     const ici = await ev(() => __jeu.state.zone), porte = ZONES[ici].passages.find((p) => p.vers === vers), cle = `${ici}>${vers}`;
     await devant({ x: porte.x, z: porte.z }, 2.2); await attends(150);
@@ -41,14 +47,15 @@ export default async function zones(o) {
     await ev(() => { __jeu.auto = true; window.__t0 = 0; addEventListener('pointerup', () => { __t0 = performance.now(); }, { once: true, capture: true }); });
     await appuie('.action', 'Passer');
     durees.push(await ev(async (vers) => { while (!(__jeu.state.zone === vers && __jeu.ui.screen === 'jeu')) { if (performance.now() - __t0 > 20000) throw new Error('le voyage ne finit pas'); await new Promise(requestAnimationFrame); } __jeu.auto = false; return performance.now() - __t0; }, vers));
-    await avance(0.5);
+    await avance(0.5); await pareille(`après ${cle}`);
     const m = await memoire();
+    // les programmes des régions déjà vues sont gardés exprès, dans les deux qualités : leur nombre ne se compare qu'une fois les trois régions visitées
+    if (durees.length > 2) { const avant = programmes[vers] ??= m.programmes; assert.ok(m.programmes <= avant + 4, `${cle}, programmes : ${avant} puis ${m.programmes} (fuite ?)`); }
+    assert.ok(m.programmes <= 130, `${cle} : ${m.programmes} programmes`);
     if (!releves[cle]) { releves[cle] = m; await attends(400); await capture(`arrivee-${vers}`); continue; }
     // le même voyage, une deuxième fois : une région oubliée en mémoire y laisserait une soixantaine de géométries
-    for (const k in m) assert.ok(Math.abs(m[k] - releves[cle][k]) <= { geometries: 10, textures: 4, programmes: 12, objets: 14, page: 14 }[k], `${cle}, ${k} : ${releves[cle][k]} puis ${m[k]} (fuite ?)`);
+    for (const [k, marge] of Object.entries({ geometries: 10, textures: 4, objets: 14, page: 14 })) assert.ok(Math.abs(m[k] - releves[cle][k]) <= marge, `${cle}, ${k} : ${releves[cle][k]} puis ${m[k]} (fuite ?)`);
   }
-  // ceux des régions déjà vues sont gardés exprès (le voyage est trois fois plus court), mais jamais plus que ça
-  for (const [cle, m] of Object.entries(releves)) assert.ok(m.programmes <= 80, `${cle} : ${m.programmes} programmes`);
   durees.sort((a, b) => a - b);
   dit(`six voyages, mémoire stable ${JSON.stringify(releves['marais>foret'])}, ${Math.round(durees[3])} ms en général, ${Math.round(durees[5])} au pire : ok`);
   assert.ok(durees[3] < 6000, 'le rideau dure moins de six secondes, même en rendu logiciel sur une machine chargée (3 s au calme)');
@@ -60,6 +67,7 @@ export default async function zones(o) {
   await o.recharge(); await avance(0.3);
   await appuie('.pe-titre .p-gros', 'Jouer'); await jusquEcran('jeu'); await avance(0.3);
   assert.deepEqual(await ev(() => { const s = __jeu.state; return [s.zone, Math.round(s.hero.x), Math.round(s.hero.z)]; }), la, 'on reprend où l’on était');
+  await pareille('après rechargement');
   await attends(300); await capture('reprise-ailleurs');
   dit('reprise dans une autre région : ok');
   assert.ok(!(await voit('.panne')), 'aucun message de panne');

@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { createRng } from '../core/rng.js';
 import { RARETES } from '../core/data.js';
+import { programmesPrets } from './attente.js';
 import { shared } from './materials.js';
 import { AIR } from './scene.js';
 import { THEMES } from './decor/themes.js';
@@ -288,7 +289,7 @@ export function createStudio(stage, { acteur: fabrique = acteurSimple } = {}) {
     plateau = creePlateau(); scene.add(plateau.groupe);
     garde = createHumain({ perso: {} }); eclaire(garde.group, lumiere); scene.add(garde.group);
     const ombres = renderer.shadowMap.enabled; renderer.shadowMap.enabled = true;
-    pret = renderer.compileAsync(scene, camera).catch(() => {}); renderer.shadowMap.enabled = ombres; scene.remove(garde.group); garde.mesh.geometry.dispose();
+    renderer.compile(scene, camera); pret = programmesPrets(renderer).catch(() => {}); renderer.shadowMap.enabled = ombres; scene.remove(garde.group); garde.mesh.geometry.dispose();
     return pret;
   }
   /** Mesure ce qui dépasse : chapeau, cimier, haut du bâton. */

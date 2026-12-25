@@ -28,7 +28,7 @@ function geometrieDe(E) {
 /** @param {string} nom espèce ; @param {object} o réglages de matieresBete */
 export function createCorpsBete(nom, o) {
   const E = especeDe(nom), geo = geometrieDe(E), sq = createSquelette(E), { corps, contour, u } = matieresBete(o), group = new THREE.Group();
-  const pose = (matiere) => { const m = new THREE.SkinnedMesh(geo, matiere); m.bindMode = THREE.DetachedBindMode; m.bind(sq.os, new THREE.Matrix4()); m.frustumCulled = false; group.add(m); return m; };
+  const pose = (matiere) => { const m = new THREE.SkinnedMesh(geo, matiere); m.bindMode = THREE.DetachedBindMode; m.bind(sq.os, new THREE.Matrix4()); m.frustumCulled = false; m.boundingSphere = geo.boundingSphere; group.add(m); return m; };   // sinon three.js la calcule point par point, à chaque bête qui naît
   const mesh = pose(corps), trait = pose(contour);
   mesh.castShadow = mesh.receiveShadow = true;
   let dissous = 0, eclair = 0;

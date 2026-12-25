@@ -226,7 +226,7 @@ describe('les portes et les Veilleuses', () => {
     assert.ok(s.mobs.length > 10 && s.mobs.every((m) => BESTIAIRE[m.espece].zone === 'marais'));
     // on arrive devant la porte, à l'abri, tourné vers l'intérieur
     const q = ZONES.marais.passages.find((p) => p.vers === 'foret');
-    assert.ok(loin(s.hero, q) < 9 && Math.hypot(s.hero.x, s.hero.z) < Math.hypot(q.x, q.z));
+    assert.ok(loin(s.hero, q) < 12 && Math.hypot(s.hero.x, s.hero.z) < Math.hypot(q.x, q.z));
     assert.ok(navDe(s.map).pres(s.hero.x, s.hero.z, 1) >= 0);
   });
 

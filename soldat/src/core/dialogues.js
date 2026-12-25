@@ -18,7 +18,7 @@ const tete = (genre, carrure, peau, visage, yeux, couleurYeux, sourcils, nez, bo
 });
 
 /**
- * Les personnages. `ensemble` : la tenue portée (voir ENSEMBLES dans objets.js), `sans` : les emplacements laissés vides, `plus` : des pièces d'un autre ensemble.
+ * Les personnages. `article` : comment on le nomme au milieu d'une phrase, si ce n'est pas son nom tel quel (voir vaVoir). `ensemble` : la tenue portée (voir ENSEMBLES dans objets.js), `sans` : les emplacements laissés vides, `plus` : des pièces d'un autre ensemble.
  * `bavarde` : ce qu'ils disent. On prend le dernier groupe dont la condition est vraie (`apres` : une quête rendue), puis ses phrases à tour de rôle.
  */
 export const PNJS = typo({
@@ -37,7 +37,7 @@ export const PNJS = typo({
     ],
   },
   brune: {
-    nom: 'Sergente Brune', role: 'Commande le Guet, une jambe dans le plâtre', zone: 'foret',
+    nom: 'Sergente Brune', article: 'la sergente Brune', role: 'Commande le Guet, une jambe dans le plâtre', zone: 'foret',
     // des ordres, des phrases courtes, et un cœur qu'elle cache mal
     perso: tete('femme', 'large', 'hale', 'carre', 'amande', 'noisette', 'droits', 'droit', 'fine', 'tresse', 'brun_fonce', 'aucune', 'cicatrice_joue'),
     ensemble: 'mailles', sans: ['tete', 'bouclier'],
@@ -60,7 +60,7 @@ export const PNJS = typo({
       { apres: 'f9', t: ['Sept réveillés d’un coup, et pas un qui ait dit merci pour la soupe. Tout est redevenu normal !', 'Je porte son bol à Tancrède tous les soirs. Tous les soirs il me demande mon nom. Tous les soirs j’en invente un nouveau, ça le fait rire.'] },
     ],
   },
-  tableau_foret: { nom: 'Tableau du Guet', role: 'Petits travaux, payés à la tâche', zone: 'foret', tableau: true, bavarde: [{ t: ['Des bouts de papier, quelques clous, et une recette de soupe que personne n’a demandée.'] }] },
+  tableau_foret: { nom: 'Tableau du Guet', article: 'le tableau du Guet', role: 'Petits travaux, payés à la tâche', zone: 'foret', tableau: true, bavarde: [{ t: ['Des bouts de papier, quelques clous, et une recette de soupe que personne n’a demandée.'] }] },
 
   // ───────────── Marais de Tristelande ─────────────
   isaure: {
@@ -102,7 +102,7 @@ export const PNJS = typo({
       { apres: 'm9', t: ['Les gens montent s’asseoir près du feu, et chacun lui raconte une bêtise. Il a l’air d’aimer ça. Je mange un peu moins, moi. Je veux dire : lui.', 'J’ai donné mes lundis. Tu n’imagines pas comme la semaine est agréable.'] },
     ],
   },
-  tableau_marais: { nom: 'Tableau des Pilotis', role: 'Petits travaux, payés à la tâche', zone: 'marais', tableau: true, bavarde: [{ t: ['Le papier est humide. L’encre a coulé. Quelqu’un a écrit « au secours » et quelqu’un d’autre a corrigé l’orthographe.'] }] },
+  tableau_marais: { nom: 'Tableau des Pilotis', article: 'le tableau des Pilotis', role: 'Petits travaux, payés à la tâche', zone: 'marais', tableau: true, bavarde: [{ t: ['Le papier est humide. L’encre a coulé. Quelqu’un a écrit « au secours » et quelqu’un d’autre a corrigé l’orthographe.'] }] },
 
   // ───────────── Cols de Givrelune ─────────────
   barnabe: {
@@ -151,8 +151,16 @@ export const PNJS = typo({
       { apres: 'c9', t: ['Bonjour. On m’a dit que je vous dois beaucoup. Je m’en souviendrai. … Pardon, c’est une plaisanterie qu’on m’a apprise.', 'La demoiselle raconte bien. Hier, c’était une histoire de chaussettes.'] },
     ],
   },
-  tableau_cols: { nom: 'Tableau du Relais', role: 'Petits travaux, payés à la tâche', zone: 'cols', tableau: true, bavarde: [{ t: ['« Perdu : mule, brune, mauvais caractère. » En dessous, une trace de dents.'] }] },
+  tableau_cols: { nom: 'Tableau du Relais', article: 'le tableau du Relais', role: 'Petits travaux, payés à la tâche', zone: 'cols', tableau: true, bavarde: [{ t: ['« Perdu : mule, brune, mauvais caractère. » En dessous, une trace de dents.'] }] },
 });
+
+// ───────── Les nommer dans une phrase ─────────
+/** « la sergente Brune », « Tancrède », « le tableau du Guet ». */
+export const quiCest = (pnj) => PNJS[pnj]?.article || PNJS[pnj]?.nom || '';
+/** « à la sergente Brune », « à Tancrède », « au tableau du Guet ». */
+export const aQui = (pnj) => `à ${quiCest(pnj)}`.replace(/^à le /, 'au ');
+/** Où envoyer le joueur : vaVoir('brune') → « Va voir la sergente Brune » ; vaVoir('tableau_foret', 'Retourne') → « Retourne au tableau du Guet ». */
+export const vaVoir = (pnj, verbe = 'Va') => `${verbe} ${PNJS[pnj]?.tableau ? aQui(pnj) : `voir ${quiCest(pnj)}`}`;
 
 /** Ce que porte un personnage : la même forme que l'équipement du joueur, prête pour createHumain ou createFigurant. */
 export function tenueDe(pnj) {

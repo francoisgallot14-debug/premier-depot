@@ -3,7 +3,7 @@
 import { ZONES } from './zones.js';
 import { PNJS, PAGES, LECTURES, FIN_CHAPITRE, typo, dit } from './dialogues.js';
 import { xpQuete, gagneXp } from './niveaux.js';
-import { tireObjet, donneObjet } from './objets.js';
+import { baseDe, tireObjet, donneObjet } from './objets.js';
 import { BESTIAIRE } from './bestiaire.js';
 import { emit } from './outils.js';
 
@@ -107,9 +107,9 @@ const LISTE = [
       { type: 'atteindre', lieu: 'mare', n: 1, texte: 'Passer par la Mare aux Lunes, au sud' },
     ],
     textes: {
-      propose: ['Cette nuit, personne n’a fait la ronde. C’est peut-être pour ça qu’on en est là.', 'La tour, au nord. La cabane de Tancrède, à l’ouest. La Mare aux Lunes, au sud. Tu passes, tu regardes, tu reviens.', 'D’habitude, c’est le capitaine qui s’en charge. Tout seul, toutes les nuits. Il n’est pas sous les tentes. Il a dû partir chercher de l’aide.'],
-      encours: 'La tour, la cabane, la mare. Dans l’ordre que tu veux. Le capitaine, lui, finit toujours par la mare.',
-      rendu: ['Rien à signaler ? Une forêt sans un bruit, moi, j’appelle ça un signalement.', 'Et aucune trace du capitaine. … Vingt ans qu’il fait cette ronde. Il dit que ça lui vide la tête. Elle devait être bien pleine, ces temps-ci.'],
+      propose: ['Cette nuit, personne n’a fait la ronde. C’est peut-être pour ça qu’on en est là.', 'La tour, au nord. La cabane de Tancrède, à l’ouest. La Mare aux Lunes, au sud. Tu passes, tu regardes, tu reviens.', { si: 'f8', t: 'C’était la ronde d’Aubin. Tout seul, toutes les nuits. Je n’ai pas encore réussi à la donner à quelqu’un d’autre. Alors, juste une fois, fais-la pour lui.', sinon: 'D’habitude, c’est le capitaine qui s’en charge. Tout seul, toutes les nuits. Il n’est pas sous les tentes. Il a dû partir chercher de l’aide.' }],
+      encours: ['La tour, la cabane, la mare. Dans l’ordre que tu veux.', { si: 'f8', t: 'Aubin, lui, finissait toujours par la mare.', sinon: 'Le capitaine, lui, finit toujours par la mare.' }],
+      rendu: ['Rien à signaler ? Une forêt sans un bruit, moi, j’appelle ça un signalement.', { si: 'f8', t: 'Vingt ans qu’il faisait cette ronde. Il disait que ça lui vidait la tête. Et moi, je n’ai jamais demandé de quoi elle était pleine.', sinon: 'Et aucune trace du capitaine. … Vingt ans qu’il fait cette ronde. Il dit que ça lui vide la tête. Elle devait être bien pleine, ces temps-ci.' }],
     },
     recompense: { choix: ['pieds', 'jambes', 'dos'], rarete: 'soigne' },
   },
@@ -808,15 +808,25 @@ const change = (state) => { state.monde.change = true; };   // monde.js remettra
 const RAISONS = { pas_finie: 'Ce n’est pas encore fini', indisponible: 'Ce n’est plus possible' };
 const refus = (code) => ({ ok: false, code, reason: RAISONS[code] });
 
-/** Accepte une quête. */
-export function prendQuete(state, id) {
-  if (!disponible(state, id)) return refus('indisponible');
-  const q = QUETES[id], r = q.recompense, e = { compte: q.buts.map(() => 0) };
+/** Tire les objets que donnera une quête, et les note dans `e`. */
+function tireRecompense(state, q, e) {
+  const r = q.recompense;
   const niveau = q.contrat ? borne(state.hero.niveau, q.niveau, ZONES[q.zone].niveaux[1]) : Math.max(q.niveau, Math.min(state.hero.niveau, q.niveau + 1));
   // un mage n'a que faire d'un bouclier : dans ce cas, une autre pièce, au hasard
   const tire = (emplacement) => tireObjet(state, { niveau, rarete: r.rarete, emplacement, classe: state.hero.classe }) || (emplacement && tire(null));
   if (r?.choix) e.choix = r.choix.map(tire).filter(Boolean);
   else if (r) e.objets = Array.from({ length: r.objets }, () => tire(null)).filter(Boolean);
+}
+/** Après une sauvegarde : une quête en cours dont la récompense n'existe plus (objet retiré du jeu, texte abîmé) en reçoit une neuve. */
+export function verifieRecompenses(state) {
+  for (const [id, e] of Object.entries(state.quetes.encours)) if (QUETES[id].recompense && !e.choix?.length && !e.objets?.length) tireRecompense(state, QUETES[id], e);
+}
+
+/** Accepte une quête. */
+export function prendQuete(state, id) {
+  if (!disponible(state, id)) return refus('indisponible');
+  const q = QUETES[id], e = { compte: q.buts.map(() => 0) };
+  tireRecompense(state, q, e);
   if (q.buts.some((b) => b.type === 'ramasser')) e.pris = [];
   state.quetes.encours[id] = e;
   q.buts.forEach((b, i) => { if (b.objet === 'page') e.compte[i] = Math.min(quantite(b), pagesDe(state, b.zone || q.zone).length); });     // les pages déjà trouvées comptent
@@ -826,7 +836,7 @@ export function prendQuete(state, id) {
   return { ok: true };
 }
 
-/** Rend une quête finie. choix : le numéro de l'objet choisi (0, 1, 2), s'il y en a. */
+/** Rend une quête finie. choix : le numéro de l'objet choisi (0, 1, 2), s'il y en a. `auSol` : le sac était plein, l'objet attend à ses pieds. */
 export function rendQuete(state, id, choix = 0) {
   if (!estPrete(state, id)) return refus('pas_finie');
   const q = QUETES[id], e = state.quetes.encours[id], xp = xpDe(state, id);
@@ -840,9 +850,10 @@ export function rendQuete(state, id, choix = 0) {
   change(state);
   emit(state, 'quete_rendue', { id, xp, objets });
   gagneXp(state, xp, 'quete');
-  for (const o of objets) donneObjet(state, o);
+  let auSol = false;
+  for (const o of objets) auSol = donneObjet(state, o).auSol || auSol;
   if (q.chapitre) emit(state, 'chapitre', { n: FIN_CHAPITRE.n });
-  return { ok: true, xp, objets };
+  return { ok: true, xp, objets, auSol };
 }
 
 /** Laisse tomber une quête : on pourra la reprendre du début. */
@@ -888,10 +899,11 @@ export function avanceMort(state, espece, nom) {
     avance(state, id, i);
   });
 }
-/** Un lieu vient d'être touché, atteint, ou un personnage vient d'être écouté. Renvoie les quêtes qui ont avancé. */
-export function avanceLieu(state, type, lieu) {
+/** Un lieu vient d'être touché, atteint, ou un personnage vient d'être écouté (`seule` : pour cette quête-là). Renvoie combien de quêtes ont avancé. */
+export function avanceLieu(state, type, lieu, seule = null) {
   let n = 0;
   pourChaque(state, type, (id, i, b) => {
+    if (seule && id !== seule) return;
     if (type === 'parler' ? b.pnj !== lieu : !(b.lieux || [b.lieu]).includes(lieu)) return;
     const e = state.quetes.encours[id];
     if (b.lieux) {
@@ -1003,8 +1015,11 @@ const MONTRE = 3;
 /** Refait la liste du suivi. Appelé par monde.js seulement quand une quête a bougé. */
 export function refaitSuivi(state) {
   const { encours, epingles } = state.quetes;
-  const rang = (id) => (epingles.includes(id) ? 0 : estPrete(state, id) ? 1 : QUETES[id].histoire ? 2 : QUETES[id].zone === state.zone ? 3 : 4);
-  const ids = Object.keys(encours).sort((a, b) => rang(a) - rang(b)).slice(0, MONTRE);
+  // d'abord ce que le joueur a mis en tête, le dernier choisi devant
+  const rang = (id) => (epingles.includes(id) ? epingles.indexOf(id) - MONTRE : estPrete(state, id) ? 1 : QUETES[id].histoire ? 2 : QUETES[id].zone === state.zone ? 3 : 4);
+  const ids = Object.keys(encours).sort((a, b) => rang(a) - rang(b)), h = ids.findIndex((id) => QUETES[id].histoire);
+  if (h > 1) ids.splice(1, 0, ids.splice(h, 1)[0]);      // l'histoire garde toujours une des deux premières lignes : téléphone couché, on n'en voit que deux
+  ids.length = Math.min(ids.length, MONTRE);
   return ids.map((id) => ({ id, titre: QUETES[id].titre, histoire: !!QUETES[id].histoire, contrat: !!QUETES[id].contrat, prete: estPrete(state, id), rend: PNJS[QUETES[id].rend].nom, buts: butsDe(state, id), ou: vise(state, id, -1, {}) && {} }));
 }
 /** Remet à jour les repères du suivi : le but ouvert le plus proche. Ne crée rien. */
@@ -1044,6 +1059,22 @@ export function prochainPas(state) {
   return { pnj: QUETES[id].donneur, nom: PNJS[QUETES[id].donneur].nom, titre: QUETES[id].titre, zone: p.zone, x: porte.x, z: porte.z, ici };
 }
 
+/**
+ * Il doit toujours rester assez à trouver pour finir. Si une mise à jour du jeu a déplacé des objets ou des lieux depuis la sauvegarde,
+ * ceux qu'on avait pris se reprennent : on garde ce qui est compté, et on ne cherche jamais quelque chose qui n'est plus là.
+ */
+function debloque(q, e, pages) {
+  q.buts.forEach((b, i) => {
+    const zone = b.zone || q.zone, objets = ZONES[zone].objets;
+    if (b.objet === 'page') e.compte[i] = Math.max(e.compte[i], Math.min(quantite(b), new Set(pages.filter((n) => objets.some((o) => o.objet === `page_${n}`))).size));
+    const manque = quantite(b) - e.compte[i];
+    if (manque <= 0 || b.objet === 'page') return;
+    const reprend = (cle, tout) => { if (e[cle] && tout.filter((x) => !e[cle].includes(x)).length < manque) e[cle] = e[cle].filter((x) => !tout.includes(x)); };
+    if (b.type === 'ramasser') reprend('pris', objets.flatMap((o, k) => (o.objet === b.objet ? [`${zone}:${k}`] : [])));
+    if (b.lieux) reprend('vus', b.lieux);
+  });
+}
+
 /** Remet d'aplomb les quêtes venues d'une sauvegarde : ce qui n'existe plus est retiré, le reste est gardé. */
 export function rangeQuetes(brut) {
   const o = brut && typeof brut === 'object' ? brut : {}, tab = (t) => (Array.isArray(t) ? t : []);
@@ -1051,12 +1082,14 @@ export function rangeQuetes(brut) {
   for (const [id, e] of Object.entries(o.encours && typeof o.encours === 'object' ? o.encours : {})) {
     const q = QUETES[id];
     if (!q || faites.includes(id) || !e || typeof e !== 'object') continue;
-    const objets = (t) => tab(t).filter((x) => x && typeof x === 'object' && typeof x.base === 'string' && Number.isFinite(x.score));
+    const objets = (t) => tab(t).filter((x) => x && typeof x === 'object' && baseDe(x) && Number.isFinite(x.score));
     encours[id] = { compte: q.buts.map((b, i) => borne(Math.round(Number(tab(e.compte)[i])) || 0, 0, quantite(b))) };
     if (e.choix) encours[id].choix = objets(e.choix);
     if (e.objets) encours[id].objets = objets(e.objets);
     if (e.pris) encours[id].pris = tab(e.pris).filter((s) => typeof s === 'string');
     if (e.vus) encours[id].vus = tab(e.vus).filter((s) => typeof s === 'string');
+    if (Number.isFinite(e.rate)) encours[id].rate = borne(Math.round(e.rate), 0, 99);       // la malchance déjà eue compte toujours
+    debloque(q, encours[id], tab(o.pages));
   }
   const tableau = {};
   for (const z in CONTRATS_ZONE) tableau[z] = borne(Math.round(Number(o.tableau?.[z])) || 0, 0, CONTRATS_ZONE[z].length - 1);

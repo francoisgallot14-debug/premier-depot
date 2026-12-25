@@ -157,9 +157,12 @@ export function etatTalent(state, id) {
 
 const refus = (code) => ({ ok: false, code, reason: RAISONS[code] });
 
+/** Un monstre nous en veut en ce moment. Juste après un combat gagné, non : on peut relire ses talents tout de suite. */
+export const poursuivi = (state) => state.hero.inCombat && state.mobs.some((m) => m.mode === 'chase' || m.mode === 'alert');
+
 /** Met un point dans un talent. */
 export function prendTalent(state, id) {
-  const h = state.hero, code = h.inCombat ? 'en_combat' : obstacle(h, id);
+  const h = state.hero, code = poursuivi(state) ? 'en_combat' : obstacle(h, id);
   if (code) return refus(code);
   h.talents[id] = (h.talents[id] || 0) + 1;
   recalcule(state);
@@ -167,10 +170,10 @@ export function prendTalent(state, id) {
   return { ok: true, rang: h.talents[id] };
 }
 
-/** Reprend tous ses points. Gratuit, autant de fois qu'on veut, mais pas en plein combat. */
+/** Reprend tous ses points. Gratuit, autant de fois qu'on veut, mais pas avec un monstre aux trousses. */
 export function rendTalents(state) {
   const h = state.hero;
-  if (h.inCombat) return refus('en_combat');
+  if (poursuivi(state)) return refus('en_combat');
   h.talents = {};
   recalcule(state);
   emit(state, 'talent', { id: null, rang: 0, points: h.points });
@@ -181,14 +184,14 @@ export function rendTalents(state) {
 export const auRefuge = (state) => !state.map.estRefuge || state.map.estRefuge(state.hero.x, state.hero.z);
 
 /**
- * Choisit sa spécialisation (niveau 5). La première fois, n'importe où hors combat ; en changer, au refuge, gratuitement :
+ * Choisit sa spécialisation (niveau 5). La première fois, n'importe où, sauf avec un monstre aux trousses ; en changer, au refuge, gratuitement :
  * les points mis dans l'ancien arbre sont rendus.
  */
 export function choisisSpe(state, spe) {
   const h = state.hero;
   if (!CLASSES[h.classe].specialisations.includes(spe)) return refus('autre_spe');
   if (h.niveau < PROGRESSION.niveauSpe) return refus('niveau_trop_bas');
-  if (h.inCombat) return refus('en_combat');
+  if (poursuivi(state)) return refus('en_combat');
   if (h.spe === spe) return { ok: true, spe };
   if (h.spe && !auRefuge(state)) return refus('hors_refuge');
   for (const id in h.talents) if (TALENTS[id].spe) delete h.talents[id];

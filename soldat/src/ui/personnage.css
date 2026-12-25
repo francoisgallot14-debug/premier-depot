@@ -66,8 +66,12 @@
 .pe-titre .p-place { position: relative; text-align: left; border-bottom: 1px solid rgba(110, 68, 30, .34); }
 .pe-titre .p-qui { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 8px 12px 8px 14px; }
 .pe-titre .p-portrait { flex: none; width: 56px; height: 56px; padding: 2px; border-radius: 6px; overflow: hidden; background: radial-gradient(circle at 50% 35%, #64756f, #2f3b39); box-shadow: 0 0 0 1.5px #3b2413, 0 0 0 3px #b98a55, 0 0 0 4px #3b2413; }
-.pe-titre .p-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s; }
-.pe-titre .p-portrait img.p-la { opacity: 1; }
+/* l'écusson d'abord ; le portrait se pose dessus quand il est prêt, et l'écusson passe à droite */
+.pe-titre .p-portrait { position: relative; }
+.pe-titre .p-portrait img { position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); object-fit: cover; opacity: 1; transition: opacity .25s; }
+.pe-titre .p-attente { width: 100%; height: 100%; padding: 5px 0; opacity: 0; }
+.pe-titre .p-sans-visage .p-attente { opacity: 1; }
+.pe-titre .p-sans-visage :is(.p-portrait img, .p-blason) { opacity: 0; }
 .pe-titre .p-mots { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pe-titre .p-nom { font-size: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 2px; }
 .pe-titre .p-etat { font-size: 14px; font-weight: 600; }
@@ -79,7 +83,7 @@
 .pe-titre .p-choisie { background: rgba(255, 252, 240, .6); }
 /* le signet de cire marque la partie choisie */
 .pe-titre .p-choisie::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--cire); box-shadow: 1px 0 0 rgba(60, 10, 6, .5); }
-.pe-titre .p-choisie .p-blason { opacity: 1; }
+.pe-titre .p-choisie:not(.p-sans-visage) .p-blason { opacity: 1; }
 .pe-titre .p-gestes, .pe-titre .p-sur { display: none; }
 .pe-titre .p-choisie:not(.p-efface) .p-gestes { display: flex; justify-content: space-between; padding: 0 6px 4px 72px; margin-top: -6px; }
 .pe-titre .p-choisie.p-efface .p-sur { display: flex; align-items: center; gap: 8px; padding: 2px 12px 12px 18px; }
@@ -95,6 +99,14 @@
 .pe-titre.p-premiere .p-registre::before, .pe-titre.p-premiere ul { display: none; }
 .pe-titre.p-premiere .p-registre .p-lien { color: #f3e7c9; text-shadow: 0 1px 3px rgba(4, 12, 8, .9); }
 .pe-titre.p-premiere .p-titre-haut { margin: 5vh 0 auto; }
+
+/* un souci qui dure (stockage refusé), et « Annuler » après avoir effacé quelqu'un */
+.pe-titre .p-alerte { width: fit-content; max-width: min(100%, 400px); margin: 12px auto 0; padding: 7px 14px 8px; border-radius: 7px; background: #7e2219; box-shadow: 0 0 0 1.5px #e9a07c; color: #fff3e0; font-weight: 600; font-size: 14px; line-height: 1.3; text-wrap: balance; }
+.pe-titre:not(.debout) .p-alerte { margin: 8px 0 0; }
+.pe-titre .p-alerte[hidden], .pe-titre .p-annule[hidden] { display: none; }
+.pe-titre .p-annule { position: absolute; z-index: 9; left: 50%; top: calc(var(--sh) + 58px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 28px); padding: 6px 7px 6px 16px; border-radius: 9px; background: #2b1a10; box-shadow: 0 0 0 1.5px #c9a26b, 0 5px 14px rgba(5, 10, 8, .55); color: #fbeecb; font-weight: 600; font-size: 14.5px; line-height: 1.25; }
+.pe-titre .p-annule .p-encre { flex: none; background: #f3e6c5; box-shadow: none; }
+.pe .p-encre:disabled { opacity: .5; pointer-events: none; }
 
 .pe-titre .p-boite { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(8, 18, 14, .62); }
 .pe-titre .p-boite .p-papier { width: min(100%, 430px); max-height: 100%; padding: 20px 20px 18px; display: flex; flex-direction: column; gap: 12px; box-shadow: inset 0 0 26px rgba(134, 84, 34, .3), 0 0 0 1px #2a180d, 0 18px 40px rgba(3, 9, 6, .6); }
@@ -185,7 +197,16 @@
 .pe-creation .p-voies > div + div { padding-left: 14px; border-left: 1px solid rgba(110, 68, 30, .34); }
 
 /* 2. l'apparence : des onglets de registre, puis les choix */
-.pe .p-rail { display: flex; gap: 3px; margin: -4px 0 0; padding: 0 8px; overflow: auto hidden; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; flex: none; position: relative; border-bottom: 1px solid rgba(110, 68, 30, .4); }
+/* le rail d'onglets, et la flèche qui mène à ceux qui dépassent */
+.pe .p-onglets { position: relative; flex: none; margin: -4px 0 0; border-bottom: 1px solid rgba(110, 68, 30, .4); }
+.pe .p-fleche { position: absolute; z-index: 1; top: 0; bottom: 0; width: 48px; display: flex; align-items: center; color: var(--cire); }
+.pe .p-fleche[hidden] { display: none; }
+.pe .p-fleche .p-dessin { width: 26px; height: 26px; }
+.pe .p-avant { left: 0; justify-content: flex-start; padding-left: 7px; }
+.pe .p-apres { right: 0; justify-content: flex-end; padding-right: 7px; }
+.pe .p-rail { display: flex; gap: 3px; padding: 0 8px; overflow: auto hidden; overscroll-behavior: contain; touch-action: pan-x; scrollbar-width: none; position: relative; --a: 0px; --b: 0px; }
+.pe .p-suit { --a: 32px; } .pe .p-continue { --b: 32px; }
+.pe :is(.p-suit, .p-continue) { -webkit-mask: linear-gradient(90deg, transparent var(--a), #000 calc(var(--a) * 2), #000 calc(100% - var(--b) * 2), transparent calc(100% - var(--b))); mask: linear-gradient(90deg, transparent var(--a), #000 calc(var(--a) * 2), #000 calc(100% - var(--b) * 2), transparent calc(100% - var(--b))); }
 .pe .p-onglet { position: relative; flex: none; min-height: 48px; padding: 6px 11px 4px; font: 700 19px/1 var(--titre); color: var(--encre2); white-space: nowrap; }
 .pe .p-onglet[aria-selected='true'] { color: var(--encre); }
 .pe .p-onglet[aria-selected='true']::after { content: ''; position: absolute; left: 7px; right: 7px; bottom: 0; height: 4px; border-radius: 2px 2px 0 0; background: var(--cire); }

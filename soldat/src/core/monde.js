@@ -5,18 +5,20 @@ import { createMap } from './map.js';
 import { createRng } from './rng.js';
 import { PNJS, PAGES, INTRO, FIN_CHAPITRE, bavardage, dit, tenueDe } from './dialogues.js';
 import { xpQuete, gagneXp } from './niveaux.js';
-import { tireObjet, donneObjet, butinProche, ramasser, nomObjet } from './objets.js';
+import { tireObjet, donneObjet, butinProche, noteButins, ramasser, relitButins, nomObjet } from './objets.js';
 import { creeMobs } from './mobs.js';
 import { soigne } from './heros.js';
 import { angleDiff, clamp, emit } from './outils.js';
 import {
-  OBJETS_QUETE, QUETES, attendParole, avanceLieu, avanceMort, avanceObjet, lecture, lieuUtile, objetVoulu, present, quetesDuPnj, rangeQuetes, refaitSuivi, trouvePage, vaOu,
+  OBJETS_QUETE, QUETES, attendParole, avanceLieu, avanceMort, avanceObjet, estPrete, lecture, lieuUtile, objetVoulu, present, quetesDuPnj, rangeQuetes, refaitSuivi, trouvePage, vaOu,
+  verifieRecompenses,
 } from './quetes.js';
 
 /** Les réglages du monde. Durées en secondes de jeu : rien ne dépend de l'heure ni du jour, et rien n'est perdu à attendre. */
 export const MONDE = {
   // à quelle distance le bouton d'action s'allume
-  portee: { pnj: 3, tableau: 2.6, coffre: 2.5, objet: 2.3, point: 2.7, veilleuse: 5.5, passage: 3.6 },
+  // (butin : il passe après tout le reste, sauf si l'on se tient dessus)
+  portee: { pnj: 3, tableau: 2.6, coffre: 2.5, objet: 2.3, point: 2.7, veilleuse: 5.5, passage: 3.6, butin: 1.4 },
   decouverte: 0.05,                 // un lieu découvert donne 5 % d'un niveau
   coffre: {
     retour: 25 * 60,                // un petit coffre se remplit après 25 minutes de jeu
@@ -52,7 +54,7 @@ const parmi = (rng, poids) => {
 
 /**
  * Installe le monde dans une partie. À appeler à la fin de createGame, quand state.hero, state.rng et state.rngButin existent.
- * opts (tout est facultatif, et vient d'exporteMonde) : { zone, quetes, coffres, caches, decouvertes, veilleuses }, à plat ou dans opts.monde.
+ * opts (tout est facultatif, et vient d'exporteMonde) : { zone, quetes, coffres, caches, decouvertes, veilleuses, butins }, à plat ou dans opts.monde.
  * Ajoute à state : zone, quetes, coffres, pnj, objetsSol, decouvertes, veilleuses, monde.
  */
 export function initMonde(state, opts = {}) {
@@ -60,6 +62,7 @@ export function initMonde(state, opts = {}) {
   state.zone = ZONES[state.zone] ? state.zone : ZONES[o.zone] ? o.zone : 'foret';
   state.map ||= createMap(state.zone, state.seed);
   state.quetes = rangeQuetes(o.quetes);
+  verifieRecompenses(state);
   const lieux = Object.values(ZONES).flatMap((z) => z.lieux.map((l) => l.id));
   state.decouvertes = [...new Set(tab(o.decouvertes).filter((id) => lieux.includes(id)))];
   state.veilleuses = [...new Set(tab(o.veilleuses).filter((id) => ZONES[id]))];
@@ -79,6 +82,8 @@ export function initMonde(state, opts = {}) {
   for (const z in ZONES) {
     const c = o.caches?.[z], connue = ZONES[z].caches.some((k) => k.id === c?.id);
     m.caches[z] = { id: connue ? c.id : tireCache(state, z), attente: connue ? s(c.attente) : 0 };
+    const reste = relitButins(state, o.butins?.[z]);
+    if (z === state.zone) state.butins.push(...reste); else if (reste.length) m.butins[z] = reste;
   }
   pose(state);
 }
@@ -88,12 +93,14 @@ export function exporteMonde(state) {
   const { encours, faites, tableau, pages, epingles } = state.quetes, coffres = {};
   for (const id in state.monde.attente) coffres[id] = Math.round(state.monde.attente[id]);
   const caches = Object.fromEntries(Object.entries(state.monde.caches).map(([z, c]) => [z, { id: c.id, attente: Math.round(c.attente) }]));
-  return { zone: state.zone, quetes: { encours, faites, tableau, pages, epingles }, coffres, caches, decouvertes: state.decouvertes, veilleuses: state.veilleuses };
+  const butins = {};
+  for (const z in ZONES) { const l = noteButins(z === state.zone ? state.butins : state.monde.butins[z] || []); if (l.length) butins[z] = l; }
+  return { zone: state.zone, quetes: { encours, faites, tableau, pages, epingles }, coffres, caches, decouvertes: state.decouvertes, veilleuses: state.veilleuses, butins };
 }
 
 const tireCache = (state, zone, sauf) => (state.rngButin || createRng(state.seed)).pick(ZONES[zone].caches.filter((c) => c.id !== sauf)).id;
 
-const PORTE_ENTREE = 8.5;           // m : assez loin de la porte pour que son arche, dans le dos de la caméra, ne bouche pas la vue
+const PORTE_ENTREE = 11.5;          // m : assez loin de la porte pour que son arche, dans le dos de la caméra, ne bouche pas la vue
 
 /** Emmène le personnage dans une autre zone. Il arrive par la porte de la zone d'où il vient, sinon au départ. */
 export function changeZone(state, id) {
@@ -167,7 +174,7 @@ function rafraichit(state) {
 /** Un chef déjà vaincu quand on accepte la quête qui le vise ? Il revient aussitôt (dès qu'on est loin de chez lui) : on ne l'attend jamais. */
 function reveille(state) {
   for (const id in state.quetes.encours) QUETES[id].buts.forEach((b, i) => {
-    if (b.type !== 'tuer' || b.n !== 1 || state.quetes.encours[id].compte[i]) return;
+    if ((b.type !== 'tuer' && b.chance !== 1) || b.n !== 1 || state.quetes.encours[id].compte[i]) return;     // le vaincre, ou lui prendre ce qu'il garde à coup sûr
     for (const w of state.mobs) if (w.mode === 'dead' && w.espece === b.espece && !w.renfort && (!b.unique || b.unique === w.nom)) w.deadT = Math.max(w.deadT, 1e6);
   });
 }
@@ -217,6 +224,9 @@ export function stepMonde(state, dt) {
     // un monstre rentre chez lui tout droit : si un mur l'arrête, on l'y remet, sinon il resterait coincé et une quête avec lui
     if (w.mode !== 'return') w.rentre = 0;
     else if ((w.rentre = (w.rentre || 0) + t) > (loin2(h, w) > 18 ** 2 ? MONDE.rentre : MONDE.rentre * 2) || !state.map.ouvert(w.x, w.z)) { w.x = w.homeX; w.z = w.homeZ; w.rentre = 0; }
+    // Aubin Vaur, une fois arrêté, est assis près du feu : il ne revient pas se battre dans la cour (voir `jusqua` dans les meutes)
+    const fin = w.meute?.jusqua;
+    if (fin && (state.quetes.faites.includes(fin) || (w.mode !== 'dead' && estPrete(state, fin)))) w.parti = true;
     if (w.rang !== 'elite' || !w.meute?.nom) continue;
     if (w.mode === 'dead') m.rares[w.meute.nom] = false;
     else if (!m.rares[w.meute.nom] && loin2(h, w) < MONDE.rare ** 2) { m.rares[w.meute.nom] = true; emit(state, 'rare', { espece: w.espece, nom: w.nom, x: w.x, z: w.z }); }
@@ -254,10 +264,10 @@ export function interactionProche(state) {
     else if (h.hp < h.maxHp && !h.inCombat && state.veilleuses.includes(Z.id)) essaie(m, h, 'veilleuse', Z.veilleuse, P.veilleuse, 'Se réchauffer', Z.veilleuse.nom, Z.id);
     for (const p of Z.passages) essaie(m, h, 'passage', p, P.passage, 'Passer', p.nom, p.vers);
     const b = butinProche(state);
-    if (b && m.rang === 1) {
+    if (b) {
       const n = b.objets[0];
       if (m.procheNom !== n) { m.procheNom = n; m.procheTexte = b.objets.length > 1 ? `${b.objets.length} objets` : nomObjet(n); }
-      essaie(m, h, 'butin', b, Infinity, 'Ramasser', m.procheTexte);
+      essaie(m, h, 'butin', b, m.rang === 1 ? Infinity : P.butin, 'Ramasser', m.procheTexte);
     }
   }
   m.procheOk = m.rang < 1;
@@ -307,7 +317,7 @@ export function interagit(state) {
   }
   if (!state.monde.feu) { soigne(state); return { ok: true, type, id, repos: true }; }
   // le moment fort : la Veilleuse reprend feu
-  state.veilleuses.push(state.zone);
+  if (!state.veilleuses.includes(state.zone)) state.veilleuses.push(state.zone);      // une quête abandonnée après coup la fait rallumer
   soigne(state);
   emit(state, 'veilleuse', { zone: state.zone, nom: Z.veilleuse.nom, x: Z.veilleuse.x, z: Z.veilleuse.z });
   emit(state, 'lecture', { titre: Z.veilleuse.nom, texte: lecture(`veilleuse_${state.zone}`), veilleuse: true });
@@ -339,7 +349,7 @@ export function dialogue(state, pnj) {
   let repliques;
   if (attendu) {
     repliques = dit(state, QUETES[attendu.id].buts[attendu.but].repliques || []);
-    avanceLieu(state, 'parler', pnj);
+    avanceLieu(state, 'parler', pnj, attendu.id);          // une seule à la fois : deux quêtes l'attendent peut-être, et chacune a ses répliques
     rafraichit(state);
   }
   const q = quetesDuPnj(state, pnj);

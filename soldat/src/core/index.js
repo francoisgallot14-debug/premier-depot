@@ -9,7 +9,7 @@ export {
 } from './game.js';
 export { CLASSES, SPECIALISATIONS, SORTS_RODEUR, SORTS_MAGE } from './classes.js';
 export {
-  TALENTS, ETAGES, talentsDe, etatTalent, prendTalent, rendTalents, choisisSpe, pointsDepenses, pointsRequis, auRefuge,
+  TALENTS, ETAGES, talentsDe, etatTalent, prendTalent, rendTalents, choisisSpe, pointsDepenses, pointsRequis, auRefuge, poursuivi,
 } from './talents.js';
 export { BESTIAIRE, especesDe } from './bestiaire.js';
 export {

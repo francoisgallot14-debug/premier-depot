@@ -296,9 +296,12 @@ describe('les 54 talents', () => {
     assert.equal(R.prendTalent(s, 'bois_double').code, 'talent_plein');
     assert.equal(s.hero.points, 11);
     assert.ok(R.prendTalent(s, 'eclats').ok);
-    s.hero.inCombat = true;
+    // le combat dure encore quelques secondes après le dernier coup : seul un monstre qui nous poursuit empêche de relire ses talents
+    const loup = { mode: 'chase' };
+    s.hero.inCombat = true; s.mobs.push(loup);
     assert.equal(R.rendTalents(s).code, 'en_combat');
-    s.hero.inCombat = false;
+    assert.equal(R.prendTalent(s, 'pied_ferme').code, 'en_combat');
+    loup.mode = 'dead';
     assert.ok(R.rendTalents(s).ok);
     assert.deepEqual(s.hero.talents, {});
     assert.equal(s.hero.points, 14);

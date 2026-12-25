@@ -6,8 +6,9 @@ import { sceneryMaterial } from '../materials.js';
 /**
  * detail : texture grainDecor. wind : balancement (m). fade : s'efface devant le soldat.
  * neige : 0 ou 1. pose : accessoires déjà placés dans le monde (pas des instances). voile : part de brume (1 = normale), pour voir de loin.
+ * creux : ses murs disparaissent vus de l'intérieur (la caméra peut se trouver dans la tour) ; étoffes et métal gardent leurs deux faces.
  */
-export function matiereDecor(detail, { wind = 0, fade = true, neige = 0, pose = false, voile = 1, ...reste } = {}) {
+export function matiereDecor(detail, { wind = 0, fade = true, neige = 0, pose = false, voile = 1, creux = false, ...reste } = {}) {
   const m = sceneryMaterial({ wind, fade, sway: true, ...reste });
   const base = m.onBeforeCompile;
   m.onBeforeCompile = (s) => {
@@ -33,11 +34,12 @@ export function matiereDecor(detail, { wind = 0, fade = true, neige = 0, pose = 
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\n${voile < 1 ? `#define PEU_DE_BRUME ${voile.toFixed(3)}\n` : ''}uniform sampler2D uDetail; varying vec3 vUvk; varying float vCache;`)
       .replace('#include <map_fragment>', `
+        ${creux ? 'if (!gl_FrontFacing && (abs(vUvk.z - 3.0) < 0.5 || vUvk.z > 4.5)) discard;   // la pierre, le mortier, les fenêtres' : ''}
         ${fade ? `if (vUvk.z < 0.5) {   // le feuillage tout près de l'œil s'efface largement
           float pres = distance(vWorldP, uEye);
           if ((1.0 - smoothstep(3.4, 5.6, pres)) * uFade > dither4(gl_FragCoord.xy)) discard;
         }
-        if (vCache * uFade * 0.8 > dither4(gl_FragCoord.xy)) discard;` : ''}
+        if (vCache * uFade * 0.97 > dither4(gl_FragCoord.xy)) discard;` : ''}
         vec4 tx = texture2D(uDetail, vUvk.xy);
         float grain = vUvk.z < 0.5 ? tx.r : vUvk.z < 1.5 ? tx.g : vUvk.z < 2.5 ? tx.b : vUvk.z < 3.5 ? tx.a : 0.5;
         diffuseColor.rgb *= vUvk.z > 1.5 && vUvk.z < 2.5 ? vec3(grain * 1.3) : mix(vec3(0.42, 0.50, 0.58), vec3(1.62, 1.52, 1.36), grain);`)
@@ -59,6 +61,6 @@ export function matiereDecor(detail, { wind = 0, fade = true, neige = 0, pose = 
         #include <opaque_fragment>`);
   };
   const cle = m.customProgramCacheKey();
-  m.customProgramCacheKey = () => `${cle}-decor-${neige}-${pose ? 1 : 0}-${voile}`;
+  m.customProgramCacheKey = () => `${cle}-decor-${neige}-${pose ? 1 : 0}-${voile}-${creux ? 1 : 0}`;
   return m;
 }

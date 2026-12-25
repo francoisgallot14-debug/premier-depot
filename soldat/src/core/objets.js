@@ -375,15 +375,15 @@ export function tireObjet(state, { niveau = 1, rarete = 'commun', emplacement = 
 export function donneObjet(state, objet) {
   if (!objet) return { ok: false };
   if (state.sac.length < SAC.places) { state.sac.push(objet); return { ok: true, objet, auSol: false }; }
-  pose(state, state.hero, [objet], null);
+  pose(state, state.hero, [objet], null).garde = true;               // celui-là attend le temps qu'il faut
   return { ok: true, objet, auSol: true };
 }
 
-/** Une place libre à côté du corps : ni dans un arbre, ni dans un rocher, ni sur un autre butin. */
+/** Une place libre à côté du corps : ni dans un arbre, ni dans un rocher, ni sur un autre butin, ni aux pieds de quelqu'un. */
 function placeLibre(state, corps) {
   const { map, butins } = state, r = BUTIN.marge, tour = state.rngButin.range(0, Math.PI * 2);
   const libre = (x, z) => {
-    let ok = Math.hypot(x, z) <= map.radius - r && butins.every((b) => Math.hypot(b.x - x, b.z - z) > 2 * r);
+    let ok = Math.hypot(x, z) <= map.radius - r && butins.every((b) => Math.hypot(b.x - x, b.z - z) > 2 * r) && !state.pnj?.some((p) => Math.hypot(p.x - x, p.z - z) < BUTIN.gens);
     map.forNear(x, z, r + 1.5, (o) => { if (Math.hypot(o.x - x, o.z - z) < o.r + r) ok = false; });
     return ok;
   };
@@ -420,8 +420,24 @@ export function laisseButin(state, mob, table) {
 /** Le temps passe pour les butins au sol. */
 export function stepButins(state, dt) {
   for (let i = state.butins.length - 1; i >= 0; i--) {
-    if ((state.butins[i].t += dt) >= BUTIN.duree) state.butins.splice(i, 1);
+    if ((state.butins[i].t += dt) >= BUTIN.duree && !state.butins[i].garde) state.butins.splice(i, 1);
   }
+}
+
+/** Ce qui est posé au sol, pour la sauvegarde : fermer le jeu ne fait rien perdre. S'il y en a trop, d'abord ce qui attend (`garde`), puis le plus récent. */
+export const noteButins = (butins) => butins.filter((b) => b.objets.length).sort((a, b) => !!b.garde - !!a.garde || b.id - a.id).slice(0, BUTIN.gardes).sort((a, b) => a.id - b.id).map(({ x, z, t, garde, objets }) => ({
+  x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, t: Math.round(t), garde: !!garde, objets: objets.map(({ base, score, rarete }) => ({ base, score, rarete })),
+}));
+/** L'inverse : des butins venus d'une sauvegarde, avec des numéros neufs. Ce qui est illisible est laissé de côté. */
+export function relitButins(state, brut) {
+  const out = [];
+  for (const b of Array.isArray(brut) ? brut.slice(0, BUTIN.gardes) : []) {
+    if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.z) || !Array.isArray(b.objets)) continue;
+    const objets = b.objets.filter((o) => o && baseDe(o) && Number.isFinite(o.score) && Object.hasOwn(RARETES, String(o.rarete)))
+      .map((o) => nouvelObjet(state, o.base, Math.max(1, Math.min(9999, Math.round(o.score))), o.rarete));
+    if (objets.length) out.push({ id: state.prochainButin++, x: b.x, z: b.z, objets, t: Math.max(0, Number(b.t) || 0), garde: b.garde === true });
+  }
+  return out;
 }
 
 const distance = (state, b) => Math.hypot(b.x - state.hero.x, b.z - state.hero.z);

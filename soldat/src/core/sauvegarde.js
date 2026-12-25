@@ -18,7 +18,7 @@ export const VERSION_SAUVEGARDE = 2;
 /** Partie → texte à garder. */
 export function sauve(state) {
   const { perso, equipement, sac, prochainUid, zone, hero } = state, { classe, spe, niveau, xp, talents } = hero;
-  // exporteMonde : quetes, coffres, caches, decouvertes, veilleuses (voir monde.js)
+  // exporteMonde : quetes, coffres, caches, decouvertes, veilleuses, butins (voir monde.js)
   return JSON.stringify({ jeu: 'petit-soldat', version: VERSION_SAUVEGARDE, perso, classe, spe, niveau, xp, talents, zone, equipement, sac, prochainUid, ...exporteMonde(state) });
 }
 
@@ -36,14 +36,14 @@ export function charge(texte) {
   const v1 = lu.version === 1, classe = v1 ? 'soldat' : classeValide(lu.classe);
   const niveau = !v1 && Number.isFinite(lu.niveau) ? Math.max(1, Math.min(PROGRESSION.niveauMax, Math.floor(lu.niveau))) : 1;
   const spe = niveau >= PROGRESSION.niveauSpe ? speValide(lu.spe, classe) : null;
-  const { quetes, coffres, caches, decouvertes, veilleuses } = v1 ? {} : lu;   // vérifiés par initMonde, qui sait ce qui existe
+  const { quetes, coffres, caches, decouvertes, veilleuses, butins } = v1 ? {} : lu;   // vérifiés par initMonde, qui sait ce qui existe
   return {
     perso: valide(lu.perso), classe, spe, niveau,
     xp: !v1 && Number.isFinite(lu.xp) ? Math.max(0, Math.min(Math.max(0, XP_NIVEAUX[niveau] - 1), Math.floor(lu.xp))) : 0,
     talents: v1 ? {} : rangeTalents(lu.talents, classe, spe, niveau),
     zone: !v1 && typeof lu.zone === 'string' && Object.hasOwn(ZONES, lu.zone) ? lu.zone : 'foret',
     ...rangeEquipement({ ...lu, classe }),
-    quetes, coffres, caches, decouvertes, veilleuses,
+    quetes, coffres, caches, decouvertes, veilleuses, butins,
   };
 }
 

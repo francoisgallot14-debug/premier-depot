@@ -54,12 +54,15 @@ export function createFiche(root, on) {
   section.append(tete, corps, sac, etiquette);
 
   let tri = 'recent', range = [], vu = null, vuPar = '', choisi = null, lu = null;
+  const demandes = new WeakMap();        // la dernière demande de chaque case : une réponse en retard ne compte plus
   const image = (img, o) => {
     const cle = `${o.base}|${o.rarete || ''}`;
     if (img.dataset.cle === cle) return;
     img.dataset.cle = cle;
+    const moi = {};
+    demandes.set(img, moi);
     img.classList.remove('p-la');
-    Promise.resolve(on.image?.(o)).then((url) => { if (url && img.dataset.cle === cle) { img.src = url; img.classList.add('p-la'); } }).catch(() => {});
+    Promise.resolve(on.image?.(o)).then((url) => { if (url && img.dataset.cle === cle && demandes.get(img) === moi) { img.src = url; img.classList.add('p-la'); } }).catch(() => { if (demandes.get(img) === moi) img.dataset.cle = ''; });      // ratée : on pourra la redemander
   };
   /** Pourquoi cette classe ne peut pas porter cet objet, ou null. */
   const interdit = (o) => (peutPorter(lu.classe, o) ? null : `Réservé ${baseDe(o).classes.map((c) => `au ${CLASSES[c].nom.toLowerCase()}`).join(' et ')}`);
@@ -199,6 +202,11 @@ export function createFiche(root, on) {
     ouvre() { rafraichis(); ferme(); poches.scrollTop = 0; ecran.ouvre(); },
     ferme: referme,
     rafraichis() { if (ecran.ouvert) { rafraichis(); if (typeof choisi === 'number' && !range.some((o) => o.uid === choisi)) ferme(); } },
+    /** La carte graphique a perdu ses images : redemande celles qui manquent. */
+    images() {
+      for (const img of section.querySelectorAll('img[data-cle]:not(.p-la)')) img.dataset.cle = '';
+      if (ecran.ouvert) rafraichis();
+    },
     zone: () => rectangle(vitrine),
     retour,
     get ouvert() { return ecran.ouvert; },

@@ -255,7 +255,7 @@ export function stepMob(state, w, dt) {
       w.hp = Math.min(w.maxHp, w.hp + w.maxHp * f.regenRetour * dt);
       if (w.renfort && w.modeT <= 0) { part(state, w); break; }
       CHEZ_LUI.x = w.homeX; CHEZ_LUI.z = w.homeZ;
-      if (walk(state, w, CHEZ_LUI, f.vitesseRetour, 8, dt) < 2.2) {
+      if (walk(state, w, CHEZ_LUI, f.vitesseRetour, 8, dt) < 2.2 && !w.renfort) {          // un renfort ne s'installe jamais chez son chef : il s'en va
         w.mode = 'idle'; w.modeT = 2; w.speed = 0; w.hp = w.maxHp;
         w.phase = 0; w.entree = null; w.releve = false;
       }

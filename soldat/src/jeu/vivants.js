@@ -2,7 +2,7 @@
 // Une vue par monstre de state.mobs et par personnage de state.pnj. Les plus proches bougent à chaque image,
 // les autres une image sur deux ou trois ; au loin, plus de contour ni d'ombre ; dans la brume, plus rien.
 import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
-import { BESTIAIRE } from '../core/index.js';
+import { BESTIAIRE, getTarget } from '../core/index.js';
 import { createBete, estBete, prepareBetes } from '../render/betes/index.js';
 import { gabarit } from '../render/betes/especes.js';
 import { createEnnemi, createHabitant } from '../render/figurant.js';
@@ -30,6 +30,8 @@ function habille(vue, v, n = 0) {
 }
 
 const VOILE = 0.62;                  // ce qu'on enlève d'un géant qui se met entre la caméra et nous
+const VOILE_HEROS = 0.42;            // et du héros quand il cache celui qu'il combat : le joueur garde sa caméra, et voit sa cible à travers lui
+const doux = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Chaque matière d'un personnage a sa propre disparition (la mort) : on y ajoute la nôtre, sans la toucher. → { k } à régler. */
 function voilable(group) {
   const voile = { k: 0 }, vues = new Set();
@@ -45,7 +47,9 @@ function voilable(group) {
   return voile;
 }
 
-export function createVivants(scene) {
+/** @param {object} [heros] ce que rend createHero() : lui aussi se voile */
+export function createVivants(scene, heros = null) {
+  const voileHeros = heros && voilable(heros.group);
   const vues = new Map(), rang = [];          // rang : les mêmes vues, de la plus proche à la plus loin
   const gens = new Map();
   const champ = new Frustum(), vp = new Matrix4(), boule = new Sphere(new Vector3(), 1);
@@ -93,6 +97,15 @@ export function createVivants(scene) {
       && oeil.y + ((yh + 0.7 - oeil.y) * a) / l < y + v.haut + 0.15;
     const but = cache ? VOILE : 0, k = v.voile.k;
     if (k !== but) v.voile.k = Math.abs(but - k) < 0.01 ? but : k + (but - k) * Math.min(1, dt * 9);
+  }
+
+  /** À quel point le héros cache le buste de sa cible, vu d'ici (0 à 1). */
+  function masque(h, yh, cible, map, oeil) {
+    if (!cible || cible.mode === 'dead' || !h.alive) return 0;
+    const dx = cible.x - oeil.x, dz = cible.z - oeil.z, l = Math.hypot(dx, dz) || 1, a = ((h.x - oeil.x) * dx + (h.z - oeil.z) * dz) / l;      // a : à combien de mètres il est devant l'œil
+    if (a <= 0 || a > l - 0.3 || l - a > 12) return 0;
+    const v = vues.get(cible.id), but = map.height(cible.x, cible.z) + (cible.haut || 0) + (v ? v.haut : 1) * 0.6, y = oeil.y + ((but - oeil.y) * a) / l - yh;
+    return (1 - doux(0.4, 0.85, Math.abs((h.x - oeil.x) * dz - (h.z - oeil.z) * dx) / l)) * (1 - doux(1.5, 2, y));
   }
 
   function dansLeChamp(x, y, z, r) {
@@ -144,6 +157,10 @@ export function createVivants(scene) {
         if (chaque > 1 && (image + m.id) % chaque) continue;
         v.v.update(Math.min(0.1, v.retard), m, state);
         v.retard = 0;
+      }
+      if (voileHeros) {
+        const but = VOILE_HEROS * masque(h, yh, getTarget(state), map, camera.position), k = voileHeros.k;
+        if (k !== but) voileHeros.k = Math.abs(but - k) < 0.01 ? but : k + (but - k) * Math.min(1, dt * 6);
       }
       for (const g of gens.values()) {
         g.d = Math.hypot(g.x - h.x, g.z - h.z);

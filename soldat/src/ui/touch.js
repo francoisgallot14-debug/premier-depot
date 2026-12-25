@@ -28,6 +28,7 @@ const PAGES = { i: 'sac', j: 'journal', m: 'carte', t: 'talents' };
 const DEFILE = '.menu, .defile, .pe, .carte-legende, .talent-detail, .journal-corps';
 
 /**
+ * Un bouton marqué `data-traverse` (une quête suivie) répond lui-même au toucher bref ; un doigt qui glisse dessus compte comme sur la surface.
  * @param {HTMLElement} surface élément plein écran sous l'interface (le canvas)
  * @param {{
  *   stickZone?: (x:number, y:number, pointerType:string) => 'gauche'|'droite'|null,
@@ -134,13 +135,14 @@ export function createTouch(surface, on = {}) {
     if (regarde && !cams.length) { regarde = false; on.onDragEnd?.(); }   // plus aucun doigt, quel que soit celui qui avait glissé
   }
 
-  function pose(e) {
+  /** `bouton` : le doigt s'est posé sur un bouton qu'on traverse ; il ne vise personne. */
+  function pose(e, bouton = false) {
     if (!actif || doigts.has(e.pointerId)) return;
     if (e.pointerType === 'mouse' && e.button > 2) return;
     bloque(e);
     if (!document.hasFocus()) window.focus();     // dans un cadre : sans ça, le clavier ne revient pas
-    const p = { id: e.pointerId, type: e.pointerType, role: 'cam', x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: e.timeStamp, loin: 0, glisse: false };
-    p.vu = on.onPress?.(p.x, p.y);
+    const p = { id: e.pointerId, type: e.pointerType, role: 'cam', x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t0: e.timeStamp, loin: 0, glisse: false, bouton };
+    if (!bouton) p.vu = on.onPress?.(p.x, p.y);
     const cote = e.button === 2 ? null : on.stickZone?.(p.x, p.y, p.type);
     if (cote && !manches[cote].doigt) prendsManche(p, cote, p.x, p.y);
     else {
@@ -148,7 +150,7 @@ export function createTouch(surface, on = {}) {
       if (cams.length === 2) { ecart0 = ecart(); pince = 0; }
     }
     doigts.set(p.id, p);
-    try { surface.setPointerCapture(p.id); } catch { /* pointeur simulé */ }
+    if (!bouton) try { surface.setPointerCapture(p.id); } catch { /* pointeur simulé */ }
   }
 
   function suit(e) {
@@ -188,7 +190,7 @@ export function createTouch(surface, on = {}) {
     if (!p) return;
     doigts.delete(id);
     if (p.role === 'cam') retireCam(p); else lacheManche(p.role);
-    if (net && t - p.t0 < T.tapMs && p.loin < T.tapPx) on.onTap?.(p.x, p.y, p.vu);
+    if (net && !p.bouton && t - p.t0 < T.tapMs && p.loin < T.tapPx) on.onTap?.(p.x, p.y, p.vu);
   }
   function lacheTout() {
     attentes.clear();
@@ -196,7 +198,8 @@ export function createTouch(surface, on = {}) {
     if (clavier.size) { clavier.clear(); lisClavier(); }
   }
 
-  ecoute(surface, 'pointerdown', pose);
+  ecoute(surface, 'pointerdown', (e) => pose(e));
+  ecoute(document, 'pointerdown', (e) => { if (e.pointerType !== 'mouse' && e.target.closest?.('[data-traverse]')) pose(e, true); });
   ecoute(window, 'pointermove', suit);
   ecoute(window, 'pointerup', (e) => { attentes.delete(e.pointerId); suit(e); leve(e.pointerId, true, e.timeStamp); });
   ecoute(window, 'pointercancel', (e) => { attentes.delete(e.pointerId); leve(e.pointerId, false, 0); });
@@ -220,7 +223,8 @@ export function createTouch(surface, on = {}) {
   surface.style.touchAction = 'none';
   ecoute(document, 'touchmove', (e) => { if (!e.target.closest?.(DEFILE)) bloque(e); }, { passive: false });
   ecoute(surface, 'touchstart', bloque, { passive: false });
-  for (const t of ['contextmenu', 'dblclick', 'selectstart', 'dragstart', 'gesturestart']) ecoute(document, t, bloque);
+  // sauf dans un cadre de texte : sans l'appui long, impossible d'y copier ou d'y coller sa partie
+  for (const t of ['contextmenu', 'dblclick', 'selectstart', 'dragstart', 'gesturestart']) ecoute(document, t, (e) => { if (!e.target.closest?.('input, textarea')) bloque(e); });
 
   // ───────── ordinateur ─────────
   ecoute(surface, 'wheel', (e) => {

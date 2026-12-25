@@ -22,19 +22,21 @@ function estAllume(state, id) {
 /**
  * @param {object} stage ce que rend createStage()
  * @param {{ heros: object, overlay: HTMLElement, qualite: string, souffle: () => Promise<void> }} o
+ *   camera : la hauteur et le rapprochement que le joueur avait choisis (voir reglages dans camera.js) ; ils passent d'une zone à l'autre
  *   souffle : laisse le navigateur afficher la page entre deux étapes lourdes
  */
-export function createMonde(stage, { heros, overlay, qualite, souffle }) {
-  const { scene } = stage, vivants = createVivants(scene), marqueurs = createMarqueurs(scene);
+export function createMonde(stage, { heros, overlay, qualite, souffle, camera = null }) {
+  const { scene } = stage, vivants = createVivants(scene, heros), marqueurs = createMarqueurs(scene);
   let decor = null, fx = null, butins = null, cam = null, lent = 0, ouverte = null;    // les effets, eux, servent à toutes les zones
   const refs = { hero: heros, wolf: vivants.vue };
   let enParole = null;            // la dernière personne à qui le joueur s'est adressé
 
   function ferme() {
+    if (cam) camera = cam.reglages;
     vivants.vide();
     marqueurs.debut(); marqueurs.fini();
     if (!decor) return;
-    fx.clear(); butins.dispose();
+    fx?.clear(); butins?.dispose();          // absents si la zone n'avait pas fini de naître (image perdue en route)
     scene.remove(decor.group); decor.dispose();
     decor = butins = cam = ouverte = null;
   }
@@ -57,7 +59,7 @@ export function createMonde(stage, { heros, overlay, qualite, souffle }) {
     vivants.synchroniseGens(state);
     butins = createButins(scene, state.map);
     if (fx) fx.setMap(state.map); else fx = createFx(scene, { map: state.map, quality: qualite, overlay });
-    cam = createCameraRig(stage.camera, state.map);
+    cam = createCameraRig(stage.camera, state.map).reprend(camera);
     cam.snap(state);
     lent = 0; ouverte = state;
     await note('reste');
@@ -80,7 +82,7 @@ export function createMonde(stage, { heros, overlay, qualite, souffle }) {
 
   return {
     ouvre, ferme, vivants,
-    get cam() { return cam; }, get fx() { return fx; }, get decor() { return decor; }, get butins() { return butins; }, get etat() { return ouverte; },
+    get cam() { return cam; }, get camera() { return cam ? cam.reglages : camera; }, get fx() { return fx; }, get decor() { return decor; }, get butins() { return butins; }, get etat() { return ouverte; },
     onEvent(e, state) {
       if (e.type === 'dialogue') enParole = e.pnj;
       else if (e.type === 'lecture') enParole = null;      // une inscription : plus personne à regarder

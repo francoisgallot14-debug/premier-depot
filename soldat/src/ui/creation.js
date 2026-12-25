@@ -4,9 +4,12 @@ import { RUBRIQUES, RACES, personnageParDefaut, valide, hasard, nettoieNom } fro
 import { createRng } from '../core/rng.js';
 import { PROGRESSION } from '../core/data.js';
 import { CLASSES, SPECIALISATIONS } from '../core/classes.js';
+import { resteABas } from './menu.js';
 import { ecusson, creeEcran, creeVitrine, rectangle, el, bouton, dessin, nomme, dis } from './titre.js';
 
 const CADRES = { genre: 'corps', carrure: 'corps', race: 'corps' };   // tout le reste se regarde de près
+const EN_TETE = ['genre', 'cheveux', 'barbe'];       // ce qu'on vient changer d'abord ; les autres onglets suivent, dans l'ordre de perso.js
+const COIFFURES = { homme: 'ebouriffes', femme: 'mi_longs' };        // la coiffure proposée avec chaque genre, tant qu'on n'en a pas choisi une
 const ARMES = { epee: 'Une épée', arc: 'Un arc', baton: 'Un bâton' };
 const NOMS = {
   homme: ['Alaric', 'Aubert', 'Bastien', 'Colin', 'Edern', 'Gauvin', 'Hugon', 'Josselin', 'Lubin', 'Merlin', 'Odon', 'Perrin', 'Robin', 'Thibaut', 'Yvain'],
@@ -38,7 +41,7 @@ export function createCreation(root, on) {
   ecran.section.append(el('div', 'p-scene', vitrine, el('div', 'p-entete', retour, titre, plaque, de), oeil), cuir);
 
   let perso = personnageParDefaut(), classe = 'soldat', etape = 'classe', premier = true;
-  let groupes = [], groupe = null, deLoin = false, cadreActuel = '', nomDonne = false;
+  let groupes = [], groupe = null, deLoin = false, cadreActuel = '', nomDonne = false, coiffe = false, veille = null;
   const rng = createRng((Date.now() ^ (Math.random() * 2 ** 31)) >>> 0);
 
   const change = () => on.surChange?.({ ...perso }, classe);
@@ -75,16 +78,18 @@ export function createCreation(root, on) {
   }
 
   // ───────── 2. L'apparence ─────────
-  /** Les onglets. Une couleur se range avec sa forme : « couleurYeux » dans « yeux ». */
+  /** Les onglets. Une couleur se range avec sa forme (« couleurYeux » dans « yeux »), la carrure avec le genre. */
   function faitGroupes() {
     const options = RACES[perso.race].options, races = Object.values(RACES);
     groupes = races.length > 1 ? [{ id: 'race', nom: 'Race', rubriques: [{ id: 'race', nom: 'Race', liste: races }] }] : [];
     for (const r of RUBRIQUES) {
       const liste = options[r.id];
       if (!liste || liste.length < 2) continue;
-      const m = /^couleur(.)(.*)/.exec(r.id), mere = m && groupes.find((g) => g.id === m[1].toLowerCase() + m[2]);
+      const m = /^couleur(.)(.*)/.exec(r.id), mere = groupes.find((g) => g.id === (m ? m[1].toLowerCase() + m[2] : r.id === 'carrure' && 'genre'));
       if (mere) mere.rubriques.push({ ...r, liste }); else groupes.push({ id: r.id, nom: r.nom, rubriques: [{ ...r, liste }] });
     }
+    const rang = (g) => (g.id === 'race' ? -1 : EN_TETE.includes(g.id) ? EN_TETE.indexOf(g.id) : EN_TETE.length);
+    groupes.sort((a, b) => rang(a) - rang(b));
     groupe = groupes.find((g) => g.id === groupe?.id) || groupes[0];
   }
   function montreApparence() {
@@ -97,12 +102,20 @@ export function createCreation(root, on) {
       return b;
     });
     rail.append(...onglets);
+    // il y a plus d'onglets que de place : une flèche au bord mène aux suivants, et s'efface au bout
+    const fleches = [[-1, 'Onglets précédents'], [1, 'Onglets suivants']].map(([s, mot]) => nomme(bouton(`p-fleche p-${s < 0 ? 'avant' : 'apres'}`, () => rail.scrollBy({ left: s * rail.clientWidth * 0.7, behavior: 'smooth' }), dessin('', s < 0 ? FLECHE : FLECHE_DROITE)), mot));
+    const bords = () => { const x = rail.scrollLeft, reste = rail.scrollWidth - rail.clientWidth - x; fleches[0].hidden = x < 8; fleches[1].hidden = reste < 8; rail.classList.toggle('p-suit', x >= 8); rail.classList.toggle('p-continue', reste >= 8); };
+    rail.addEventListener('scroll', bords, { passive: true });
+    veille?.disconnect();
+    veille = new ResizeObserver(() => { bords(); resteABas(choix); });
+    veille.observe(rail); veille.observe(choix);
     function peint() {
       groupes.forEach((g, i) => onglets[i].setAttribute('aria-selected', g === groupe));
       auMilieu(rail, onglets[groupes.indexOf(groupe)]);
       choix.replaceChildren(...groupe.rubriques.flatMap(liste));
       choix.scrollTop = 0;
       choix.querySelectorAll('.p-couleurs').forEach((c) => auMilieu(c, c.querySelector('[aria-checked=true]'), true));
+      resteABas(choix);
       cadre();
     }
     function liste(r) {
@@ -122,17 +135,20 @@ export function createCreation(root, on) {
       });
       function prend(c) {
         if (perso[r.id] === c.id) return;
-        perso = valide({ ...perso, [r.id]: c.id, nom: perso.nom });
+        if (r.id === 'cheveux') coiffe = true;
+        const coiffure = r.id === 'genre' && !coiffe && COIFFURES[c.id] ? { cheveux: COIFFURES[c.id] } : null;
+        perso = valide({ ...perso, ...coiffure, [r.id]: c.id, nom: perso.nom });
         change();
         if (r.id === 'race') montreApparence(); else marque();
       }
       marque();
       boite.append(...boutons);
-      // le titre ne sert que pour nommer la couleur choisie : l'onglet dit déjà le reste
-      return dit ? [el('p', 'p-legende', `${r.nom} `, dit), boite] : [boite];
+      // un titre pour nommer la couleur choisie, ou une seconde liste ; pour la première, l'onglet dit déjà tout
+      return dit || r !== groupe.rubriques[0] ? [el('p', 'p-legende', `${r.nom} `, dit || ''), boite] : [boite];
     }
-    feuille.replaceChildren(rail, choix);
+    feuille.replaceChildren(el('div', 'p-onglets', rail, ...fleches), choix);
     peint();
+    bords();
   }
 
   // ───────── Avancer, reculer ─────────
@@ -162,6 +178,7 @@ export function createCreation(root, on) {
   }
   function tire() {
     const garde = perso.race;
+    coiffe = true;
     perso = valide({ ...hasard(rng, perso.nom), race: garde });
     // un nom proposé au passage, tant que le joueur n'a pas écrit le sien
     if (!nomDonne) nom.value = rng.pick(NOMS[perso.genre] || NOMS.homme);
@@ -181,7 +198,7 @@ export function createCreation(root, on) {
       premier = neuf;
       groupe = null;
       cadreActuel = '';
-      nomDonne = !neuf;
+      nomDonne = coiffe = !neuf;
       nom.value = neuf ? '' : perso.nom;
       ecran.ouvre();
       change();
@@ -192,7 +209,7 @@ export function createCreation(root, on) {
     /** Bouton « retour » du téléphone. */
     retour() { recule(); return true; },
     get ouvert() { return ecran.ouvert; },
-    dispose: ecran.dispose,
+    dispose() { veille?.disconnect(); ecran.dispose(); },
   };
 }
 
@@ -204,6 +221,7 @@ const clarte = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16
 
 const trait = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const FLECHE = trait('M14.5 5L7.5 12L14.5 19');
+const FLECHE_DROITE = trait('M9.5 5L16.5 12L9.5 19');
 const COCHE = trait('M5.5 12.5L10 17L18.5 7.5');
 const LOUPE = trait('M10.5 4.5A6 6 0 1 1 10.5 16.5A6 6 0 0 1 10.5 4.5ZM15 15L20 20');
 const PLUME = trait('M4 20L8.5 19L19.5 8L16 4.5L5 15.5ZM13.5 7L17 10.5');

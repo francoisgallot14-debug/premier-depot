@@ -31,7 +31,27 @@ export { oriente, pose, POSES } from './poses.js';
 
 let banque = null, attente = null;
 /** Lit la banque. À appeler une fois au démarrage ; les appels suivants rendent la même promesse. */
-export const chargeHumains = (o) => (attente ||= litBanque(o).then((b) => { for (const g of ['homme', 'femme']) HAUT_JUPE[g] = b.pieces[g]['cousu/jupe'].pos.reduce((h, v, i) => (i % 3 === 1 && v > h ? v : h), 0) - 0.03; b.pieces.objets.fleche = enfuste(b.pieces.objets.fleche); return (banque = b); }));
+export const chargeHumains = (o) => (attente ||= litBanque(o).then((b) => { for (const g of ['homme', 'femme']) HAUT_JUPE[g] = assouplis(b, g).pos.reduce((h, v, i) => (i % 3 === 1 && v > h ? v : h), 0) - 0.03; b.pieces.objets.fleche = enfuste(b.pieces.objets.fleche); return (banque = b); }));
+/** L'arrière de la jupe suit le mollet qui se plie : sinon la botte traverse le tissu à chaque foulée. Et il a un peu plus d'ampleur.
+ *  Provisoire, posé par l'assemblage : si atelier/quaternius/couture.mjs fait ce travail, retirer cette fonction, sinon la correction s'applique deux fois. */
+function assouplis(b, g) {
+  const p = b.pieces[g]['cousu/jupe'], n = (nom) => b.os.findIndex((o) => o[0] === nom), [bassin, cg, cd, mg, md] = ['pelvis', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r'].map(n), genou = place(b, g, 'calf_l')[1], doux = (x, a, c) => { const t = Math.min(1, Math.max(0, (x - a) / (c - a))); return t * t * (3 - 2 * t); };
+  const poids = new Map();
+  for (let i = 0; i < p.n; i++) {
+    const x = p.pos[i * 3], y = p.pos[i * 3 + 1], z = p.pos[i * 3 + 2] + 0.035, r = Math.hypot(x, z) || 1, derriere = doux(-z / r, 0.05, 0.75), bas = doux(genou + 0.07 - y, 0, 0.22);
+    // la doublure n'a pas les mêmes points que l'endroit : on la rentre, sinon elle passe au travers
+    if (p.nor[i * 3] * x + p.nor[i * 3 + 2] * z < 0) { const d = (0.022 * doux(genou + 0.45 - y, 0, 0.2) + 0.05 * bas) / r; p.pos[i * 3] -= x * d; p.pos[i * 3 + 2] -= z * d; }
+    if (!(derriere * bas > 0)) continue;
+    let gauche = 0, droite = 0, reste = 0; for (let k = 0; k < 4; k++) { const o = p.si[i * 4 + k], w = p.sw[i * 4 + k]; if (o === cg || o === mg) gauche += w; else if (o === cd || o === md) droite += w; else reste += w; }
+    let avant = 0; for (let k = 0; k < 4; k++) if (p.si[i * 4 + k] === mg || p.si[i * 4 + k] === md) avant += p.sw[i * 4 + k];
+    const m = Math.max(avant / (gauche + droite || 1), 0.92 * derriere * bas);
+    poids.clear(); poids.set(cg, gauche * (1 - m)); poids.set(mg, gauche * m); poids.set(cd, droite * (1 - m)); poids.set(md, droite * m); poids.set(bassin, reste);
+    const l = [...poids].sort((a, c) => c[1] - a[1]).slice(0, 4), total = l.reduce((s, e) => s + e[1], 0); let somme = 0;
+    for (let k = 3; k >= 0; k--) { const w = k ? Math.round((l[k][1] / total) * 255) : 255 - somme; somme += w; p.si[i * 4 + k] = l[k][0]; p.sw[i * 4 + k] = w; }
+    p.pos[i * 3 + 2] -= 0.045 * derriere * bas;
+  }
+  return p;
+}
 /** La flèche de la banque n'a que sa pointe et ses plumes : on lui met un fût (quatre faces), et des plumes claires comme au carquois. */
 function enfuste(p) {
   const n = p.n, plus = (a, k, f) => { const r = new a.constructor(a.length + 8 * k); r.set(a); for (let i = 0; i < 8; i++) for (let q = 0; q < k; q++) r[a.length + i * k + q] = f(i, q); return r; };
@@ -92,11 +112,13 @@ function compose(M, perso, equipement, leger) {
   for (const n of T.pieds.p) met(n, R.pieds);
   // mains : nues, gantées ou en mitaines ; pas de brassards sous des manches larges
   const I0 = place(banque, g, 'index_01_l'), mains = (T.mains?.p || ['mains:peau']).filter((n) => !large || !/brassards|gantelets/.test(n)); for (const n of mains) { const [nom, c] = n.split(':'); met(nom, c === 'peau' ? R.peau : R.mains, c === 'gant' ? { gonfle: 0.0014 } : nom === 'mitaines' ? { gonfle: 0.002 } : nom === 'doigts' ? { sans: (P, i) => Math.abs(P[i]) < I0[0] + 0.02 && P[i + 2] < I0[2] + 0.018 } : null); } if (!mains.includes('brassards')) met('poignets', mains.includes('mains:gant') ? R.mains : R.peau, mains.includes('mains:gant') ? { gonfle: 0.0014 } : null);
-  for (const e of ['taille', 'epaules', 'cou', 'dos']) if (T[e]) for (const n of T[e].p) met(n, R[e]);
+  const etole = T.epaules?.p.includes('cousu/mantelet') ? SOUS_ETOLE[g] : null;       // une étole couvre le haut de la cape : on ne le dessine pas, il la traverserait
+  for (const e of ['taille', 'epaules', 'cou', 'dos']) if (T[e]) for (const n of T[e].p) met(n, R[e], etole && n.startsWith('cousu/cape/') ? { sans: etole, rentre: g === 'homme' ? 1.35 : 1.33 } : null);
   return { L, T };
 }
 const COL = { homme: { y: 1.594, z: -0.038, rx: 0.067, rz: 0.046, gorge: 0.043 }, femme: { y: 1.535, z: -0.043, rx: 0.059, rz: 0.046, gorge: 0.040 } };   // l'intérieur du col droit de la veste
 const HAUT_JUPE = { homme: 0, femme: 0 };   // sous le haut de la jupe, les basques de la veste ne servent plus (mesuré à la lecture)
+const SOUS_ETOLE = { homme: (P, i) => P[i + 1] > 1.41, femme: (P, i) => P[i + 1] > 1.4 };
 const SOUS_PLASTRON = { homme: { sans: (P, i) => P[i + 1] > 1.09 && P[i + 1] < 1.37 && Math.abs(P[i]) < 0.172 }, femme: { sans: (P, i) => P[i + 1] > 1.09 && P[i + 1] < 1.33 && Math.abs(P[i]) < 0.15 } };
 /** Sous un casque ou une capuche, l'arrière du crâne ne se voit jamais. */
 const DERRIERE = Object.fromEntries([['homme', 1.699], ['femme', 1.6565]].map(([g, y]) => [g, (P, i) => P[i + 1] > y + 0.055 || (P[i + 2] < -0.035 && P[i + 1] > y - 0.03)]));
@@ -113,7 +135,7 @@ export function createHumain({ perso, equipement = null, niveauDetail = 'heros' 
     /** Remet tous les os au repos (bras en croix). */
     remet: S.remet, serre: (cote, k) => mains[cote](k),
     habille({ perso: neuf = corps.perso, equipement: porte = corps.equipement } = {}) {
-      const P = valide(neuf), leger = niveauDetail !== 'heros'; corps.perso = P; corps.equipement = porte; corps.genre = P.genre;
+      const P = valide(neuf), leger = niveauDetail !== 'heros'; corps.perso = P; corps.equipement = porte; corps.robe = !!(porte?.torse && tenue(porte.torse.base)?.robe); corps.genre = P.genre;
       const { L, T } = compose(M, P, porte, leger); S.regle(P.genre, P.carrure); const R = S.repos, numero = (n) => banque.os.findIndex((o) => o[0] === n);
       // les objets tenus gardent leur vraie taille
       corps.arme = corps.bouclier = null; const tenu = { l: null, r: null };

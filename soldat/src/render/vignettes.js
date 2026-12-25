@@ -8,6 +8,7 @@
 // L'adresse est une image « data: » : rien à libérer, elle survit même si la carte graphique perd sa mémoire.
 import * as THREE from 'three';
 import { OBJETS } from '../core/objets.js';
+import { programmesPrets } from './attente.js';
 import { shared } from './materials.js';
 import { createHumain, pieceDe, pose } from './humains/index.js';
 import { creeLumiere, eclaire, lampes, vise } from './studio.js';
@@ -64,7 +65,7 @@ export function createVignettes(stage) {
   /** La première fois, la carte graphique prépare les matières de son côté : le jeu ne s'arrête pas pour l'attendre. */
   async function prepare(sorte, group, camera) {
     if (prets.has(sorte)) return; prets.add(sorte);
-    const ombres = renderer.shadowMap.enabled; scene.add(group); renderer.shadowMap.enabled = true; const p = renderer.compileAsync(scene, camera); renderer.shadowMap.enabled = ombres; scene.remove(group); await p;
+    const ombres = renderer.shadowMap.enabled; scene.add(group); renderer.shadowMap.enabled = true; renderer.compile(scene, camera); renderer.shadowMap.enabled = ombres; scene.remove(group); if (!await programmesPrets(renderer)) prets.delete(sorte);
   }
   /** Dessine le groupe dans la cible, sans toucher à la toile du jeu, puis lit les pixels sans attendre la carte graphique. */
   async function photo(group, camera, feu) {

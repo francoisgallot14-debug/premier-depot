@@ -69,7 +69,7 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
     const g = garde * garde * (3 - 2 * garde);
     lis(F.mise, g, P); lis(F.miseCourse, g, S);
     mele(P, S, RACINE, TORSE, bouge); meleHaut(P, S, max(course, bouge * (0.3 + 0.4 * g)));
-    marche.foulee(P, g, F.bras, J);
+    marche.foulee(P, g, F.bras, J, corps.robe);
     if (F.marche) F.marche(P, marche, g);
 
     // — Respirer, changer d'appui, regarder au loin de temps en temps —
