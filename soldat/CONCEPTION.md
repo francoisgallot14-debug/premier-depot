@@ -26,6 +26,7 @@ Cinq grands feux tiennent à distance la Blême, une brume froide qui vide ce qu
 - **Les quêtes** racontent l'histoire et donnent le plus d'expérience : combattre, rapporter un objet, chercher un lieu, parler, rallumer un feu.
   Celles qui comptent portent une flamme dorée ; une flamme bleue veut dire « c'est fait, viens me voir ».
 - **Un refuge par région** : personne n'y attaque. Un tableau y propose toujours un petit contrat.
+- **Un marchand par refuge** (Perrine, Isaure, Barnabé) : il achète ce que tu ne portes pas, contre des pièces, et vend de quoi manger.
 - **Des coffres** dans les recoins, et de rares cachettes qui changent de place. **Des chefs** qui annoncent leurs coups au sol : on en sort, ou on encaisse.
 - Le **journal**, la **carte** et la boussole disent où aller ; rien ne t'oblige à suivre l'ordre.
 
@@ -72,7 +73,7 @@ Tous les chiffres sont dans `src/core/data.js` et `src/core/classes.js`.
 - Si un loup te mord et que tu n'as pas de cible, il devient ta cible. Quand ta cible meurt, tu passes au loup suivant qui t'attaque.
 - Les PV ne remontent pas seuls : hors combat, on s'arrête et on mange un repas (60 % de la vie en 8 s), trouvé sur les monstres ou acheté au refuge. À 0 PV, on se relève au refuge, sans rien perdre.
 - Les monstres reviennent après un moment, jamais sous tes yeux.
-- Rien ne presse : pas de compte à rebours, pas de récompense du jour, pas de monnaie.
+- Rien ne presse : pas de compte à rebours, pas de récompense du jour, rien à acheter avec du vrai argent.
 
 ## Plus tard
 La suite de l'histoire (deux Veilleuses veillent encore), le son, d'autres peuples et d'autres classes.

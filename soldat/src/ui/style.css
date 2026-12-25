@@ -120,7 +120,7 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 /* un chef : une grande barre, dans son propre cadre */
 .cible[data-rang='chef'] { --jauge: calc(var(--chef) - 80px); }
 .ui { --chef: clamp(236px, calc(100vw - 464px - 2 * max(var(--sg), var(--sd))), 400px); }
-.ui.debout { --chef: min(calc(100vw - 27px), 440px); }
+.ui.debout { --chef: min(calc(100vw - 80px), 440px); }      /* sa croix s'arrête avant le sac et la carte */
 [data-rang='chef'] .portrait { width: 58px; height: 58px; }
 [data-rang='chef'] .jauge { height: 22px; border-color: #f0cc7c; border-bottom-color: #8a6022; box-shadow: 0 0 0 1.5px var(--encre), 0 0 0 3px #6b2018, 0 3px 6px 2px rgba(5, 15, 10, .45); }
 [data-rang='chef'] .nom { font-size: 21px; }
@@ -132,7 +132,7 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .sait .puce { display: flex; flex: none; height: 17px; gap: 0; font-size: 11px; background: #f0cf85; color: #3d2410; transform: translateY(-3px); box-shadow: 0 1px 3px rgba(5, 15, 10, .4); }
 .sait b { color: #1d6a2c; }
 .sait i { font-style: normal; } .sait i + i { display: none; }
-@media (max-width: 819px) and (orientation: landscape) { .sait i { display: none; } .sait i + i { display: inline; } }     /* couché et étroit : la boussole est juste à côté */
+@media (max-width: 819px) { .sait i { display: none; } .sait i + i { display: inline; } }     /* étroit : la boussole ou le sac est juste à côté */
 .a-portee .portee { background: #f3e3bb; color: #3d2410; }
 .mal-tourne .portee { background: #b8342a; color: #fff1e2; }
 .cible.morte .portrait { filter: grayscale(1) brightness(.7); }
@@ -384,6 +384,7 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 
 /* Debout, aides et petites annonces se posent sous les quêtes suivies (--suivi-h : leur hauteur, donnée par ui.js). */
 .jeu { --sous: calc(var(--sh) + 92px + var(--suivi-h, 0px)); }
+.debout .jeu { --sous: calc(var(--sh) + max(152px, 92px + var(--suivi-h, 0px))); }      /* jamais sur la carte */
 .debout .avec-cible { --sous: calc(var(--sh) + 166px + var(--suivi-h, 0px)); }
 .aide { left: calc(50% + (var(--sg) - var(--sd)) / 2); top: var(--sous); transform: translateX(-50%); width: max-content; }
 /* Couché, elles tiennent en haut, entre le cadre du soldat et la boussole ; avec une cible, au-dessus du pouce gauche : l'ennemi et le soldat restent visibles. */
@@ -844,6 +845,7 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .parole footer { display: flex; gap: 9px; margin-top: 11px; }
 .parole footer .papier-btn { flex: 1; }
 .parole footer .plein { flex: 1.7; }
+@media (max-width: 379px) { .ui.debout .vente + footer .papier-btn { min-width: 0; padding-inline: 8px; } }
 .ui .parole footer .suite { flex: 0 0 auto; margin-left: auto; min-width: 136px; }
 .parole h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px; font: 700 24px/1.05 var(--titre) !important; color: #8a3a22; }
 .parole h3 small { font: 600 12.5px/1 var(--corps); color: var(--plume2); }
@@ -884,7 +886,7 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .bourse i { width: 24px; height: 24px; }
 .bourse em { font: 750 13.5px/1 var(--corps); color: #b7e58d; animation: gagne .5s ease-out; }
 @keyframes gagne { from { opacity: 0; transform: translateY(8px); } }
-.etal { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 7px; margin-top: 10px; padding: 3px; max-height: 38vh; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+.etal { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 7px; margin-top: 10px; padding: 3px; max-height: 38vh; max-height: 38dvh; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
 .ui .etal-objet { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 66px; padding: 0; border-radius: 8px; }
 .etal-image { width: 100%; aspect-ratio: 1; padding: 11px; border-radius: 8px; background: radial-gradient(circle at 50% 36%, #fbf3dd, #cdb486); box-shadow: inset 0 0 0 2.5px var(--r), 0 0 0 1.5px rgba(42, 26, 15, .7); }
 .etal-image.photo { padding: 3px; }
@@ -982,7 +984,8 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .ui:not(.debout) .parole footer { margin-top: 8px; justify-content: flex-end; }
 .ui:not(.debout) .parole footer .papier-btn { flex: 0 0 auto; min-width: 128px; min-height: 44px; }
 .ui:not(.debout) .parole footer .plein { min-width: 176px; }
-.ui:not(.debout) .etal { max-height: calc(100vh - 206px); margin-top: 6px; }
+.ui:not(.debout) .etal { max-height: calc(100vh - 206px); max-height: calc(100dvh - 206px); margin-top: 6px; }
+.ui:not(.debout) .parole-corps:not(.affiches) > .choix-quetes { display: grid; grid-template-columns: 1fr 1fr; }
 .ui:not(.debout) .etal-tete .replique { font-size: 15px; line-height: 1.3; }
 .ui:not(.debout) .etal-mot { min-height: 19px; margin-top: 4px; font-size: 13.5px; }
 .ui:not(.debout) .lot { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: left; column-gap: 9px; display: grid; grid-template: auto auto auto auto / 50px 1fr; padding: 7px 8px; max-width: 230px; }
@@ -1025,6 +1028,7 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
   .ui:not(.debout) .btn-carte { top: calc(var(--sh) + 8px); }
   .ui:not(.debout) .avec-cible > .aide:not(.aide-cible, .aide-attaque, .aide-butin) { bottom: calc(var(--sb) + 152px); }
 }
+@media (max-height: 350px) { .ui:not(.debout) .replique:has(+ .choix-quetes) { display: none; } }
 
 /* ───────── Solidité ───────── */
 /* un écran qui vient de s'ouvrir : ses boutons ne prennent pas le deuxième toucher d'un double toucher (voir fantomes.js) */

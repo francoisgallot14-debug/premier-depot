@@ -3,7 +3,8 @@
 // Une personne par refuge rachète aussi ce qu'il y a dans le sac (core/argent.js) : on coche, on voit la somme, on vend. Elle vend à manger.
 // Lit : dialogue(state, pnj) de core/monde.js (ce qu'il a à dire), puis core/quetes.js (textesDe, butsDe, recompenseDe, prendQuete, rendQuete).
 import * as icones from './icons.js';
-import { nb, propre, el, bouton, un, auToucher } from './menu.js';
+import { nb, propre, el, bouton, un, auToucher, resteABas } from './menu.js';
+import { veille } from './fantomes.js';
 import { cadeaux, conseil } from './journal.js';
 import { effetsDits } from './effet.js';
 import { gainDe } from './annonces.js';
@@ -115,6 +116,7 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
   function cuisine(depense = 0) {
     const prix = R.prixRepas(etat.zone), { max } = R.REPAS, [invite, merci] = R.PNJS[pnj].nourrit;
     page(`${comptoir(depense ? merci : invite, -depense)}<div class="table"><i>${icones.icone('repas')}</i><p><b>${etat.repas}${nb}repas</b> sur ${max}<small>Un repas rend ${Math.round(R.REPAS.part * 100)}${nb}% de ta vie en ${R.REPAS.duree}${nb}secondes, à l’arrêt et hors combat.</small></p></div><p class="etal-mot" aria-live="polite"></p>`, 'vente');
+    if (!depense) veille(pied, 400);                     // le deuxième toucher d'un double toucher n'achète rien
     const mot = un(corps, '.etal-mot');
     if (etat.sac.length) action('Vendre', () => etal());
     for (const n of [1, 5]) {
@@ -131,8 +133,8 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
   /** L'étal : le sac, avec le prix de chaque objet. On coche, le bouton dit la somme. `vendu` : ce qu'on vient de gagner. */
   function etal(vendu = 0) {
     const choisis = new Set(), sac = [...etat.sac].reverse(), [invite, merci] = R.PNJS[pnj].achete;
-    page(`${comptoir(vendu ? merci : sac.length ? invite : 'Ton sac est vide. Reviens quand il ne le sera plus.', vendu)}
-      <div class="etal"></div><p class="etal-mot" aria-live="polite"></p>`, 'vente');
+    page(`${comptoir(vendu ? merci : sac.length ? invite : 'Le sac est vide. Il n’y a rien à vendre pour l’instant.', vendu)}
+      <div class="etal defile"></div><p class="etal-mot" aria-live="polite"></p>`, 'vente');
     const mot = un(corps, '.etal-mot'), grille = un(corps, '.etal');
     if (!sac.length) { grille.remove(); mot.remove(); action('Au revoir', ferme); action('Acheter à manger', () => cuisine(), 'plein'); return; }
     const cases = sac.map((o) => {
@@ -151,8 +153,9 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
       grille.append(c);
       return c;
     });
+    resteABas(grille);
     const moins = sac.filter((o) => !precieux(o));
-    const tout = moins.length > 1 && action('Cocher le moins bon', () => {
+    const tout = !vendu && moins.length > 1 && action('Cocher le moins bon', () => {
       const deja = moins.every((o) => choisis.has(o.uid));
       for (const o of moins) if (deja) choisis.delete(o.uid); else choisis.add(o.uid);
       mot.textContent = deja ? '' : 'Tout ce qui ne vaut pas mieux que ce que tu portes. Rien de rare.';
@@ -167,6 +170,7 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
         sur = true;
         mot.innerHTML = `<strong>${beaux > 1 ? `${beaux} objets cochés sont rares ou meilleurs que les tiens.` : `Un objet coché est rare ou meilleur que le tien.`}</strong>`;
         un(vend, 'span').textContent = 'Vendre quand même';
+        veille(pied, 600);                               // le temps de lire : un double toucher ne répond pas à la question
         return;
       }
       const r = R.vendre(etat, pnj, [...choisis]);

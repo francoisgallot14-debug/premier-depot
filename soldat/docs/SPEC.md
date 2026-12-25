@@ -119,7 +119,7 @@ Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), 
 - Cadre du soldat (PV, bouclier par-dessus les PV, en combat ou non), cadre de la cible (nom, PV, distance / à portée, saignement avec temps restant, ✕ pour lâcher).
 - Personne choisie : un cadre vert prend la place de celui de l'ennemi (portrait, nom, métier, distance ou « Parle-lui ») ; le toucher de près ouvre la conversation.
 - Anneau au sol : rouge orangé sous un ennemi, discret tant qu'Attaque est éteint, vif quand il est allumé ; vert doux sous une personne.
-- Démarrage : le titre, « Commencer » ou la liste des personnages. Des aides courtes, une à la fois, qui disparaissent une fois le geste fait ; un personnage déjà avancé n'en a plus (sauf celle du bouton Attaque, une fois).
+- Démarrage : le titre, « Commencer » ou la liste des personnages. Des aides courtes, une à la fois, qui disparaissent une fois le geste fait ; un personnage déjà avancé ne revoit pas les cinq premières (marcher, tourner, choisir, approcher, lancer un sort).
 - En haut à droite : boussole, carte, menu et sac ; dans le menu : journal, talents, pause (un point rouge quand quelque chose attend). Chaque écran arrête le jeu.
 - Mort : écran sobre et bouton « Se relever ». Pause : qualité (Auto / Économie / Belle), vue, plein écran, copier sa partie, écran titre.
 - Image perdue (mémoire reprise par le téléphone) : message, puis bouton « Recharger » après 4 s si elle ne revient pas.
@@ -127,7 +127,7 @@ Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), 
 - Textes en français simple, typographie soignée (espaces insécables, apostrophes ’).
 
 ## Performance (téléphone moyen, objectif 60 images/s)
-≤ 120 appels de dessin et ≤ 220 000 triangles en pleine bataille (12 monstres : 80 à 100 appels, 170 000 à 215 000 triangles), une seule lumière à ombres (1024, qui suit le héros),
+≤ 120 appels de dessin et ≤ 220 000 triangles en pleine bataille, au cadrage de départ (12 monstres : 80 à 100 appels, 170 000 à 218 000 triangles ; jusqu'à 255 000 si le joueur, téléphone couché, dézoome à fond et baisse la caméra : la qualité automatique allège si ça rame), une seule lumière à ombres (1024, qui suit le héros),
 `InstancedMesh` pour le décor, aucun objet créé par image (le moteur JavaScript range quand même 50 Ko de nombres par image en pleine bataille), pas de post-traitement. Densité de pixels ≤ 2, réduite automatiquement si ça rame.
 Au plus une image toutes les 10,5 ms (écrans 120 Hz : 60 images/s). Les deux qualités sont préparées au chargement : en changer ne bloque rien.
 Qualité automatique (`src/quality.js`) : après une rechute, l'attente avant de remonter double (triple si elle est rapide), pour ne pas osciller.

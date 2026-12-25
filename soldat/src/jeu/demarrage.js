@@ -135,6 +135,7 @@ export async function demarre() {
   async function prepareZone(state) {
     const detail = await jeu.monde.ouvre(state);
     let t = performance.now();
+    jeu.heros.acteur.debout();
     habille();
     await compile(jeu.stage);             // d'abord fabriquer les programmes, sans bloquer la page ; dessiner ensuite
     boucle.image();

@@ -52,7 +52,20 @@ test('jamais en combat ; un coup reçu ou un sort lancé coupe le repas', () => 
   mange(s); const loup = poseMob(s, 'loup', s.hero.x, s.hero.z + 1.6, { niveau: 1 }); Object.assign(loup, { mode: 'chase', biteCd: 0 });
   passe(s, 0.5); assert.equal(s.hero.repas, null);
   s.mobs = []; s.hero.hp = s.hero.maxHp * 0.5; passe(s, 6); assert.equal(mange(s).ok, true);
+  castSpell(s, 'bouclier'); passe(s, 0.1); assert.ok(s.hero.repas, 'se protéger ne coupe pas le repas');
   castSpell(s, 'tourbillon'); passe(s, 0.1); assert.equal(s.hero.repas, null);
+});
+
+test('en marchant, il refuse et rien n’est perdu ; contre un rocher, joystick poussé, le repas est rendu', () => {
+  for (const input of [{ avance: 1 }, { avance: -1 }, { cote: 1 }, { avance: 0.4 }]) {
+    const s = blesse(0.4); passe(s, 0.5, input);
+    assert.equal(mange(s).code, 'en_marche'); assert.ok(mange(s).reason); assert.equal(s.repas, REPAS.depart);
+    passe(s, 0.1); assert.equal(mange(s).ok, true, 'le pouce levé, il mange aussitôt'); passe(s, 1); assert.ok(s.hero.repas);
+  }
+  const s = blesse(0.4); mange(s); const vie = s.hero.hp;                    // à l'arrêt, mais le joystick est déjà poussé
+  passe(s, 0.1, { avance: 1 }); assert.deepEqual([s.repas, s.hero.repas, s.hero.hp], [REPAS.depart, null, vie]);
+  mange(s); passe(s, 0.1); passe(s, 0.1, { avance: 1 }); assert.equal(s.repas, REPAS.depart, 'refusé : il marche encore');
+  passe(s, 0.2); mange(s); passe(s, 0.1); passe(s, 0.1, { avance: 1 }); assert.equal(s.repas, REPAS.depart - 1, 'une bouchée prise : le repas est entamé');
 });
 
 test('les refus : à terre, sans faim, sans repas ; chacun a sa phrase', () => {
@@ -91,4 +104,29 @@ test('fermer le jeu ne soigne pas : la part de vie se garde ; à terre, ou dans 
   const lu = JSON.parse(sauvePartie(blesse(0.42), 1));
   for (const v of [undefined, 0, -1, 7, 'x', null]) assert.equal(vie(JSON.stringify({ ...lu, vie: v })), 1, String(v));
   assert.ok(reprend(JSON.stringify({ ...lu, vie: 1e-9 })).hero.hp >= 1, 'jamais moins d’un point');
+});
+
+test('fermer le jeu pendant un repas : ce qu’il doit encore rendre est gardé, jamais plus', () => {
+  for (const t of [0, 1, 4, 7.9]) {
+    const s = blesse(0.3); mange(s); if (t) passe(s, t);
+    const r = reprend(sauve(s));
+    assert.ok(Math.abs(r.hero.hp / r.hero.maxHp - (0.3 + REPAS.part)) < 0.005, `${t} s : ${r.hero.hp / r.hero.maxHp}`);
+    assert.equal(r.repas, REPAS.depart - 1); assert.equal(r.hero.repas, null);
+  }
+  const plein = blesse(0.8); mange(plein); assert.equal(JSON.parse(sauve(plein)).vie, 1);
+});
+
+test('caché derrière un rocher, sans bouger : ils se lassent, et on peut manger ; un pas, et ils reviennent', () => {
+  for (const [espece, d] of [['loup', 2.4], ['tireur_dechu', 9]]) {
+    const s = blesse(0.4, { niveau: 12, classe: 'soldat' }); s.hero.z = 34; s.hero.attaque = false;
+    const x = s.hero.x, z = s.hero.z + d, w = poseMob(s, espece, x, z, { niveau: 12 });
+    Object.assign(w, { mode: 'chase', homeX: x, homeZ: z + 9 });
+    // le rocher : il n'avance pas, et rien ne passe
+    const cache = (t, input = {}) => { for (let i = 0; i < t / DT; i++) { if (w.mode === 'chase') { w.x = x; w.z = z; w.bite = null; w.technique = null; w.biteCd = 9; } s.tirs && (s.tirs.length = 0); update(s, input, DT); } };
+    cache(8); assert.equal(w.mode, 'chase', `${espece} : il ne se lasse pas tout de suite`);
+    cache(14); assert.notEqual(w.mode, 'chase', `${espece} : il est rentré`);
+    cache(8); assert.equal(empecheRepas(s), null, `${espece} : on peut manger`);
+    Object.assign(w, { mode: 'idle', x, z: s.hero.z + 3, hp: w.maxHp }); cache(1); assert.equal(w.mode, 'idle', 'il ne revient pas');
+    cache(0.2, { avance: 0.3 }); cache(2); assert.notEqual(w.mode, 'idle', 'on a bougé : il revient');
+  }
 });

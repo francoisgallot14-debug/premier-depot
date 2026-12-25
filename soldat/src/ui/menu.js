@@ -293,7 +293,7 @@ export function createPause(o) {
 
   return {
     e, reprendre, metQualite,
-    /** La vue a pu changer pendant le jeu (petit bouton sous le menu). */
+    /** La vue a pu changer pendant le jeu (touche V). */
     relisVue() { vue?.met(o.vue?.()); },
     /** Ce qui ne va pas, au-dessus de « Reprendre » : « Ce téléphone ne garde pas ta partie… ». */
     alerte(t) { alerte.textContent = t || ''; alerte.hidden = !t; },

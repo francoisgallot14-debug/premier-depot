@@ -385,7 +385,7 @@ test('suivi : ni aide ni petite annonce ne le cache, dans 4 formats', { skip }, 
       if (!e) return 'absent';
       const a = e.getBoundingClientRect(), dits = [];
       if (getComputedStyle(document.querySelector('.suivi')).opacity !== '1') dits.push('suivi effacé');
-      for (const x of document.querySelectorAll('.suivi-quete.la, .cadre.soldat, .boussole, .btn-menu')) { const b = x.getBoundingClientRect(); if (b.width && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) dits.push(x.className); }
+      for (const x of document.querySelectorAll('.suivi-quete.la, .cadre.soldat, .boussole, .btn-menu, .btn-sac, .btn-carte')) { const b = x.getBoundingClientRect(); if (b.width && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) dits.push(x.className); }
       if (a.left < 0 || a.right > innerWidth) dits.push('dehors');
       return dits.join();
     }, sel);
@@ -397,6 +397,20 @@ test('suivi : ni aide ni petite annonce ne le cache, dans 4 formats', { skip }, 
     await page.waitForTimeout(600);
     assert.equal(await couvre('.annonce.la'), '', `annonce ${w}x${h}`);
   }
+  assert.deepEqual(erreurs, []);
+});
+
+test('un butin ramassé : le sac prévient, l’aide « meilleur objet » vient, et celle de la vente reste à dire', { skip }, async () => {
+  await ouvre(390, 844, `${url}#aides`);
+  await dans(() => { const s = __partie({ niveau: 3 }); __avance(0.1); const o = __coeur.nouvelObjet(s, 'epaulieres_mailles', 60, 'rare'); s.sac.push(o); __ui.onEvent({ type: 'loot_take', objets: [o] }, s); __avance(0.1); });
+  assert.ok(await dans(() => document.querySelector('.btn-sac').classList.contains('neuf')), 'le point rouge');
+  await dans(() => { __etat().mobs = []; for (const a of ['marcher', 'tourner', 'talent', 'quetes', 'fiche', 'manger']) __ui.helpDone(a); });
+  // l'annonce du butin passe d'abord (temps réel), puis l'aide vient au calme (temps du jeu)
+  const vient = (sel) => page.waitForFunction((q) => { __avance(0.2); return !!document.querySelector(q); }, sel, { timeout: 12000, polling: 100 });
+  await vient('.aide-mieux.visible');
+  await dans(() => { __ui.helpDone('mieux'); const s = __etat(); while (s.sac.length < 12) s.sac.push(__coeur.nouvelObjet(s, 'gants_cuir', 5)); });
+  await vient('.aide-vendre.visible');
+  assert.match(await mot('.aide-vendre.visible'), /Perrine/);
   assert.deepEqual(erreurs, []);
 });
 

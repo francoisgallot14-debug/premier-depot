@@ -198,9 +198,10 @@ export const RARETES = {
  * C'est le moment de le ralentir ou de s'écarter. Un élite ou un chef, lui, ne s'essouffle plus tant qu'il n'a touché personne, et court de plus en plus vite
  * (`parSeconde`, jusqu'à `gros` en plus), et ses grosses attaques visent là où l'on va (`devine` : 1 = exactement, 0 = là où l'on est).
  * Tiré depuis un endroit où il ne peut pas venir, il renonce au bout de `bute` secondes : il rentre, et rien ne le touche pendant `renonce` secondes.
+ * On ne bouge plus et plus personne ne touche personne (un décor nous sépare, tout près) : son groupe se lasse au bout de `lasse` secondes, et ne revient pas tant qu'on ne bouge pas.
  * Contre lui, courir toujours tout droit ne suffit donc plus : il faut lire le sol, changer de côté, garder un ralenti ou un bond en réserve.
  */
-export const POURSUITE = { tient: 7, vain: 15, reprend: { normal: 9, elite: 6, chef: 6 }, parSeconde: 0.05, gros: 0.35, devine: 0.9, retour: 0.4, bute: 5, renonce: 6 };   // retour : part de regenRetour quand il rentre et qu'on est resté dehors
+export const POURSUITE = { tient: 7, vain: 15, reprend: { normal: 9, elite: 6, chef: 6 }, parSeconde: 0.05, gros: 0.35, devine: 0.9, retour: 0.4, bute: 5, renonce: 6, lasse: 12 };   // retour : part de regenRetour quand il rentre et qu'on est resté dehors
 
 /** Un élite ou un chef ne lâche pas pour quelques pas en arrière : il perd ta trace bien plus loin qu'un monstre normal. */
 export const GROS = { laisse: 46, semeA: 22, semeEn: 5 };
@@ -229,7 +230,7 @@ export const SAC = { places: 30 };
 /** L'argent. Un objet se vend son score × `parScore`, selon sa rareté ; `repas` : le prix d'un repas dans chaque zone ; `portee` : jusqu'où on peut conclure avec celui à qui l'on parle (m). */
 export const ARGENT = { parScore: { commun: 1, soigne: 2, rare: 5, legendaire: 12 }, repas: { foret: 15, marais: 90, cols: 200 }, max: 9999999, portee: 6 };
 
-/** Les repas : le seul moyen de regagner sa vie entre deux combats (voir repas.js). */
+/** Les repas : le moyen ordinaire de regagner sa vie entre deux combats (voir repas.js). */
 export const REPAS = {
   depart: 5, max: 20,       // ce qu'on a en commençant, ce qu'on peut porter
   duree: 8, part: 0.6,      // un repas rend 60 % de la vie en 8 s
@@ -301,7 +302,8 @@ export const RAISONS = {
   pas_marchand: 'Cette personne n’achète rien',
   pas_assez: 'Tu n’as pas assez de pièces',
   trop_de_repas: 'Tu ne peux pas en porter plus',
-  sans_repas: 'Tu n’as plus rien à manger',
+  sans_repas: 'Plus rien à manger : on en vend au refuge',
+  en_marche: 'Arrête-toi pour manger',
   pleine_vie: 'Tu n’as pas faim',
   occupe: 'Pas maintenant',
   emplacement_vide: 'Tu ne portes rien ici',

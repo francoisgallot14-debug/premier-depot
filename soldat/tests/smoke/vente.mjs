@@ -47,7 +47,9 @@ export default async function vente(o) {
   await appuie('.etal-objet'); await attends(200); await appuie('.parole footer .plein'); await attends(300);
   assert.equal(await ev(() => __jeu.state.sac.length), 1, 'pas du premier coup');
   assert.equal(await texte('.parole footer .plein'), 'Vendre quand même');
-  await capture('question');
+  await o.touche(...await o.milieu('.parole footer .plein')); await attends(80);
+  assert.equal(await ev(() => __jeu.state.sac.length), 1, 'un double toucher ne répond pas à la question');
+  await capture('question'); await attends(700);
   await appuie('.parole footer .plein'); await attends(400);
   assert.deepEqual(await ev(() => [__jeu.state.pieces, __jeu.state.sac.length]), [1250 + somme + 600, 0]);
   await capture('vide');
@@ -72,4 +74,16 @@ export default async function vente(o) {
   await o.recharge(); await avance(0.3); await appuie('.pe-titre .p-gros', 'Jouer'); await jusquEcran('jeu');
   assert.equal(await ev(() => __jeu.state.pieces), reste);
   dit('gardé par le téléphone : ok');
+
+  // ───── un sac plein : la liste défile au doigt, sans rien cocher ; tout tient dans l'écran ─────
+  await ev(() => { const s = __jeu.state; while (s.sac.length < 30) s.sac.push({ uid: 300 + s.sac.length, base: 'gants_cuir', score: 10, rarete: 'commun' }); }); await o.devant(p, 1.8); await avance(0.4); await attends(300);
+  await appuie('.action', 'Parler'); await attends(500); await avance(1); await attends(300); await capture('sac-plein-accueil');
+  const dehors = () => ev(() => { const f = document.querySelector('.parole').getBoundingClientRect(), c = document.querySelector('.parole-fermer').getBoundingClientRect(); return [f, c].some((r) => r.top < 0 || r.left < 0 || r.right > innerWidth || r.bottom > innerHeight + 1); });
+  assert.equal(await dehors(), false, 'la page d’accueil tient');
+  await appuie('.choix-quete.vendre', 'Vendre'); await attends(900); await avance(0.2);
+  assert.equal(await dehors(), false, 'la liste tient');
+  const [ex, ey] = await o.milieu('.etal'); await o.pose(1, ex, ey); await o.glisse(1, ex, ey - 70, 10); await o.leve(1); await attends(400);
+  assert.ok(await ev(() => document.querySelector('.etal').scrollTop) > 30, 'la liste défile'); assert.equal(await ev(() => document.querySelectorAll('.etal-objet.choisi').length), 0);
+  await capture('defile');
+  dit('trente objets : la liste défile au doigt : ok');
 }

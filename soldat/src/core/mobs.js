@@ -92,7 +92,7 @@ function naissance(state, w, i = 0) {
     lien: 99,                 // temps depuis le dernier coup échangé, dans un sens ou dans l'autre (voir POURSUITE)
     vain: 0,                  // temps passé à poursuivre quelqu'un qui ne le frappe pas
     promene: 0, allant: 1,    // temps passé à courir après le personnage sans le toucher ; ce que ça lui donne de vitesse en plus (chefs)
-    buteT: 0, buteD: 0, buteX: 0, buteZ: 0, renonce: 0,       // il n'arrive pas jusqu'au personnage : depuis combien de temps, d'aussi près que quand, et où est le personnage ; puis il renonce
+    buteT: 0, buteD: 0, buteX: 0, buteZ: 0, renonce: 0, boude: false,       // il n'arrive pas jusqu'au personnage : depuis combien de temps, d'aussi près que quand, et où est le personnage ; puis il renonce
     trajet: [], rentre: 0,    // les endroits par où il est passé en poursuivant : il rentre par le même chemin, sans buter contre une falaise
     deadT: 0,
     haut: f.hauteur,          // hauteur au-dessus du sol (vol, bond)
@@ -205,7 +205,7 @@ function tombe(state, w, amount, source) {
 /** Réveille un monstre et ceux de son groupe. */
 function wake(state, w, delay) {
   const calm = (o) => o.mode === 'idle' || o.mode === 'wander';
-  const debout = (o, t) => { o.mode = t > 0 ? 'alert' : 'chase'; o.modeT = t; o.goal = null; o.souffle = o.fiche.souffle; o.semeT = o.promene = o.vain = o.buteT = 0; emit(state, 'aggro', { id: o.id, x: o.x, z: o.z, espece: o.espece }); };
+  const debout = (o, t) => { o.mode = t > 0 ? 'alert' : 'chase'; o.modeT = t; o.goal = null; o.souffle = o.fiche.souffle; o.semeT = o.promene = o.vain = o.buteT = 0; o.boude = false; emit(state, 'aggro', { id: o.id, x: o.x, z: o.z, espece: o.espece }); };
   debout(w, delay);
   for (const o of state.mobs) {
     if (o !== w && o.camp === w.camp && calm(o) && dist(o, w) < w.fiche.aideMeute) debout(o, state.rng.range(0.25, 0.8));
@@ -242,7 +242,8 @@ export function stepMob(state, w, dt) {
   if (w.mode === 'idle' || w.mode === 'wander') {
     // un monstre bien plus faible ne cherche plus la bagarre ; et pendant qu'un chef se bat, les autres se tiennent à l'écart
     const vision = state.duel && f.rang !== 'chef' ? Math.min(3, f.vision) : h.niveau - w.niveau >= 5 ? f.vision * 0.4 : h.inCombat ? f.vision * DISTRAIT : f.vision;
-    if (h.alive && d < vision && !lieuSur(state, h.x, h.z)) wake(state, w, f.alerte);
+    if (!h.immobile) w.boude = false;                                  // il s'est lassé : tant qu'on ne bouge pas, il ne revient pas
+    if (!w.boude && h.alive && d < vision && !lieuSur(state, h.x, h.z)) wake(state, w, f.alerte);
   }
 
   w.modeT -= dt;
@@ -389,12 +390,15 @@ function bute(w, h, d, dt) {
   return w.buteT > POURSUITE.bute;
 }
 
+/** On ne bouge plus, et ni lui ni ceux de son groupe n'échangent un coup avec nous : quelque chose nous sépare, tout près. */
+const lasse = (state, w) => Math.min(state.hero.immobile, w.vain) > POURSUITE.lasse && !state.mobs.some((o) => o.camp === w.camp && o.mode === 'chase' && o.lien < POURSUITE.lasse);
+
 function chase(state, w, d, dt) {
   const h = state.hero, f = w.fiche;
   w.vain += dt;
   const tient = accroche(w) || campTient(state, w);
   w.semeT = !tient && d > w.trace.semeA && !w.effets.ralenti && !w.effets.racine && !w.technique ? w.semeT + dt : 0;
-  if (bute(w, h, d, dt)) w.renonce = POURSUITE.renonce;
+  if (bute(w, h, d, dt) || lasse(state, w)) { w.renonce = POURSUITE.renonce; w.boude = true; }
   if (w.renonce > 0 || (!tient && Math.hypot(w.x - w.homeX, w.z - w.homeZ) > w.trace.laisse) || w.semeT > w.trace.semeEn || lieuSur(state, h.x, h.z) || lieuSur(state, w.x, w.z)) {
     goHome(state, w);
     emit(state, 'wolf_return', { id: w.id });

@@ -15,7 +15,8 @@ export function empecheRepas(state) {
   if (h.inCombat) return 'en_combat';
   if (h.charge || h.bond || h.whirl || h.incante) return 'occupe';
   if (h.hp >= h.maxHp) return 'pleine_vie';
-  return state.repas > 0 ? null : 'sans_repas';
+  if (!(state.repas > 0)) return 'sans_repas';
+  return h.speed > 1 && !h.immobile ? 'en_marche' : null;      // le joystick est encore poussé : le repas serait coupé aussitôt
 }
 
 /** Commence un repas. Pendant qu'il mange, appuyer encore ne fait rien de plus. Renvoie { ok } ou { ok: false, code, reason }. */
@@ -42,7 +43,11 @@ export function finRepas(state, fini = false) {
 export function stepRepas(state, input, dt) {
   const h = state.hero, r = h.repas;
   if (!r) return;
-  if (h.inCombat || h.charge || h.bond || h.whirl || h.incante || h.blow || Math.hypot(input?.avance || 0, input?.cote || 0) > REPAS.bouge) { finRepas(state); return; }
+  if (h.inCombat || h.charge || h.bond || h.whirl || h.incante || h.blow || Math.hypot(input?.avance || 0, input?.cote || 0) > REPAS.bouge) {
+    if (!r.t) state.repas++;                                     // pas une bouchée : rien n'est perdu
+    finRepas(state);
+    return;
+  }
   const pris = Math.min(dt, REPAS.duree - r.t);
   r.t += dt;
   h.hp = Math.min(h.maxHp, h.hp + (h.maxHp * REPAS.part * pris) / REPAS.duree);

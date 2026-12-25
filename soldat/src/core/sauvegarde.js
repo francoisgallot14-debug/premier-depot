@@ -1,6 +1,6 @@
 // La sauvegarde : le personnage, sa progression, ce qu'il porte, ses quêtes, dans un texte. Les monstres et les arbres n'y sont pas.
 // Ici on ne fait que le texte ; c'est l'affichage qui le range dans le téléphone (localStorage).
-import { PROGRESSION } from './data.js';
+import { PROGRESSION, REPAS } from './data.js';
 import { classeValide, speValide } from './classes.js';
 import { valide } from './perso.js';
 import { rangeEquipement } from './objets.js';
@@ -18,11 +18,14 @@ import { createGame } from './game.js';
 /** À augmenter seulement si la forme du texte change. Version 1 : un soldat sans niveau, dans la forêt. */
 export const VERSION_SAUVEGARDE = 2;
 
+/** La part de vie à garder. Le repas en cours est payé : ce qu'il doit encore rendre compte aussi. */
+const partDeVie = (h) => (h.alive && h.maxHp ? Math.round(Math.min(1, h.hp / h.maxHp + (h.repas ? REPAS.part * (1 - h.repas.t / REPAS.duree) : 0)) * 1000) / 1000 : 1);
+
 /** Partie → texte à garder. */
 export function sauve(state) {
   const { perso, equipement, sac, pieces, repas, prochainUid, zone, hero, gestes } = state, { classe, spe, niveau, xp, talents } = hero;
   // exporteMonde : quetes, coffres, caches, decouvertes, veilleuses, butins (voir monde.js)
-  return JSON.stringify({ jeu: 'petit-soldat', version: VERSION_SAUVEGARDE, perso, classe, spe, niveau, xp, talents, zone, equipement, sac, pieces, repas, vie: hero.alive && hero.maxHp ? Math.round((hero.hp / hero.maxHp) * 1000) / 1000 : 1, prochainUid, gestes, ...exporteMonde(state) });
+  return JSON.stringify({ jeu: 'petit-soldat', version: VERSION_SAUVEGARDE, perso, classe, spe, niveau, xp, talents, zone, equipement, sac, pieces, repas, vie: partDeVie(hero), prochainUid, gestes, ...exporteMonde(state) });
 }
 
 const estObjet = (o) => !!o && typeof o === 'object' && !Array.isArray(o);

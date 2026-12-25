@@ -49,7 +49,7 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
   function habille() {
     pantin.mesure(); F = FAMILLES[pantin.famille] || VIDE; cape?.mesure(!!corps.equipement?.dos);
     if (!cape) for (const n in corps.os) if (/^cape/.test(n)) { const b = corps.os[n]; b.quaternion.copy(corps.repos[n].lq); b.updateMatrix(); }
-    avant.set(F.repos); coup = null; coupT = 9; inc = tenue = 0; incG = null; paradeT = freinT = 9; fleche = null; repasK = repasV = 0;
+    avant.set(F.repos); coup = null; coupT = 9; inc = tenue = 0; incG = null; paradeT = freinT = 9; fleche = null;
   }
   /** Lance un coup : [geste, instant où il touche]. impact : l'instant voulu, le geste s'étire en conséquence. */
   function frappe(g, impact) { coup = g[0]; coupT = 0; coupFondu = 0; coupVite = g[1] > 0 && impact > 0 ? g[1] / impact : 1; depart.set(avant); }
@@ -199,6 +199,8 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
     A, P, pas, pantin, marche, appuis, cape, habille, frappe, annule, anime,
     get famille() { return F; }, get coup() { return coup; },
     get pain() { return painReste(); },
+    /** Debout tout de suite : une autre région, une autre partie. */
+    debout() { repasK = repasV = 0; },
     pare() { paradeT = 0; }, freine() { freinT = 0; }, humeur(nom, k) { if (nom === 'content') ex.vContent = k; else ex.vFache = k; },
     /** Pousse les ressorts : buste en arrière, buste de côté, hanches, main gauche. */
     choque(a, b, c, d) { chocV[0] += a; chocV[1] += b; chocV[2] += c; chocV[3] += d; }, touche(k = 1) { flash = k; grimace = 1; },

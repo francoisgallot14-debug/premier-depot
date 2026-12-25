@@ -37,10 +37,10 @@ const ORDRE_EFFETS = ['etourdi', 'racine', 'gele', 'mur', 'ralenti', 'marque', '
  *   onAttaque?: () => {ok:boolean, reason?:string},   le bouton Attaque : l'allume ou l'éteint (basculeAttaque du cœur)
  *   onNextTarget?: () => boolean, onReleaseTarget?: () => void,
  *   onParle?: (id) => void,              on parle à l'ami choisi en touchant son cadre : à montrer à l'image
- *   vues?: {id, nom}[], vue?: () => string, onVue?: (id:string) => void,   les vues de la caméra, celle du moment, en choisir une ; sans elles, ni bouton ni réglage
+ *   vues?: {id, nom}[], vue?: () => string, onVue?: (id:string) => void,   les vues de la caméra, celle du moment, en choisir une ; sans elles, pas de réglage
  *   onInteract?: (quoi) => any,          remplace interagit(state) du cœur ; doit renvoyer la même chose
  *   onZone?: (id) => any,                derrière le rideau, juste après changeZone : refaire la 3D (peut être async)
- *   onSac?: () => void,                  « Sac » dans le tiroir : ouvrir la fiche
+ *   onSac?: () => void,                  le bouton Sac : ouvrir la fiche
  *   onPlay?, onRevive?, onRestart?, onTitre?: () => void, onCopie?: () => string,
  *   onTalents?: () => void,              talents ou voie validés : c'est le moment d'enregistrer
  *   onChapitre?: () => void,             l'écran de fin de chapitre est refermé
@@ -118,7 +118,7 @@ export function createUi(root, on = {}) {
   const echange = bouton('echange', 'Cible suivante', `<span class="medaillon">${icones.medaillonCible()}</span>`);
   // au-dessus du pouce gauche : manger, seulement quand on est blessé et tranquille
   const manger = bouton('manger', 'Manger', `<span class="medaillon">${icones.medaillonAction()}</span><i>${icones.icone('repas')}</i><span class="reste"><i class="d">${icones.demiAnneau()}</i><i class="g">${icones.demiAnneau()}</i></span><b></b><small>Manger</small>`);
-  manger.inert = true;
+  manger.inert = true; manger.dataset.traverse = '';      // le pouce qui s'y pose pour marcher marche quand même
   const tiroir = createTiroir(ouvrePage);
   jeu.append(cadre, cible, ami, nomVue, btnSac, btnCarte, manger, tiroir.tiroir, tiroir.bouton, echange, attaque);
   // un doigt posé ailleurs referme le tiroir
@@ -505,7 +505,9 @@ export function createUi(root, on = {}) {
   auToucher(amiParle, parleAmi);
   auToucher(btnSac, () => ouvrePage('sac'));
   auToucher(btnCarte, () => ouvrePage('carte'));
-  auToucher(manger, presseManger);
+  let mangerX = 0, mangerY = 0;
+  manger.addEventListener('pointerdown', (e) => { mangerX = e.clientX; mangerY = e.clientY; });
+  auToucher(manger, (e) => { if (e.type !== 'pointerup' || Math.hypot(e.clientX - mangerX, e.clientY - mangerY) < BREF.px) presseManger(); });
   const rebond = (b, creux = 0.88) => joue(b, [{ transform: `scale(${creux})` }, { transform: 'scale(1.05)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' });
   const attente = horloge(un(attaque, '.reste .d svg'), un(attaque, '.reste .g svg'), null);      // ce qui reste avant le prochain coup
   const bouchees = horloge(un(manger, '.reste .d svg'), un(manger, '.reste .g svg'), null);      // ce qui reste du repas
@@ -597,7 +599,7 @@ export function createUi(root, on = {}) {
     quetes: { texte: 'Touche une quête<br>pour la passer en premier', tant: 7, calme: true, quand: () => entrees.length > 1 && !plie },
   };
   /** L'aide « vendre » nomme celui qui achète ici. */
-  const marchand = memo((id) => { un(aides.vendre, 'span').innerHTML = `Ton sac se remplit.<br>Vends le surplus à ${propre(R.PNJS[id]?.nom || '')}, au refuge.`; });
+  const marchand = memo((id) => { un(aides.vendre, 'span').innerHTML = `Ton sac se remplit.<br>Vends à ${propre((R.PNJS[id]?.nom || '').split(' ')[0])}, au refuge.`; });
   const AIDE = { mini: 2.5, souffle: 0.3, calme: 3 };    // secondes : elle reste au moins, et attend après la précédente (plus longtemps au calme)
   const aides = Object.fromEntries(Object.entries(AIDES).map(([id, a]) => [id, el('div', `aide aide-${id}`, {}, `${id === 'loup' ? icones.iconeMain() : ''}<span>${a.texte}</span>`)]));
   const faites = new Set(on.aides || []);
@@ -1106,8 +1108,8 @@ export function createUi(root, on = {}) {
       case 'lecture': lis(e, state); break;
       case 'chapitre': chapitre = true; if (ecran !== 'dialogue') finitChapitre(); break;
       case 'loot_take': aideFaite('butin');              // sans « break » : c'est aussi un objet de plus
-      case 'vente': aideFaite('vendre'); break;
       case 'coffre_ouvert': pastille('sac', true); noteTrouvaille(e.objets, state); break;
+      case 'vente': aideFaite('vendre'); break;
       case 'pas_en_face': deDos = true; break;
       case 'swing': if (e.kind === 'auto') joue(un(attaque, '.dessin'), [{ transform: 'none' }, { transform: 'rotate(-24deg) scale(1.1)', offset: 0.3 }, { transform: 'rotate(16deg) scale(1.04)', offset: 0.55 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' }); break;
       case 'hero_death': lecon.hidden = true; break;
