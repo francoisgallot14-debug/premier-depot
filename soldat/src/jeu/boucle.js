@@ -1,11 +1,12 @@
 // La boucle : doigts → règles → images. Une image coûte le moins possible, et rien n'est créé en route.
 import { Matrix4 } from 'three';
 import { commandes, update } from '../core/index.js';
+import { gabarit } from '../render/betes/especes.js';
 import { loupEnFace } from '../render/camera.js';
 import { shared } from '../render/materials.js';
 import { pickWolf } from '../render/picking.js';
 
-const DEGAGE = 10;          // le décor s'efface aussi devant le monstre qu'on combat, jusqu'à cette distance (m)
+const DEGAGE = 14;          // le décor s'efface aussi devant le monstre qu'on combat, jusqu'à cette distance (m)
 const RETARD_DOIGT = 0.12;  // temps entre l'image que l'œil a vue et le doigt qui se pose
 const MS_MIN = 10.5;        // écran à 120 images/s : on en dessine une sur deux, le téléphone chauffe moins
 const PAS_MAX = 0.1;        // si une image a pris trop longtemps, le jeu ralentit au lieu de sauter
@@ -17,7 +18,7 @@ const LENTS = new Set(['saignement', 'poison', 'brulure', 'brule', 'saigne']);  
 export function createBoucle(jeu, { surEvenement, surImage }) {
   const ordres = { avance: 0, cote: 0, tourne: 0, incline: 0 };   // les deux joysticks, traduits en commandes
   const extra = { move: null, look: null, wolfSeen: false, yaw: 0 };   // ce que l'interface doit savoir en plus de l'état
-  const face = { x: 0, z: 0, combat: 0 };                         // le monstre en face, par rapport au héros (en douceur)
+  const face = { x: 0, y: 1, z: 0, combat: 0, ample: 0 };         // le milieu du monstre en face, par rapport aux pieds du héros, et sa taille (en douceur)
   // où était la caméra aux dernières images (voir sousLeDoigt)
   const film = Array.from({ length: 16 }, () => ({ t: 0, matrixWorld: new Matrix4(), matrixWorldInverse: new Matrix4() }));
   let image = 0, horloge = 0, ralenti = 0, avant = 0, auto = true, taille = false, redessine = false, retard = 0;
@@ -64,8 +65,10 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
     // le décor s'efface aussi devant le monstre qu'on combat ; hors combat, ce point rejoint le héros
     const v = h.alive && jeu.mode === 'jeu' ? loupEnFace(state) : null, w = v && Math.hypot(v.x - h.x, v.z - h.z) < DEGAGE ? v : null, k = 1 - Math.exp(-7 * dt);
     face.x += ((w ? w.x - h.x : 0) - face.x) * k; face.z += ((w ? w.z - h.z : 0) - face.z) * k;
-    face.combat += ((w ? 1 : 0) - face.combat) * k;
-    shared.uCible.value.set(h.x + face.x, y + 1 - 0.3 * face.combat, h.z + face.z, face.combat);
+    const grand = w ? gabarit(w.espece).hauteur * (w.size || 1) : 0;
+    face.y += ((w ? state.map.height(w.x, w.z) - y + (w.haut || 0) + Math.max(0.7, grand / 2) : 1) - face.y) * k;
+    face.combat += ((w ? 1 : 0) - face.combat) * k; face.ample += (Math.max(0, grand * 0.6 - 0.65) - face.ample) * k;
+    shared.uCible.value.set(h.x + face.x, y + face.y, h.z + face.z, face.combat); shared.uAmple.value = face.ample;
     stage.follow(h.x, y, h.z);
     monde.decor.update(dt, h.x, h.z, stage.camera);
     stage.render();

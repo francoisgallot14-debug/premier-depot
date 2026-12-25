@@ -17,6 +17,7 @@ import { createHero, stepHero } from './heros.js';
 import { stepTirs, stepZones } from './sorts.js';
 import { creeMobs, goHome, retirePartis, separateMobs, stepMob } from './mobs.js';
 import { stepAnnonces } from './techniques.js';
+import { rangeGestes } from './gestes.js';
 import { initMonde, stepMonde, surEvenementMonde } from './monde.js';
 
 export { angleDiff } from './outils.js';
@@ -32,7 +33,7 @@ const entier = (v, a, b, defaut) => (Number.isFinite(v) ? Math.max(a, Math.min(b
  * Reprendre une sauvegarde : createGame({ seed, ...charge(texte) }). Sans rien : un soldat de niveau 1 dans la forêt.
  * @param {{seed?: number, map?: object, zone?: string, classe?: string, spe?: string, niveau?: number, xp?: number, talents?: object,
  *   perso?: object, equipement?: object, sac?: object[], prochainUid?: number, graineButin?: number,
- *   quetes?: object, coffres?: string[], decouvertes?: string[], veilleuses?: string[]}} [opts]
+ *   quetes?: object, gestes?: object, coffres?: string[], decouvertes?: string[], veilleuses?: string[]}} [opts]
  */
 export function createGame(opts = {}) {
   const seed = opts.seed ?? 7;
@@ -61,6 +62,7 @@ export function createGame(opts = {}) {
     // sinon les premiers monstres laisseraient toujours les mêmes objets.
     rngButin: createRng(opts.graineButin ?? seed * 104729 + 71),
     kills: 0,
+    gestes: rangeGestes(opts.gestes),   // ce qu’on sait des chefs qui nous ont battus : { nom: crans } (voir gestes.js)
     events: [],
   };
   recalcule(state);

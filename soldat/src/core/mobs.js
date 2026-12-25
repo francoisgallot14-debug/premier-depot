@@ -12,6 +12,7 @@ import { laisseButin } from './objets.js';
 import { lieuSur } from './monde.js';
 import { monstreTue, zone } from './sorts.js';
 import { annule, choisitTechnique, stepTechnique } from './techniques.js';
+import { gestesDonnes, oublieGestes } from './gestes.js';
 
 const RENFORT = { pv: 0.4, degats: 0.6 };   // un renfort appelé par un chef est moins solide et frappe moins fort
 const DISTRAIT = 0.55;            // pendant que le personnage se bat, les groupes voisins le remarquent de bien moins loin : on recule sans voir derrière soi
@@ -130,7 +131,7 @@ export function hurtMob(state, w, amount, source, decisif = false) {
   const f = w.fiche, h = state.hero, lent = source === 'saignement' || source === 'brulure' || source === 'poison';
   fight(state);
   if (w.haut > 2 && w.technique?.def.envol) { emit(state, 'esquive', { id: w.id, x: w.x, z: w.z }); return; }   // en plein vol : hors d'atteinte
-  let k = w.effets.marque ? w.effets.marque.k : 1;
+  let k = (w.effets.marque ? w.effets.marque.k : 1) * gestesDonnes(state, w);
   if (!lent) {
     if (w.desequilibre > 0) k *= DESEQUILIBRE;
     if (w.pare > 0 && Math.abs(angleDiff(w.yaw, yawTo(w, h))) < f.pare.angle) { k *= 1 - f.pare.reduit; emit(state, 'pare', { id: w.id, x: w.x, z: w.z }); }
@@ -169,6 +170,7 @@ function meurt(state, w, source) {
   const f = w.fiche;
   w.mode = 'dead';                       // d'abord : son explosion ne doit pas le toucher lui-même
   monstreTue(state, w, source);
+  oublieGestes(state, w);
   couche(state, w);
   state.kills++;
   emit(state, 'wolf_death', { id: w.id, x: w.x, z: w.z });

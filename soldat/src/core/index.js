@@ -12,6 +12,7 @@ export {
   TALENTS, ETAGES, talentsDe, etatTalent, prendTalent, rendTalents, choisisSpe, pointsDepenses, pointsRequis, auRefuge, poursuivi,
 } from './talents.js';
 export { BESTIAIRE, especesDe } from './bestiaire.js';
+export { gestesConnus, gestesDonnes, gestesRecus } from './gestes.js';
 export {
   XP_NIVEAUX, XP_MONSTRE, MONSTRES, xpQuete, xpMonstre, scoreNormal, scoreAttendu, forcesDe, effetObjet, couleurNiveau, gagneXp, recalcule, barreSorts, sortsConnus,
 } from './niveaux.js';

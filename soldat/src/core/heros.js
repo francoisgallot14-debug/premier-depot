@@ -7,6 +7,7 @@ import { angleDiff, clamp, dist, emit, turn, yawTo } from './outils.js';
 import { enleveEffets, poseEffet, sansEffet, stepEffets, vitesseDe } from './effets.js';
 import { castSpell, spellStatus, stepWhirl, toucheDuCoup, explose, finIncante, stepIncante } from './sorts.js';
 import { getWolf, goHome, hurtMob } from './mobs.js';
+import { apprendGestes, gestesRecus } from './gestes.js';
 
 /** Un personnage neuf, debout au départ de la zone. Sa vie et sa force sont calculées ensuite par recalcule() (niveaux.js). */
 export function createHero({ classe = 'soldat', spe = null, niveau = 1, xp = 0, talents = {} } = {}, lieu = { x: 0, z: 0, yaw: 0 }) {
@@ -301,7 +302,7 @@ export function hurtHero(state, amount, mob, source = 'morsure') {
   const h = state.hero, m = h.mods, fromId = mob?.id ?? null;
   if (!h.alive) return 0;
   fight(state);
-  const reduit = (1 - m.recu) * (h.immobile >= 0.5 ? 1 - m.campe : 1) * (h.whirl ? 1 - m.tourbillonGarde : 1) * (h.mur ? 1 - SORTS.mur_acier.reduit : 1);
+  const reduit = (1 - m.recu) * (h.immobile >= 0.5 ? 1 - m.campe : 1) * (h.whirl ? 1 - m.tourbillonGarde : 1) * (h.mur ? 1 - SORTS.mur_acier.reduit : 1) * (mob ? gestesRecus(state, mob) : 1);
   let left = reduit < 1 ? Math.max(1, Math.round(amount * reduit)) : amount;
   if (mob && mob.mode !== 'dead') {
     if (h.mur) hurtMob(state, mob, Math.max(1, Math.round(amount * SORTS.mur_acier.renvoie)), 'renvoi');
@@ -342,7 +343,10 @@ function meurt(state) {
   h.targetId = null;
   enleveEffets(state, h);
   emit(state, 'hero_death', { x: h.x, z: h.z });
-  for (const w of state.mobs) if (w.mode === 'chase' || w.mode === 'alert') goHome(state, w);
+  for (const w of state.mobs) {
+    if (w.mode === 'chase') apprendGestes(state, w);
+    if (w.mode === 'chase' || w.mode === 'alert') goHome(state, w);
+  }
 }
 
 /** Rend de la vie. */

@@ -28,6 +28,10 @@ L'arme fait la moitié des dégâts et un dixième de la vie ; les autres pièce
 Le soldat a un petit élan de vie aux niveaux 1 à 5 (+15 % puis de moins en moins, `elan` dans `classes.js`).
 Mourir ne coûte rien : on se relève au refuge.
 
+**« Tu connais ses gestes »** (`src/core/gestes.js`, chiffres dans `GESTES`, `data.js`) : tomber pendant qu'un chef ou un élite nous poursuit donne un cran contre lui seul, 6 au plus.
+Chaque cran : 6 % de dégâts en plus contre lui, 6 % de dégâts reçus de lui en moins. Le battre remet à zéro. Rangé dans `state.gestes` (`{ capitaine: 2, 'Vieux-Blanc': 1 }`) et dans la sauvegarde ;
+événement `gestes {id, espece, nom, crans}`, juste après `hero_death`. À l'écran : une pastille à côté du nom du chef, une phrase sur l'écran de mort. Un joueur maladroit, mal habillé et un niveau trop tôt finit toujours par passer.
+
 ## Classes (`src/core/classes.js`)
 | Classe | Arme (famille) | Idée | Spécialisations (choisies au niveau 5, changeables gratuitement au refuge) |
 |---|---|---|---|
@@ -108,7 +112,7 @@ Buts : `{type:'tuer',espece,n}` `{type:'butin',objet,nom,espece,n,chance}` (tomb
 API : `quetesDuPnj(state,pnj)` → `{proposees,encours,pretes}` · `prendQuete(state,id)` · `rendQuete(state,id,choix)` → `{ok, xp, objets, auSol}` (`auSol` : sac plein, l'objet attend aux pieds du héros ; l'écran le dit en voyant `loot_drop` sans `fromId`) · `suivi(state)` (les 3 à montrer, avec le lieu où aller) · `marqueur(state,pnj)` → `'nouvelle'|'prete'|'encours'|null` (dessiné comme une **petite flamme** : dorée = nouvelle, bleue claire = à rendre) · `interactionProche(state)` → `{type:'pnj'|'coffre'|'objet'|'passage'|'veilleuse'|'butin',id,action,nom}|null` · `interagit(state)`.
 
 ## Sauvegarde
-Version 2 : perso, classe, spe, niveau, xp, talents, zone, quetes, coffres ouverts, decouvertes, veilleuses, butins (ce qui est posé au sol, par zone ; ce qu'on nous a donné quand le sac était plein, `garde: true`, ne disparaît jamais), equipement, sac. Une sauvegarde de version 1 est reprise en soldat niveau 1. 4 emplacements. `localStorage` sous try/catch, à chaque étape importante et toutes les 20 s. Menu : « Copier ma partie » / « Coller une partie » (un texte), au cas où le téléphone efface.
+Version 2 : perso, classe, spe, niveau, xp, talents, zone, quetes, coffres ouverts, decouvertes, veilleuses, butins (ce qui est posé au sol, par zone ; ce qu'on nous a donné quand le sac était plein, `garde: true`, ne disparaît jamais), equipement, sac, gestes (ce qu'on sait des chefs qui nous ont battus). Une sauvegarde de version 1 est reprise en soldat niveau 1. 4 emplacements. `localStorage` sous try/catch, à chaque étape importante et toutes les 20 s. Menu : « Copier ma partie » / « Coller une partie » (un texte), au cas où le téléphone efface.
 
 ## Budgets d'image
 ≤ 120 appels de dessin, ≤ 220 000 triangles, 60 images/s sur un téléphone moyen, au plus 10 monstres dessinés en détail. Changer de zone ≤ 3 s. Page ≤ 9 Mo.

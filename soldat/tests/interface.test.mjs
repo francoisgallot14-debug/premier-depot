@@ -633,3 +633,35 @@ test('journal : on peut abandonner un à-côté, après une question ; jamais l�
   }
   assert.deepEqual(erreurs, []);
 });
+
+test('un chef qui nous a battu : une phrase sur l’écran de mort, puis une pastille à côté de son nom, sans rien pousser', { skip }, async () => {
+  const face = () => dans(() => { const s = __etat(), m = s.mobs.find((x) => x.espece === 'capitaine'); Object.assign(s.hero, { x: m.x, z: m.z - 5, yaw: 0 }); m.mode = 'chase'; __coeur.selectTarget(s, m.id); __avance(0.2, false); });
+  const meurt = () => dans(() => { const s = __etat(); for (let i = 0; i < 60 && s.hero.alive; i++) { s.hero.hp = 1; __avance(0.5, false); } __avance(1.6, false); });
+  const large = () => dans(() => { const c = document.querySelector('.cadre.cible'); return [c.offsetLeft, c.offsetWidth]; });
+  for (const [w, h] of [[390, 844], [360, 640], [844, 390], [640, 360]]) {
+    await ouvre(w, h);
+    await dans(() => { __partie({ classe: 'soldat', spe: 'lame', niveau: 14, zone: 'cols' }); });
+    await face();
+    assert.equal(await mot('.cible .sait'), '', 'rien tant qu’il ne nous a pas battu');
+    const avant = await large();
+    await meurt();
+    assert.equal(await ecran(), 'mort');
+    assert.match(await mot('.mort .lecon'), /^Tu commences à lire ses gestes\. ▲1Aubin Vaur : /);
+    await page.waitForTimeout(700);
+    await touche('.mort .gros');                              // le bouton se touche toujours
+    await dans(() => { const s = __etat(), m = s.mobs.find((x) => x.espece === 'capitaine'); __coeur.revive(s); Object.assign(m, { x: m.homeX, z: m.homeZ, mode: 'idle' }); __avance(0.2); });
+    await face();
+    assert.match(await mot('.cible .sait'), /^Tu connais ses gestes.*▲1$/);
+    assert.deepEqual(await large(), avant, 'le cadre du chef ne bouge pas');
+    const [g, d, gene] = await dans(() => { const p = document.querySelector('.sait .puce').getBoundingClientRect(), b = document.querySelector('.boussole').getBoundingClientRect(); return [p.left, p.right, p.right > b.left && p.left < b.right && p.bottom > b.top && p.top < b.bottom]; });
+    assert.ok(g >= 0 && d <= w && !gene, `${w}x${h} : la pastille tient à l’écran, à côté de la boussole (${g} à ${d})`);
+    await meurt();
+    assert.match(await mot('.mort .lecon'), /▲2/);
+  }
+  // tomber sous un monstre ordinaire n'apprend rien
+  await dans(() => { __partie({ classe: 'soldat', niveau: 1 }); const s = __etat(), m = s.mobs.find((x) => x.espece === 'loup'); Object.assign(s.hero, { x: m.x, z: m.z - 1.5, yaw: 0 }); m.mode = 'chase'; });
+  await meurt();
+  assert.equal(await ecran(), 'mort');
+  assert.equal(await dans(() => document.querySelector('.mort .lecon').hidden), true);
+  assert.deepEqual(erreurs, []);
+});

@@ -7,6 +7,7 @@ export const shared = {
   uHero: { value: new THREE.Vector3() },   // centre du soldat (à ~1 m du sol)
   uEye: { value: new THREE.Vector3() },    // position de la caméra
   uCible: { value: new THREE.Vector4() },  // le loup visé (le soldat s'il n'y en a pas) ; w : 1 en combat
+  uAmple: { value: 0 },                    // ce que ce monstre dépasse d'un loup, en mètres : devant un géant, on dégage plus large
   uFade: { value: 1 },                     // 1 = le décor s'efface entre la caméra et le soldat
   uWind: { value: 1 },
 };
@@ -132,16 +133,16 @@ export function sceneryMaterial({ wind = 0, fade = true, sway = false, ...rest }
         vWorldP = (modelMatrix * wp).xyz;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform vec3 uHero, uEye; uniform vec4 uCible; uniform float uFade; varying vec3 vWorldP;
-        ${fade ? `float cone(vec3 but, float marge) {   // 1 = entre l'œil et ce point (en s'arrêtant marge mètres avant)
+        uniform vec3 uHero, uEye; uniform vec4 uCible; uniform float uFade, uAmple; varying vec3 vWorldP;
+        ${fade ? `float cone(vec3 but, float marge, float ample) {   // 1 = entre l'œil et ce point (en s'arrêtant marge mètres avant)
           vec3 ray = but - uEye; float len = length(ray); ray /= len;
-          vec3 rel = vWorldP - uEye; float along = dot(rel, ray), c = 0.55 + 1.15 * clamp(along / len, 0.0, 1.0);
+          vec3 rel = vWorldP - uEye; float along = dot(rel, ray), c = 0.55 + (1.15 + ample) * clamp(along / len, 0.0, 1.0);
           return (1.0 - smoothstep(c * 0.65, c, length(rel - ray * along))) * step(along, len - marge);
         }` : ''}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         ${DITHER}
         ${fade ? `{
-          float hide = max(max(cone(uHero, 0.7), cone(uCible.xyz, mix(0.7, 0.2, uCible.w))), 1.0 - smoothstep(1.8, 3.8, distance(vWorldP, uEye) / clamp(distance(uEye, uHero) / 7.5, 1.0, 1.7)));   // caméra reculée : on dégage plus loin
+          float hide = max(max(cone(uHero, 0.7, 0.0), cone(uCible.xyz, mix(0.7, 0.2, uCible.w), uAmple)), 1.0 - smoothstep(1.8, 3.8, distance(vWorldP, uEye) / clamp(distance(uEye, uHero) / 7.5, 1.0, 1.7)));   // caméra reculée : on dégage plus loin
           if (hide * uFade * 0.97 > dither4(gl_FragCoord.xy)) discard;
         }` : ''}`);
     hoistDither(s);

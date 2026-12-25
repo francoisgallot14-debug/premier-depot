@@ -331,6 +331,7 @@ export function creeJoueur(s, { bavard = false, spe, annexes, presse = false } =
     while (robot.t < heures * 3600) {
       const reste = voulues.filter((id) => !s.quetes.faites.includes(id));
       if (!reste.length) { pas(); return true; }
+      if (s.hero.points > 0 && !s.hero.inCombat) grandit();       // un niveau gagné en plein combat : il place son point dès que c'est calme, comme l'aide le rappelle au joueur
       if (!presse && s.hero.alive && crochet()) continue;
       const cours = Object.keys(s.quetes.encours), iciDabord = (a, b) => (zoneDe(b) === s.zone) - (zoneDe(a) === s.zone);
       const pretes = cours.filter((id) => Q.estPrete(s, id) && zoneDe(id) === s.zone);

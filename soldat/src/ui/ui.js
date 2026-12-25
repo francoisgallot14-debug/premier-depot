@@ -90,7 +90,7 @@ export function createUi(root, on = {}) {
   const cible = el('div', 'cadre cible', { role: 'group', 'aria-label': 'La cible' }, `
     <div class="portrait"><span class="peint"></span><b class="grade"></b><b class="rang"></b></div>
     <div class="corps">
-      <div class="entete"><span class="nom"></span></div>
+      <div class="entete"><span class="nom"></span><span class="sait"></span></div>
       <div class="jauge pv" role="img"><i class="perte"></i><i class="plein"></i><span class="nombre"></span></div>
       <div class="ligne"><span class="puce danger"></span><span class="puce portee"></span></div>
     </div>`);
@@ -176,6 +176,8 @@ export function createUi(root, on = {}) {
     cible.dataset.rang = v;
     un(cible, '.rang').innerHTML = v === 'elite' ? icones.icone('elite') : v === 'chef' ? icones.icone('chef') : '';
   });
+  // « Tu connais ses gestes » : un cran par défaite contre ce chef-là (voir core/gestes.js)
+  const gestesCible = memo((n) => { const g = un(cible, '.sait'); g.innerHTML = n ? `<span class="puce"><i>Tu connais ses gestes</i><i>Gestes</i>${nb}<b>▲${n}</b></span>` : ''; g.setAttribute('aria-label', n ? `Tu connais ses gestes, ${n} sur ${R.GESTES.max}` : ''); });
   const especeCible = memo((v) => { un(cible, '.peint').innerHTML = icones.portraitMob(v); });
   cibleVisible(false);
 
@@ -553,7 +555,8 @@ export function createUi(root, on = {}) {
     if (attend) jouer.style.setProperty('--part', `${Math.round(part * 100)}%`);
   }
 
-  const mort = el('section', 'ecran mort', { 'aria-label': 'Tu es à terre' }, '<h2>Tu es à terre</h2><p>Le refuge n’est jamais loin. Reprends ton souffle.</p>');
+  const mort = el('section', 'ecran mort', { 'aria-label': 'Tu es à terre' }, '<h2>Tu es à terre</h2><p>Le refuge n’est jamais loin. Reprends ton souffle.</p><p class="lecon" hidden></p>');
+  const lecon = un(mort, '.lecon');
   const relever = bouton('gros', 'Se relever', '<span>Se relever</span>');
   mort.append(relever);
 
@@ -886,6 +889,7 @@ export function createUi(root, on = {}) {
       }
       gradeCible(loup.niveau);
       teinteCible(R.couleurNiveau(state, loup));
+      gestesCible(R.gestesConnus(state, loup));
       cibleMorte(false);
       cibleVisible(true);
       adieu = 0;
@@ -960,6 +964,8 @@ export function createUi(root, on = {}) {
       case 'loot_take': aideFaite('butin');              // sans « break » : c'est aussi un objet de plus
       case 'coffre_ouvert': tiroir.pastille('sac', true); noteTrouvaille(e.objets, state); break;
       case 'pas_en_face': deDos = true; break;
+      case 'hero_death': lecon.hidden = true; break;
+      case 'gestes': lecon.hidden = false; lecon.innerHTML = `${e.crans > 1 ? 'Tu lis de mieux en mieux ses gestes.' : 'Tu commences à lire ses gestes.'} <b>▲${e.crans}</b><small>${propre(e.nom)}${nb}: la prochaine fois, tu frapperas plus fort et tu encaisseras mieux.</small>`; break;
       default:
     }
     annonces.evenement(e, state);

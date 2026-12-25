@@ -5,6 +5,7 @@ import { classeValide, speValide } from './classes.js';
 import { valide } from './perso.js';
 import { rangeEquipement } from './objets.js';
 import { rangeTalents } from './talents.js';
+import { rangeGestes } from './gestes.js';
 import { XP_NIVEAUX } from './niveaux.js';
 import { ZONES } from './zones.js';
 import { exporteMonde, lieuSur } from './monde.js';
@@ -17,9 +18,9 @@ export const VERSION_SAUVEGARDE = 2;
 
 /** Partie → texte à garder. */
 export function sauve(state) {
-  const { perso, equipement, sac, prochainUid, zone, hero } = state, { classe, spe, niveau, xp, talents } = hero;
+  const { perso, equipement, sac, prochainUid, zone, hero, gestes } = state, { classe, spe, niveau, xp, talents } = hero;
   // exporteMonde : quetes, coffres, caches, decouvertes, veilleuses, butins (voir monde.js)
-  return JSON.stringify({ jeu: 'petit-soldat', version: VERSION_SAUVEGARDE, perso, classe, spe, niveau, xp, talents, zone, equipement, sac, prochainUid, ...exporteMonde(state) });
+  return JSON.stringify({ jeu: 'petit-soldat', version: VERSION_SAUVEGARDE, perso, classe, spe, niveau, xp, talents, zone, equipement, sac, prochainUid, gestes, ...exporteMonde(state) });
 }
 
 const estObjet = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -43,6 +44,7 @@ export function charge(texte) {
     talents: v1 ? {} : rangeTalents(lu.talents, classe, spe, niveau),
     zone: !v1 && typeof lu.zone === 'string' && Object.hasOwn(ZONES, lu.zone) ? lu.zone : 'foret',
     ...rangeEquipement({ ...lu, classe }),
+    gestes: rangeGestes(lu.gestes),
     quetes, coffres, caches, decouvertes, veilleuses, butins,
   };
 }

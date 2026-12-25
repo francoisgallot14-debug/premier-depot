@@ -126,6 +126,13 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 [data-rang='chef'] .nom { font-size: 21px; }
 .portee { display: flex; color: #e9d9b4; }
 .danger:not(:empty) { display: flex; background: #a92a1f; color: #fff1e2; }
+/* « Tu connais ses gestes » : après le nom, sans élargir le cadre */
+.sait { display: flex; width: 0; }
+.sait:empty { display: none; }
+.sait .puce { display: flex; flex: none; height: 17px; gap: 0; font-size: 11px; background: #f0cf85; color: #3d2410; transform: translateY(-3px); box-shadow: 0 1px 3px rgba(5, 15, 10, .4); }
+.sait b { color: #1d6a2c; }
+.sait i { font-style: normal; } .sait i + i { display: none; }
+@media (max-width: 819px) and (orientation: landscape) { .sait i { display: none; } .sait i + i { display: inline; } }     /* couché et étroit : la boussole est juste à côté */
 .a-portee .portee { background: #f3e3bb; color: #3d2410; }
 .mal-tourne .portee { background: #b8342a; color: #fff1e2; }
 .cible.morte .portrait { filter: grayscale(1) brightness(.7); }
@@ -248,6 +255,8 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .mort { flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; text-align: center; background: linear-gradient(rgba(12, 16, 20, .45), rgba(12, 16, 20, .28) 40%, rgba(10, 13, 17, .86)); transition-duration: .8s; }
 .mort h2 { margin: 0; font: 700 38px/1 var(--titre); color: #f6e8c8; text-shadow: 0 2px 0 #1b1009, 0 0 14px rgba(0, 0, 0, .7); }
 .mort p { margin: 4px 0 20px; color: #d8ccb2; font-weight: 500; font-size: 15px; }
+.mort .lecon { margin: -8px 0 18px; padding: 8px 16px; border-radius: 12px; background: rgba(20, 16, 12, .62); color: #fbe3a6; font-weight: 700; font-size: 16px; }
+.mort .lecon b { color: #a9e07a; } .mort .lecon small { display: block; margin-top: 2px; color: #d8ccb2; font-weight: 500; font-size: 13px; }
 .mort .gros { margin-bottom: 5vh; }
 
 .menu { align-items: center; justify-content: center; background: rgba(8, 18, 14, .5); }

@@ -230,7 +230,7 @@ export const SPECIALISATIONS = {
   lame: {
     id: 'lame', classe: 'soldat', nom: 'Lame', signature: 'coup_de_grace',
     idee: 'Faire saigner, puis trouver la faille.',
-    passif: { nom: 'Œil du duelliste', texte: '10 % de tes coups sont décisifs (dégâts × 1,8), tes saignements font 25 % de plus, et chaque monstre abattu te rend 8 % de ta vie.', effets: { decisif: 0.1, saigne: 0.25, curee: 0.08 } },
+    passif: { nom: 'Œil du duelliste', texte: '10 % de tes coups sont décisifs : dégâts × 1,8, et 1 % de ta vie te revient. Tes saignements font 25 % de plus, et chaque monstre abattu te rend 8 % de ta vie.', effets: { decisif: 0.1, soif: 0.01, saigne: 0.25, curee: 0.08 } },
   },
   traqueur: {
     id: 'traqueur', classe: 'rodeur', nom: 'Traqueur', signature: 'perce_coeur',

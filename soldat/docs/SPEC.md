@@ -39,7 +39,7 @@ La gauche du personnage est du côté **+x** (yaw = 0). Épée main droite (−x
 `charge_start{x,z,targetId}` `charge_end{x,z,reached}` `bleed_start{targetId,refreshed}` `bleed_end{targetId}`
 `pas_en_face` `bolas_throw{x,z,targetId}` `slow_start{targetId,refreshed,x,z}` `slow_end{targetId}`
 `aggro{id,x,z}` `chase{id}` `bite_start{id}` `bite_miss{id}` `wolf_death{id,x,z}` `wolf_return{id}` `wolf_respawn{id}`
-`hero_death{x,z}` `hero_revive{x,z}`
+`hero_death{x,z}` `gestes{id,espece,nom,crans}` `hero_revive{x,z}`
 
 ## Direction artistique
 Dessin animé soigné, conte d'aventure, trois régions qui ne se ressemblent pas : forêt profonde bleu-vert trouée de lumière dorée, marais
@@ -117,7 +117,7 @@ Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), 
 
 ## Performance (téléphone moyen, objectif 60 images/s)
 ≤ 120 appels de dessin et ≤ 220 000 triangles en pleine bataille (12 monstres : 80 à 100 appels, 170 000 à 215 000 triangles), une seule lumière à ombres (1024, qui suit le héros),
-`InstancedMesh` pour le décor, aucune création d'objet par image, pas de post-traitement. Densité de pixels ≤ 2, réduite automatiquement si ça rame.
+`InstancedMesh` pour le décor, aucun objet créé par image (le moteur JavaScript range quand même 50 Ko de nombres par image en pleine bataille), pas de post-traitement. Densité de pixels ≤ 2, réduite automatiquement si ça rame.
 Au plus une image toutes les 10,5 ms (écrans 120 Hz : 60 images/s). Les deux qualités sont préparées au chargement : en changer ne bloque rien.
 Qualité automatique (`src/quality.js`) : après une rechute, l'attente avant de remonter double (triple si elle est rapide), pour ne pas osciller.
 L'interface n'écrit dans le DOM que quand une valeur change, et anime avec `transform`/`opacity`.

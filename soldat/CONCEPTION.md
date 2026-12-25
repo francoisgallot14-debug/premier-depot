@@ -11,7 +11,8 @@ de région en région. Style dessin animé. Hors ligne, dans une seule page. Auc
   Au niveau 5, chacune choisit entre deux voies : Rempart ou Lame, Traqueur ou Trappeur, Braise ou Givre. On peut changer d'avis au refuge.
 - Homme ou femme, carrure, visage, cheveux, couleurs, nom. **Quatre personnages** peuvent vivre sur le téléphone.
 - **Niveaux 1 à 15**, un point de talent par niveau, un nouveau sort de temps en temps, un sort de maître au niveau 10.
-- **Onze emplacements d'équipement**, chacun avec un score. Ce que tu portes se voit sur ton personnage. Un sac de 30 places.
+- **Onze emplacements d'équipement**, chacun avec un score. Ce que tu portes se voit sur ton personnage, et se sent au combat :
+  avant de mettre un objet, on lit ce qu'il change en dégâts et en vie. L'arme compte surtout pour les dégâts, l'armure pour la vie. Un sac de 30 places.
 - Tout est gardé tout seul. « Copier ma partie » permet de la mettre à l'abri ou de la changer de téléphone.
 
 ## Le monde : « Les Veilleuses »
@@ -64,7 +65,7 @@ Tous les chiffres sont dans `src/core/data.js` et `src/core/classes.js`.
 
 ## À l'écran
 - Toucher un loup marche même si la caméra tourne : ce qui compte, c'est le loup qui était sous le doigt quand il s'est posé.
-- Au corps à corps, la caméra monte un peu pour qu'on voie le loup par-dessus le soldat, **sauf si tu as réglé la hauteur toi-même** : alors elle n'y touche plus, même en plein combat. Troncs et feuilles s'effacent devant eux. Devant un monstre géant, elle recule. Pendant une conversation, elle se met de côté, puis revient exactement où tu l'avais laissée.
+- Au corps à corps, la caméra monte un peu pour qu'on voie le loup par-dessus le soldat, **sauf si tu as réglé la hauteur toi-même** : alors elle n'y touche plus, même en plein combat. Troncs et feuilles s'effacent devant eux. Devant un monstre géant, elle recule. Pendant une conversation, elle se met de côté, puis revient exactement où tu l'avais laissée. Ta hauteur et ton zoom (un pour chaque sens du téléphone) restent d'une région à l'autre et d'un jour à l'autre.
 - Le jeu baisse seul sa qualité si le téléphone peine, et ne la remonte qu'avec prudence. On peut la fixer dans le menu.
 
 ## Choix faits en attendant ton avis

@@ -204,6 +204,9 @@ export const RANGS = {
   chef: { pv: 7.3, degats: 0.44, technique: 0.62, xp: 16, tenace: 0.5, butin: { chance: 1, n: 2, raretes: { rare: 84, legendaire: 16 } } },
 };
 
+/** « Tu connais ses gestes » : à chaque défaite contre un chef ou un élite, un cran de plus contre lui seul (voir gestes.js). */
+export const GESTES = { max: 6, degats: 0.06, recus: 0.06 };
+
 /** Le butin convient à ta classe 3 fois sur 4. */
 export const UTILE = 0.75;
 

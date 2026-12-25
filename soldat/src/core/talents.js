@@ -40,7 +40,7 @@ const LISTE = {
     [2, 0, 'entaille_large', 'Entaille large', { entailleLarge: [1] }, () => 'L’Entaille touche et fait saigner tous les monstres devant toi, pas seulement ta cible.'],
     [2, 1, 'sang_chaud', 'Sang chaud', { hateSaigne: [0.1, 0.2] }, (a) => `Tes attaques automatiques sont ${pc(a)} plus rapides contre une cible qui saigne.`, 'plaie_ouverte'],
     [3, 0, 'elan_rouge', 'Élan rouge', { elanTue: [0.25] }, (a) => `Tuer un monstre rend ta Charge aussitôt prête, et tu cours ${pc(a)} plus vite pendant 3 s.`],
-    [3, 1, 'soif_de_fer', 'Soif de fer', { soif: [0.02, 0.04] }, (a) => `Chaque coup décisif te rend ${pc(a)} de ta vie.`],
+    [3, 1, 'soif_de_fer', 'Soif de fer', { soif: [0.015, 0.03] }, (a) => `Chaque coup décisif te rend ${n(a * 100)} % de ta vie en plus.`],
     [4, 0, 'danse_des_lames', 'Danse des lames', { tourbillonSaigne: [1], tourbillonDuree: [1] }, (a, b) => `Le Tourbillon dure ${n(b)} s de plus et fait saigner tout ce qu’il touche.`, 'elan_rouge'],
   ],
   // ═════════════ RÔDEUR ═════════════

@@ -18,14 +18,14 @@ export function matiereDecor(detail, { wind = 0, fade = true, neige = 0, pose = 
     // toiles et planches minces : l'ombre est lue un peu plus loin de la surface, sinon elles se rayent d'elles-mêmes
     if (pose) s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', '0.17'));
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aUvk; varying vec3 vUvk; varying float vCache; uniform vec3 uHero, uEye; uniform vec4 uCible;\nfloat devant(vec2 p, vec2 but, float r) {   // 1 = tronc entre l\'œil et ce point\n  vec2 ab = but - uEye.xz; p -= uEye.xz; float l2 = dot(ab, ab), d = dot(p, ab);\n  return (1.0 - smoothstep(r, r + 0.5 + 0.8 * uCible.w, length(p - ab * clamp(d / l2, 0.0, 1.0)))) * (1.0 - smoothstep(-0.7, -0.2, (d - l2) / sqrt(l2)));\n}')
+      .replace('#include <common>', '#include <common>\nattribute vec3 aUvk; varying vec3 vUvk; varying float vCache; uniform vec3 uHero, uEye; uniform vec4 uCible; uniform float uAmple;\nfloat devant(vec2 p, vec2 but, float r) {   // 1 = tronc entre l\'œil et ce point\n  vec2 ab = but - uEye.xz; p -= uEye.xz; float l2 = dot(ab, ab), d = dot(p, ab);\n  return (1.0 - smoothstep(r, r + 0.5 + 0.8 * uCible.w, length(p - ab * clamp(d / l2, 0.0, 1.0)))) * (1.0 - smoothstep(-0.7, -0.2, (d - l2) / sqrt(l2)));\n}')
       .replace('#include <color_vertex>', `
         vUvk = aUvk; vColor = color; vCache = 0.0;
         ${fade ? `
         #ifdef USE_INSTANCING
           if (aUvk.z > 0.5 && aUvk.z < 2.5) {   // tronc devant le soldat ou le loup visé : il devient un fantôme sur toute sa hauteur
             vec2 p = instanceMatrix[3].xz; float r = 0.5 * length(instanceMatrix[0].xyz);
-            vCache = max(devant(p, uHero.xz, r), devant(p, uCible.xz, r));
+            vCache = max(devant(p, uHero.xz, r), devant(p, uCible.xz, r + 0.6 * uAmple));
           }
         #endif` : ''}
         #ifdef USE_INSTANCING_COLOR
