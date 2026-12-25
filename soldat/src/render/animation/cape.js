@@ -7,10 +7,13 @@ const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion();
 /** Le corps vu par la cape : [os, x, y, z (depuis l'os, axes du personnage), rayon]. */
 const BOULES = [['spine_03', 0, 0.02, 0.03, 0.2], ['spine_01', 0, 0.02, 0.03, 0.185], ['pelvis', 0, 0, 0.04, 0.225], ['pelvis', 0, -0.13, 0.03, 0.225], ['clavicle', 0.13, 0, -0.06, 0.1], ['thigh', 0, -0.2, 0.02, 0.115], ['thigh', 0, -0.4, 0.01, 0.1], ['calf', 0, -0.15, -0.01, 0.1], ['calf', 0, -0.36, -0.04, 0.095], ['foot', 0, -0.035, -0.05, 0.095], ['upperarm', 0.13, 0, 0, 0.075]];
 
+/** Sous une robe : l'ampleur de la jupe, en plus. */
+const JUPE = [['pelvis', 0, -0.36, -0.02, 0.24], ['pelvis', 0, -0.62, -0.03, 0.285]];
+
 export function createCape(corps, pantin) {
   const { os, repos, group } = corps, pos = new Float64Array(n * 3), old = new Float64Array(n * 3), rest = new Float64Array(n * 3), from = new Float64Array(C * 3), to = new Float64Array(C * 3);
   const v = V(), w = V(), t1 = V(), t2 = V(), nn = V(), M = new THREE.Matrix4(), q = Qn(), gq = Qn(), par = Qn(), liens = [], bones = [], restQ = [];
-  const boules = BOULES.flatMap(([b, x, y, z, r]) => (os[b] ? [[b, x, y, z, r]] : [[`${b}_l`, x, y, z, r], [`${b}_r`, -x, y, z, r]])).map(([b, x, y, z, r]) => ({ t: pantin.T[b], local: new THREE.Vector3(x, y, z), r, p: V() }));
+  const toutes = [...BOULES, ...JUPE].flatMap(([b, x, y, z, r]) => (os[b] ? [[b, x, y, z, r]] : [[`${b}_l`, x, y, z, r], [`${b}_r`, -x, y, z, r]])).map(([b, x, y, z, r]) => ({ t: pantin.T[b], local: new THREE.Vector3(x, y, z), r, p: V() })), nues = toutes.slice(0, -JUPE.length); let boules = nues;
   const get = (arr, k, out) => out.set(arr[k], arr[k + 1], arr[k + 2]);
   for (let j = 1; j < R; j++) for (let i = 0; i < C; i++) { bones.push(os[`cape${i}${j}`]); restQ.push(Qn()); }
   /** Repère du morceau de cape qui part du point (i, j − 1) vers (i, j). */
@@ -19,12 +22,20 @@ export function createCape(corps, pantin) {
     nn.crossVectors(t1, t2).normalize(); t1.crossVectors(t2, nn);
     return out.setFromRotationMatrix(M.makeBasis(t1, t2, nn));
   }
+  // le bas d'une robe est en retard sur le corps : il traîne en courant, continue sur sa lancée à l'arrêt, tourne après les hanches
+  const elan = corps.materiaux.tissu.uElan.value, elanV = new Float64Array(3); let cap = 0;
+  function traine(dt, vx, vz) {
+    const yaw = group.rotation.y, w = dt > 1e-5 ? Math.atan2(Math.sin(yaw - cap), Math.cos(yaw - cap)) / dt : 0, v = Math.max(1, norme(vx, vz) / 6); cap = yaw; if (!corps.robe) return;
+    if (!api.prete) { elan.set(0, 0, 0, 0); elanV.fill(0); }
+    const bx = -vx / v * 0.026, bz = -vz / v * 0.026, bt = Math.max(-0.42, Math.min(0.42, -w * 0.085)), n = Math.min(8, Math.ceil(dt * 90)), h = Math.min(dt, 0.08) / (n || 1);
+    for (let i = 0; i < n; i++) { elanV[0] += ((bx - elan.x) * 70 - elanV[0] * 7) * h; elanV[1] += ((bz - elan.y) * 70 - elanV[1] * 7) * h; elanV[2] += ((bt - elan.w) * 70 - elanV[2] * 7) * h; elan.x += elanV[0] * h; elan.y += elanV[1] * h; elan.w += elanV[2] * h; }
+  }
   let hPrev = DT, temps = 0, ondeT = 0, ventX = 0, ventZ = 0, px = 0, pz = 0, echelle = 1;
   const api = {
     prete: false, porte: false,
     /** Après habille() : la cape au repos de ce corps, et y en a-t-il une ? */
     mesure(porte) {
-      api.porte = porte; api.prete = false; liens.length = 0;
+      api.porte = porte; api.prete = false; boules = corps.robe ? toutes : nues; liens.length = 0;
       for (let i = 0; i < C; i++) { for (let j = 0; j < R - 1; j++) repos[`cape${i}${j + 1}`].p.toArray(rest, id(i, j)); get(rest, id(i, R - 2), v).sub(get(rest, id(i, R - 3), w)).multiplyScalar(0.7).add(get(rest, id(i, R - 2), w)).toArray(rest, id(i, R - 1)); }
       for (let j = 1, k = 0; j < R; j++) for (let i = 0; i < C; i++, k++) repere(rest, i, j, restQ[k]).invert();
       const lie = (a, b, k) => liens.push(a, b, get(rest, a, v).distanceTo(get(rest, b, w)), k);
@@ -33,7 +44,7 @@ export function createCape(corps, pantin) {
     },
     /** (vx, vz) : sa vitesse dans le monde ; sol : hauteur du sol sous lui. */
     update(dt, sol, vx, vz) {
-      const dos = pantin.T.spine_03; echelle = group.scale.x; gq.setFromEuler(group.rotation);
+      const dos = pantin.T.spine_03; echelle = group.scale.x; gq.setFromEuler(group.rotation); traine(dt, vx, vz); if (!api.porte) api.prete = true;
       if (!api.porte) { ecrit(dos); return; }
       temps += dt;
       const monde = (t, l, out) => out.copy(l).applyQuaternion(t.D).add(t.p).multiplyScalar(echelle).applyQuaternion(gq).add(group.position);

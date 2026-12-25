@@ -51,7 +51,7 @@ export default async function zones(o) {
     const m = await memoire();
     // les programmes des régions déjà vues sont gardés exprès, dans les deux qualités : leur nombre ne se compare qu'une fois les trois régions visitées
     if (durees.length > 2) { const avant = programmes[vers] ??= m.programmes; assert.ok(m.programmes <= avant + 4, `${cle}, programmes : ${avant} puis ${m.programmes} (fuite ?)`); }
-    assert.ok(m.programmes <= 130, `${cle} : ${m.programmes} programmes`);
+    assert.ok(m.programmes <= 150, `${cle} : ${m.programmes} programmes`);      // 130, plus ceux des matières écrites à la main (eau, feux, brume…), retenus eux aussi (voir garde dans chauffe.js)
     if (!releves[cle]) { releves[cle] = m; await attends(400); await capture(`arrivee-${vers}`); continue; }
     // le même voyage, une deuxième fois : une région oubliée en mémoire y laisserait une soixantaine de géométries
     for (const [k, marge] of Object.entries({ geometries: 10, textures: 4, objets: 14, page: 14 })) assert.ok(Math.abs(m[k] - releves[cle][k]) <= marge, `${cle}, ${k} : ${releves[cle][k]} puis ${m[k]} (fuite ?)`);
@@ -67,7 +67,7 @@ export default async function zones(o) {
   await o.recharge(); await avance(0.3);
   await appuie('.pe-titre .p-gros', 'Jouer'); await jusquEcran('jeu'); await avance(0.3);
   assert.deepEqual(await ev(() => { const s = __jeu.state; return [s.zone, Math.round(s.hero.x), Math.round(s.hero.z)]; }), la, 'on reprend où l’on était');
-  await pareille('après rechargement');
+  await avance(1.8); await pareille('après rechargement');      // le temps qu'elle revienne du tour qu'elle fait derrière le titre
   await attends(300); await capture('reprise-ailleurs');
   dit('reprise dans une autre région : ok');
   assert.ok(!(await voit('.panne')), 'aucun message de panne');

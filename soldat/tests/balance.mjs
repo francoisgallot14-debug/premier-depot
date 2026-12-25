@@ -183,9 +183,9 @@ export function joue(s, r) {
   return _i;
 }
 
-/** Un combat contre `n` monstres. Renvoie { gagne, vie (0 à 1), t (depuis son premier geste), touches, evites }. */
-export function combat({ classe, spe, niveau, espece, n = 1, seed = 1, max = 150, joueur = JOUEUR, niveauMob = niveau, rang }) {
-  const s = personnage({ classe, spe, niveau, seed }), r = creeRobot(seed, joueur), h = s.hero;
+/** Un combat contre `n` monstres. score : celui de tout son équipement (sinon, le score normal de son niveau). Renvoie { gagne, vie (0 à 1), t (depuis son premier geste), touches, evites }. */
+export function combat({ classe, spe, niveau, espece, n = 1, seed = 1, max = 150, joueur = JOUEUR, niveauMob = niveau, rang, score }) {
+  const s = personnage({ classe, spe, niveau, seed, score }), r = creeRobot(seed, joueur), h = s.hero;
   for (let i = 0; i < n; i++) { const m = poseMob(s, espece, (i - (n - 1) / 2) * 2.6, 15 + (i % 2), { niveau: niveauMob, rang, camp: 1 }); }
   let debut = null, touches = 0, evites = 0;
   for (let t = 0; t < max; t += DT) {

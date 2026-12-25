@@ -143,7 +143,7 @@ export async function demarre() {
     const travail = change(state), z = ZONES[state.zone];
     if (recit) await ui.story(recit);
     let fini = false;
-    travail.then(() => { fini = true; });
+    travail.then(() => { fini = true; }, () => {});       // raté : changeZone le voit aussi, et le dit
     await Promise.resolve();
     if (!recit || !fini) await ui.changeZone({ ...z, allumee: state.veilleuses.includes(z.id) }, () => travail); else await travail;
     ui.curtain();
@@ -262,7 +262,7 @@ export async function demarre() {
       if (!jeu.pret) { location.reload(); return; }   // en plein chargement : on reprend tout
       jeu.perdu = false; boucle.remesure();
       jeu.vignettes.vide(); jeu.ecrans.fiche.images();
-      if (!enVoyage) await chauffe(jeu.stage).catch(() => {});      // la carte graphique a tout oublié : on la prépare avant de rendre la main
+      if (!enVoyage) await chauffe(jeu.stage, { deux: jeu.options.qualite === 'auto' }).catch(() => {});      // la carte graphique a tout oublié : on la prépare avant de rendre la main
       if (!jeu.perdu) { ui.message(null); boucle.redessine(); }
     });
   }

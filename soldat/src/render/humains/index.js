@@ -23,6 +23,7 @@ import { valide, RACES } from '../../core/perso.js';
 import { OBJETS } from '../../core/objets.js';
 import { litBanque, reflet } from './lecture.js';
 import { creeMatiere, RANGEES, MATIERES } from './matiere.js';
+import { TISSU, mesureJambes } from './tissus.js';
 import { assemble, squelette, place } from './corps.js';
 import { tenue, TOILE } from './garde-robe.js';
 import { coiffure, barbe } from './poils.js';
@@ -31,27 +32,7 @@ export { oriente, pose, POSES } from './poses.js';
 
 let banque = null, attente = null;
 /** Lit la banque. À appeler une fois au démarrage ; les appels suivants rendent la même promesse. */
-export const chargeHumains = (o) => (attente ||= litBanque(o).then((b) => { for (const g of ['homme', 'femme']) HAUT_JUPE[g] = assouplis(b, g).pos.reduce((h, v, i) => (i % 3 === 1 && v > h ? v : h), 0) - 0.03; b.pieces.objets.fleche = enfuste(b.pieces.objets.fleche); return (banque = b); }));
-/** L'arrière de la jupe suit le mollet qui se plie : sinon la botte traverse le tissu à chaque foulée. Et il a un peu plus d'ampleur.
- *  Provisoire, posé par l'assemblage : si atelier/quaternius/couture.mjs fait ce travail, retirer cette fonction, sinon la correction s'applique deux fois. */
-function assouplis(b, g) {
-  const p = b.pieces[g]['cousu/jupe'], n = (nom) => b.os.findIndex((o) => o[0] === nom), [bassin, cg, cd, mg, md] = ['pelvis', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r'].map(n), genou = place(b, g, 'calf_l')[1], doux = (x, a, c) => { const t = Math.min(1, Math.max(0, (x - a) / (c - a))); return t * t * (3 - 2 * t); };
-  const poids = new Map();
-  for (let i = 0; i < p.n; i++) {
-    const x = p.pos[i * 3], y = p.pos[i * 3 + 1], z = p.pos[i * 3 + 2] + 0.035, r = Math.hypot(x, z) || 1, derriere = doux(-z / r, 0.05, 0.75), bas = doux(genou + 0.07 - y, 0, 0.22);
-    // la doublure n'a pas les mêmes points que l'endroit : on la rentre, sinon elle passe au travers
-    if (p.nor[i * 3] * x + p.nor[i * 3 + 2] * z < 0) { const d = (0.022 * doux(genou + 0.45 - y, 0, 0.2) + 0.05 * bas) / r; p.pos[i * 3] -= x * d; p.pos[i * 3 + 2] -= z * d; }
-    if (!(derriere * bas > 0)) continue;
-    let gauche = 0, droite = 0, reste = 0; for (let k = 0; k < 4; k++) { const o = p.si[i * 4 + k], w = p.sw[i * 4 + k]; if (o === cg || o === mg) gauche += w; else if (o === cd || o === md) droite += w; else reste += w; }
-    let avant = 0; for (let k = 0; k < 4; k++) if (p.si[i * 4 + k] === mg || p.si[i * 4 + k] === md) avant += p.sw[i * 4 + k];
-    const m = Math.max(avant / (gauche + droite || 1), 0.92 * derriere * bas);
-    poids.clear(); poids.set(cg, gauche * (1 - m)); poids.set(mg, gauche * m); poids.set(cd, droite * (1 - m)); poids.set(md, droite * m); poids.set(bassin, reste);
-    const l = [...poids].sort((a, c) => c[1] - a[1]).slice(0, 4), total = l.reduce((s, e) => s + e[1], 0); let somme = 0;
-    for (let k = 3; k >= 0; k--) { const w = k ? Math.round((l[k][1] / total) * 255) : 255 - somme; somme += w; p.si[i * 4 + k] = l[k][0]; p.sw[i * 4 + k] = w; }
-    p.pos[i * 3 + 2] -= 0.045 * derriere * bas;
-  }
-  return p;
-}
+export const chargeHumains = (o) => (attente ||= litBanque(o).then((b) => { for (const g of ['homme', 'femme']) HAUT_JUPE[g] = b.pieces[g]['cousu/jupe'].pos.reduce((h, v, i) => (i % 3 === 1 && v > h ? v : h), 0) - 0.03; b.pieces.objets.fleche = enfuste(b.pieces.objets.fleche); return (banque = b); }));
 /** La flèche de la banque n'a que sa pointe et ses plumes : on lui met un fût (quatre faces), et des plumes claires comme au carquois. */
 function enfuste(p) {
   const n = p.n, plus = (a, k, f) => { const r = new a.constructor(a.length + 8 * k); r.set(a); for (let i = 0; i < 8; i++) for (let q = 0; q < k; q++) r[a.length + i * k + q] = f(i, q); return r; };
@@ -90,9 +71,9 @@ const EMPLACEMENTS = ['jambes', 'pieds', 'torse', 'mains', 'taille', 'epaules', 
 /** La liste des pièces à fondre, et les couleurs posées dans la palette. */
 function compose(M, perso, equipement, leger) {
   const g = perso.genre, L = [], R = RANGEES, T = {}; for (const e of [...EMPLACEMENTS, 'arme', 'bouclier']) { const o = equipement?.[e]; T[e] = (o && tenue(o.base)) || TOILE[e] || null; }
-  const met = (nom, r, plus) => { const p = piece(g, nom); if (p) L.push({ p, rangee: r, leger, ...plus }); else if (nom !== 'ceinture/paysan') throw new Error(`pièce inconnue : ${g} ${nom}`); };
+  const met = (nom, r, plus) => { const p = piece(g, nom); if (p) L.push({ p, rangee: r, leger, tissu: TISSU[nom.split('/')[1]], ...plus }); else if (nom !== 'ceinture/paysan') throw new Error(`pièce inconnue : ${g} ${nom}`); };
   peintVisage(M, perso); M.eclats.fill(0);
-  for (const e of [...EMPLACEMENTS, 'arme', 'bouclier']) { const o = equipement?.[e], q = o && RARES[o.rarete]; if (T[e]) rangee(M, R[e], T[e].c); if (q) { _c.set(q[0]); M.eclats.set([_c.r, _c.g, _c.b, q[1]], R[e] * 4); } }
+  for (const e of [...EMPLACEMENTS, 'arme', 'bouclier']) { const o = equipement?.[e], q = o && RARES[o.rarete]; if (T[e]) rangee(M, R[e], T[e].c); if (q) { _c.set(q[0]); M.eclats.set([_c.r, _c.g, _c.b, q[1] * (e === 'bouclier' ? 0.22 : 1)], R[e] * 4); } }   // sur un bouclier, grand et plat, le liseré noierait la couleur
   rangee(M, R.linge, T.torse.dc || T.torse.c); rangee(M, R.bas, T.jambes.dc || T.jambes.c);   // ce qui est porté dessous
   // tête
   const coiffe = T.tete?.coiffe ?? null, cache = coiffe === 'capuche' || coiffe === 'casque';
@@ -105,10 +86,10 @@ function compose(M, perso, equipement, leger) {
   const bottes = T.pieds.p[0] === 'pieds/rodeur' ? 'hautes' : 'basses', J = place(banque, g, 'calf_l');
   const plastron = T.torse.p.includes('cousu/cuirasse'), xManche = place(banque, g, 'hand_l')[0] - 0.13, xCoude = place(banque, g, 'lowerarm_l')[0] + 0.035, fin = large ? xCoude : T.mains && /brassards|gantelets/.test(T.mains.p.join()) ? xManche : 9, garde = { sans: (P, i) => Math.abs(P[i]) > fin }, dessous = { sans: (P, i) => Math.abs(P[i]) < 0.27 || Math.abs(P[i]) > fin };   // la manche s'arrête dans le brassard ou dans la manche large
   // ce que chaque pièce du haut cache sous une autre
-  const jupe = T.torse.p.includes('cousu/jupe') ? { sans: (P, i) => P[i + 1] < HAUT_JUPE[g] } : null, caches = (n) => (n === 'manches/paysan' && g === 'homme' ? dessous : n.startsWith('manches/') ? garde : /^torse/.test(n) ? jupe : null);
+  const jupe = T.torse.p.includes('cousu/jupe') ? { sans: (P, i) => P[i + 1] < HAUT_JUPE[g] - 0.02, taille: g === 'homme' ? [HAUT_JUPE[g] + 0.04, 0] : [HAUT_JUPE[g] + 0.1, 0.065] } : null, caches = (n) => (n === 'manches/paysan' && g === 'homme' ? dessous : n.startsWith('manches/') ? garde : /^torse/.test(n) ? jupe : null);
   for (const n of T.torse.d || []) met(n, R.linge, plastron && n === 'torse/rodeur' ? SOUS_PLASTRON[g] : caches(n));
   for (const n of T.torse.p) met(n, R.torse, caches(n));
-  const sousBotte = bottes === 'hautes' ? (P, i) => P[i + 1] < 0.36 : (P, i) => P[i + 1] < 0.25, mollet = { x: J[0], z: J[2] - 0.012, y: bottes === 'hautes' ? 0.515 : 0.4, r: g === 'homme' ? 0.058 : 0.053, pente: 1.1 }; for (const n of T.jambes.d || T.jambes.p) met(n, T.jambes.d ? R.bas : R.jambes, { mollet, sans: sousBotte }); if (T.jambes.d) for (const n of T.jambes.p) met(n, R.jambes);
+  const sousBotte = bottes === 'hautes' ? (P, i) => P[i + 1] < 0.36 : (P, i) => P[i + 1] < 0.25, mollet = { x: J[0], z: J[2] - 0.012, y: bottes === 'hautes' ? 0.515 : 0.4, r: g === 'homme' ? 0.058 : 0.053, pente: 1.1 }; for (const n of T.jambes.d || T.jambes.p) met(n, T.jambes.d ? R.bas : R.jambes, { mollet, sans: sousBotte, hanches: jupe && HAUT_JUPE[g] }); if (T.jambes.d) for (const n of T.jambes.p) met(n, R.jambes, { hanches: jupe && HAUT_JUPE[g] });
   for (const n of T.pieds.p) met(n, R.pieds);
   // mains : nues, gantées ou en mitaines ; pas de brassards sous des manches larges
   const I0 = place(banque, g, 'index_01_l'), mains = (T.mains?.p || ['mains:peau']).filter((n) => !large || !/brassards|gantelets/.test(n)); for (const n of mains) { const [nom, c] = n.split(':'); met(nom, c === 'peau' ? R.peau : R.mains, c === 'gant' ? { gonfle: 0.0014 } : nom === 'mitaines' ? { gonfle: 0.002 } : nom === 'doigts' ? { sans: (P, i) => Math.abs(P[i]) < I0[0] + 0.02 && P[i + 2] < I0[2] + 0.018 } : null); } if (!mains.includes('brassards')) met('poignets', mains.includes('mains:gant') ? R.mains : R.peau, mains.includes('mains:gant') ? { gonfle: 0.0014 } : null);
@@ -145,7 +126,7 @@ export function createHumain({ perso, equipement = null, niveauDetail = 'heros' 
       if (corps.arme?.famille === 'arc') { const k = piece(P.genre, 'cousu/carquois'); if (k) L.push({ p: k, rangee: RANGEES.bouclier, leger }); L.push({ p: piece(P.genre, 'fleche'), rangee: RANGEES.bouclier, leger, objet: true, os: numero('fleche') }); rangee(M, RANGEES.bouclier, ['cuir #6a452a', 'etoffe #e9dcc0', 'cuir #4d3220', 'metal #c99a4a']); }
       mains.l = prepareMain(S, 'l', tenu.l); mains.r = prepareMain(S, 'r', tenu.r);
       // la géométrie neuve remplace l'ancienne
-      const G = assemble(banque, P.genre, P, L); poseObjets(G, L, S); G.boundingSphere = borne; mesh.geometry.dispose(); mesh.geometry = contour.geometry = G; corps.triangles = G.index.count / 3; if (!S.skeleton.boneTexture) S.skeleton.computeBoneTexture(); mesh.bind(S.skeleton, identite); contour.bind(S.skeleton, identite);
+      const G = assemble(banque, P.genre, P, L); poseObjets(G, L, S); mesureJambes(M.tissu, G, R, banque.os.map((o) => o[0]), [RANGEES.jambes, RANGEES.pieds, RANGEES.bas], corps.robe); G.boundingSphere = borne; mesh.geometry.dispose(); mesh.geometry = contour.geometry = G; corps.triangles = G.index.count / 3; if (!S.skeleton.boneTexture) S.skeleton.computeBoneTexture(); mesh.bind(S.skeleton, identite); contour.bind(S.skeleton, identite);
       const long = (a, b) => R[a].p.distanceTo(R[b].p); garde = {};
       Object.assign(corps.M, { taille: P.genre === 'homme' ? 1.81 : 1.767, tete: R.Head.p.y, yeux: banque.corps[P.genre].oeil.niveau, epaule: R.upperarm_l.p.x, bras: long('upperarm_l', 'lowerarm_l'), avantBras: long('lowerarm_l', 'hand_l'), main: long('hand_l', 'middle_01_l'), hanche: R.thigh_l.p.x, hautHanche: R.thigh_l.p.y, cuisse: long('thigh_l', 'calf_l'), jambe: long('calf_l', 'foot_l'), cheville: R.foot_l.p.y, pied: long('foot_l', 'ball_l'), bassin: R.pelvis.p.y, cou: R.neck_01.p.y, paupiere: 0.62 });
       return corps;

@@ -19,6 +19,9 @@ function navigateur() {
   try { return req('playwright'); } catch { return createRequire(join(execSync('npm root -g', { encoding: 'utf8' }).trim(), 'x.js'))('playwright'); }
 }
 
+/** Ce que le navigateur dit quand « solidite » lui fait perdre l'image exprès. */
+const IMAGE_PERDUE = /CONTEXT_LOST_WEBGL|delete\w*: object does not belong|too many errors, no more/;
+
 /** Joue une partie. Rend true si tout s'est bien passé. */
 export async function lance(nom, ecran, joue) {
   for (const f of readdirSync(SORTIE)) if (new RegExp(`^${nom}-\\d\\d-.*\\.png$`).test(f)) rmSync(join(SORTIE, f));      // ses propres captures d'avant
@@ -41,7 +44,7 @@ async function ouvre(nav, nom, ecran, erreurs) {
   await context.setOffline(true);
   const page = await context.newPage();
   // le rendu logiciel n'a pas la compilation en parallèle : three.js le dit, ce n'est pas une erreur du jeu
-  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver Message|KHR_parallel_shader_compile|CONTEXT_LOST_WEBGL|delete\w*: object does not belong|too many errors, no more/.test(m.text())) erreurs.push(`console : ${m.text()}`); });
+  page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver Message|KHR_parallel_shader_compile/.test(m.text()) && !(nom === 'solidite' && IMAGE_PERDUE.test(m.text()))) erreurs.push(`console : ${m.text()}`); });
   page.on('pageerror', (e) => erreurs.push(`exception : ${e.stack || e.message}`));
   page.on('dialog', async (d) => { erreurs.push(`fenêtre du navigateur interdite : ${d.message()}`); await d.dismiss(); });
   page.on('request', (r) => { if (!/^(file|data|blob):/.test(r.url())) erreurs.push(`requête réseau : ${r.url()}`); });

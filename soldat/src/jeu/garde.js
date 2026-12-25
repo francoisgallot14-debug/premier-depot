@@ -43,7 +43,11 @@ export function createGarde(jeu, { commence }) {
   /** La partie en cours, telle qu'elle est maintenant. */
   function texte() { sauve(); return parties.texteDEtat(jeu.state); }
 
-  function verifie() { if (!demande && jeu.pret && jeu.id && jeu.state && jeu.mode !== 'titre' && !parties.aJour(jeu.id)) deuxOnglets(); }
+  function verifie() {
+    if (!jeu.pret || demande) return;
+    if (jeu.mode === 'titre') jeu.ecrans.titre.rafraichis();              // une page endormie n'a pas entendu l'autre onglet
+    else if (jeu.id && jeu.state && !parties.aJour(jeu.id)) deuxOnglets();
+  }
 
   function deuxOnglets() {
     const { ui } = jeu, v = parties.deuxVersions(jeu.id, jeu.state);

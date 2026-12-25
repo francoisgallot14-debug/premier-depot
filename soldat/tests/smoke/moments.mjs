@@ -68,7 +68,11 @@ export default async function moments(o) {
   const lise = await ev(() => { const p = __jeu.state.pnj.find((x) => x.id === 'lise'); return { x: p.x, z: p.z, yaw: p.yaw }; });
   await devant(lise, 1.8); await attends(250);
   await appuie('.action', 'Parler'); await attends(400); await avance(1.2); await attends(200); await capture('lise');
-  for (let i = 0; i < 12 && await ev(() => __jeu.ui.screen) === 'dialogue'; i++) { await appuie('.dialogue .papier-btn', await voit('.dialogue .papier-btn', 'Prendre') ? 'Prendre' : ''); await attends(300); await avance(0.1); }
+  for (let i = 0; i < 12 && await ev(() => __jeu.ui.screen) === 'dialogue'; i++) {
+    // une récompense au choix : rien n'est donné tant qu'on n'a pas touché ce qu'on garde
+    if (await voit('.dialogue .lot') && !(await voit('.dialogue .lot.choisi'))) { await appuie('.dialogue .papier-btn', 'Prendre'); await attends(200); assert.equal(await ev(() => __jeu.ui.screen), 'dialogue', 'il faut choisir'); await capture('choix'); await appuie('.dialogue .lot'); await attends(200); }
+    await appuie('.dialogue .papier-btn', await voit('.dialogue .papier-btn', 'Prendre') ? 'Prendre' : ''); await attends(300); await avance(0.1);
+  }
   assert.equal(await ev(() => __jeu.ui.screen), 'fin', 'la fin du chapitre');
   assert.match(await texte('.fin'), /premier chapitre/);
   await attends(6500); await capture('fin-du-chapitre');

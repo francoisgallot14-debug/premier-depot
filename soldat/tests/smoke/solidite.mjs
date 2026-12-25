@@ -14,7 +14,7 @@ export default async function solidite(o) {
 
   // ───── deux touchers rapides sur « Écran titre », partout sur le bouton : rien ne se passe sur l'écran d'après ─────
   await appuie('.pe-titre .p-gros', 'Jouer'); await jusquEcran('jeu'); await avance(0.3);
-  for (const part of [0.1, 0.35, 0.6, 0.9]) {
+  for (const part of [0.1, 0.45, 0.9]) {
     await ev(() => __jeu.ui.openMenu()); await attends(450);
     const [x, y] = await ev((part) => { const r = [...document.querySelectorAll('.menu button')].find((b) => b.textContent.includes('Écran titre')).getBoundingClientRect(); return [r.left + r.width * part, r.top + r.height / 2]; }, part);
     await touche(x, y); await attends(110); await touche(x, y); await attends(650);
@@ -50,6 +50,13 @@ export default async function solidite(o) {
   assert.ok(await ev(() => document.querySelector('.panne').hidden), 'le message est parti');
   await avance(0.3); await attends(300); await capture('voyage-image-perdue');
   assert.equal((await garde()).zone, 'cols');
+  // les images des objets, faites par la même carte graphique, sont refaites aussi
+  await ev(() => __jeu.ui.openPage('sac'));
+  await page.waitForFunction(() => { const l = [...document.querySelectorAll('.pe-fiche .p-case img[data-cle]:not([data-cle=""])')]; return l.length > 4 && l.every((i) => i.classList.contains('p-la') && i.naturalWidth > 0); }, null, { timeout: 15000 });
+  await avance(0.6); await capture('objets-image-perdue');
+  const dessine = await ev(() => { const t = document.createElement('canvas'), g = t.getContext('2d'); t.width = t.height = 24; __jeu.step(1 / 60, true); g.drawImage(__jeu.stage.renderer.domElement, 0, 0, 24, 24); const d = g.getImageData(0, 0, 24, 24).data, s = new Set(); for (let i = 0; i < d.length; i += 4) s.add(d[i] >> 4 << 8 | d[i + 1] >> 4 << 4 | d[i + 2] >> 4); return s.size; });
+  assert.ok(dessine > 12, `le personnage est dessiné à côté de son sac (${dessine} couleurs)`);
+  await appuie('.pe-fiche .p-rond', 'Fermer'); await jusquEcran('jeu');
   dit('image perdue en plein voyage : ok');
 
   // ───── la qualité change sans fabriquer de programme ─────

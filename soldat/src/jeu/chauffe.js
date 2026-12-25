@@ -12,18 +12,20 @@ function avecOmbres({ renderer, sun }, oui, f) {
 
 /** Rend false si le téléphone a repris l'image entre-temps. */
 export async function compile(stage, ombres = stage.renderer.shadowMap.enabled) {
+  return demande(stage, [ombres]);
+}
+/** Demande tous les programmes d'un coup, puis attend : le téléphone les fabrique côte à côte. */
+async function demande(stage, qualites) {
   const { renderer, scene, camera } = stage;
   if (renderer.getContext().isContextLost()) return false;
-  avecOmbres(stage, ombres, () => renderer.compile(scene, camera));
+  for (const o of qualites) avecOmbres(stage, o, () => renderer.compile(scene, camera));
   return programmesPrets(renderer);
 }
 
 export async function chauffe(stage, { deux = false } = {}) {
-  const ombres = stage.renderer.shadowMap.enabled;
-  for (const o of deux ? [!ombres, ombres] : [ombres]) {       // la qualité en cours passe en dernier : c'est la sienne qui reste prête
-    if (!await compile(stage, o)) return;
-    avecOmbres(stage, o, () => imageCachee(stage));
-  }
+  const ombres = stage.renderer.shadowMap.enabled, qualites = deux ? [!ombres, ombres] : [ombres];       // la qualité en cours passe en dernier : c'est la sienne qui reste prête
+  if (!await demande(stage, qualites)) return;
+  for (const o of qualites) avecOmbres(stage, o, () => imageCachee(stage));
   garde(stage);
 }
 
@@ -70,8 +72,9 @@ function garde(stage) {
     let copie;
     try { copie = m.clone(); } catch { return; } finally { m.uniforms = uniforms; }
     copie.uniforms = {}; copie.onBeforeCompile = onBeforeCompile; copie.customProgramCacheKey = m.customProgramCacheKey;
-    temoins.set(nom, Object.create(o, { material: { value: copie } }));
-    neufs.push(temoins.get(nom));
+    temoins.set(nom, copie);                                 // la matière seule : garder l'objet retiendrait toute sa région en mémoire
+    neufs.push(Object.create(o, { material: { value: copie } }));
   });
   if (neufs.length) for (const oui of [true, false]) avecOmbres(stage, oui, () => renderer.compile({ traverse: (f) => neufs.forEach(f), traverseVisible() {} }, camera, scene));
+  for (const { material } of neufs) delete material.onBeforeCompile;      // elle a servi, et peut tenir à sa région
 }

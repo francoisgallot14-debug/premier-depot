@@ -18,7 +18,7 @@ export const PARTIES = {
   'combat-paysage': ['combat', PAYSAGE, {}],
   zones: ['zones', PORTRAIT, {}],
   moments: ['moments', PAYSAGE, {}],
-  solidite: ['solidite', PORTRAIT, {}],
+  solidite: ['solidite', { width: 360, height: 640 }, {}],        // un petit téléphone
 };
 
 const MOI = fileURLToPath(import.meta.url), voulues = process.argv.slice(2);

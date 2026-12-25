@@ -159,7 +159,7 @@ const FICHES = {
   },
   roi_vesse: {
     nom: 'Le Roi Vesse', zone: 'marais', niveaux: [10, 10], rang: 'chef', genre: 'plante',
-    pv: [122, 122], degats: [12, 15], cadence: [2.3, 2.9], rayon: 1.2, portee: 2.8, arretElan: 2.4, taille: [1, 1], vitesseSprint: 3.4, souffle: 1, vitesseCourse: 2.8, vision: 11, reapparition: 300, repos: [1.6, 2.8],
+    pv: [113, 113], degats: [10, 13], cadence: [2.3, 2.9], rayon: 1.2, portee: 2.8, arretElan: 2.4, taille: [1, 1], vitesseSprint: 3.4, souffle: 1, vitesseCourse: 2.8, vision: 11, reapparition: 300, repos: [1.6, 2.8],
     techniques: {
       champ: { nom: 'Champ de spores', forme: 'cercle', ou: 'joueur', rayon: 2.3, n: 4, ecart: 4.4, delai: 1.3, degats: [10, 13], sol: { ...SPORES, duree: 6, degats: [2, 3] }, recharge: [11, 14], premiere: [2, 3], depuis: [0, 18] },
       ecrasement: { nom: 'Écrasement', forme: 'cercle', ou: 'soi', rayon: 4.7, delai: 1.6, degats: [30, 36], recharge: [9, 12], premiere: [5, 7], depuis: [0, 5], epuise: 2 },

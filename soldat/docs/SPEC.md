@@ -62,7 +62,7 @@ Chaque module est indépendant, sans état global, et vient avec une démo `demo
 | `src/render/betes/`, `wolf.js` | le bestiaire ; `gabarit(espece)` donne hauteur, longueur, rayon |
 | `src/render/decor/`, `forest.js` | `createDecor(map, {quality, theme, stage})` → `{ group, update, setQuality, dispose }` : une région entière |
 | `src/render/fx.js`, `fx/` | `createFx(scene, {map, quality, overlay})` → `{ onEvent, update, setMap(map), clear(), dispose() }` : créé une seule fois, il change de carte |
-| `src/render/camera.js` | `createCameraRig(camera, map)` → `{ yaw, pitch, dist, drag, release, incline, zoom, update, snap, shake, orbit, parle(qui, heros) }` |
+| `src/render/camera.js` | `createCameraRig(camera, map)` → `{ yaw, pitch, dist, drag, release, incline, zoom, update, snap, shake, orbit, parle(qui, heros), reglages, reprend(reglages) }` |
 | `src/render/marqueurs.js`, `butin.js` | flammes au-dessus des gens et des lieux ; objets au sol |
 | `src/render/studio.js`, `vignettes.js` | le personnage seul (création, fiche) ; images des objets et portraits |
 | `src/render/picking.js` | quel monstre est sous le doigt (tolérance large, la cible actuelle cède à un autre) |
@@ -74,10 +74,11 @@ Chaque module est indépendant, sans état global, et vient avec une démo `demo
 | `demarrage.js` | l'écran titre d'abord, la 3D pendant qu'on le regarde ; relie l'interface aux règles ; `window.__jeu` pour les essais |
 | `boucle.js` | une image : commandes → règles → événements → tout ce qui se voit. S'arrête sous un écran, un rideau, une page cachée |
 | `ecrans.js` | qui passe quand : titre, création, jeu, fiche, dialogues, rideau de voyage, mort, fin du chapitre |
-| `parties.js` | les 4 places (`petit-soldat.partie.0` à `.3`), enregistrement, copier et coller |
+| `parties.js` | les 4 places (`petit-soldat.partie.0` à `.3`), la copie d’avant de chacune (`.avant.0` à `.3`), la dernière effacée (`.effacee`), copier et coller. Relit toujours avant d’écrire : un vieil onglet n’écrase rien |
+| `garde.js` | quand on enregistre, et ce que le joueur voit si ça rate ou si un autre onglet a joué la partie |
 | `zone.js` | une région à l'écran : décor, bêtes, gens, butin, repères, caméra. `ouvre(state)` et `ferme()` rendent toute la mémoire |
 | `vivants.js` | tous ceux qui bougent, et ce qu'on leur accorde selon leur rang (table `VUE`) : du plus proche, dessiné en entier, au plus lointain, animé une image sur trois, sans ombre ni contour. Celui qui passe entre l'œil et le héros devient à moitié transparent |
-| `chauffe.js` | prépare les matières d'une région derrière le rideau : aucune saccade à la première bête. Garde les programmes de la carte graphique d'une région à l'autre (70 au plus) : sans ça, un voyage est trois fois plus long |
+| `chauffe.js` | prépare les matières d'une région derrière le rideau : aucune saccade à la première bête. Prépare aussi l'autre qualité en mode Auto. Garde les programmes de la carte graphique d'une région à l'autre (environ 135, les deux qualités comprises) : sans ça, un voyage est trois fois plus long |
 
 - **Rideau** (`ecrans.change`) : enregistrer, fermer l'ancienne région, ouvrir la nouvelle, chauffer, placer la caméra, montrer. Le héros, les effets, la scène et les banques de modèles restent.
 - **Ce qu'on garde** : une partie est enregistrée à chaque étape (quête, niveau, objet, coffre, région, mort…), toutes les 20 s, et quand la page se cache.
@@ -86,8 +87,9 @@ Chaque module est indépendant, sans état global, et vient avec une démo `demo
 
 Caméra : `yaw = dos + regard`. Le joystick droit tourne le soldat (règles), la caméra suit ; sa part haut/bas passe par `incline`.
 `CAMERA.paysage.monte` décale toute l'image vers le haut (`camera.view`) pour que la barre de sorts, au milieu, ne cache pas le soldat. `dos` suit la direction du soldat ; `regard` vient du doigt, ne revient à zéro que doigt levé et soldat en mouvement (à l'arrêt, jamais plus vite que `retourMax` × la rotation demandée : l'image ne part pas à l'envers du pouce). 
-**La hauteur du regard appartient au joueur** (« je veux toujours contrôler ma caméra comme je veux ») : dès qu'il l'a réglée (plus de `aMoi` degrés), rien ne la change à sa place, ni au combat ni après, jusqu'à « Se relever » ou une nouvelle partie. Avant, la caméra monte seule au corps à corps pour montrer le loup. Sous `angleSol`, elle ne descend plus : elle lève le nez vers le ciel.
-Un monstre bien plus haut que nous (`CAMERA.grand`) la fait reculer et monter moins, pour voir sa tête. Pendant une conversation (`cam.parle`), elle se met de côté pour montrer les deux, puis revient exactement où le joueur l'avait laissée : ses réglages ne bougent pas.
+**La hauteur du regard appartient au joueur** (« je veux toujours contrôler ma caméra comme je veux ») : dès qu'il l'a réglée (plus de `aMoi` degrés), rien ne la change à sa place, ni au combat, ni après « Se relever », ni en passant une porte. Son rapprochement aussi, un pour chaque sens de l'écran. Les deux sont gardés dans les réglages du téléphone (`cam.reglages`, `cam.reprend`) et retrouvés le lendemain. Avant, la caméra monte seule au corps à corps pour montrer le loup. Sous `angleSol`, elle ne descend plus : elle lève le nez vers le ciel.
+Quand le héros cache celui qu'il combat, c'est lui qui devient à moitié transparent (`VOILE_HEROS`, `src/jeu/vivants.js`) : la caméra ne bouge pas.
+Un monstre bien plus haut que nous (`CAMERA.grand`) la fait reculer et monter moins, pour voir sa tête. Pendant une conversation (`cam.parle`), elle se met de côté (celui où aucun objet ne gêne) pour montrer les deux, puis revient exactement où le joueur l'avait laissée : ses réglages ne bougent pas.
 Elle ne passe jamais sous le sol, et si une butte cache le soldat (aux cols), l'œil monte juste assez pour voir son buste par-dessus (`CAMERA.butte`), puis redescend.
 Elle ne se tourne jamais vers la cible. `loupEnFace(state)` décide seulement de la hauteur au corps à corps. À la mort, elle vise le milieu du corps couché.
 

@@ -24,6 +24,8 @@ pieceDe(objet) → pièce prête à dessiner seule (vignettes, butin)
 - Une teinte de tenue = la même texture recolorée au chargement : ajouter un ensemble d'armure ne doit coûter qu'une ligne de données.
 - Armes : épée et bouclier existants (`src/render/humains/prises.js`, `pieceDe` de `src/render/humains/`), plus des **arcs** et des **bâtons**, plusieurs modèles de chaque par niveau de rareté. Un objet garde sa vraie taille : ce sont les doigts, le poignet et le coude qui s'arrangent.
 
+**Étoffes longues** (`src/render/humains/tissus.js`) : la jupe des robes, les capes et le tabard sont poussés hors des jambes par la carte graphique. Chaque jambe est vue comme six boules posées sur ses os, à l'épaisseur de ce qui est porté (`mesureJambes`, après chaque habillage) ; une nouvelle étoffe n'a qu'à être rangée dans `TISSU`. Dans la banque, la jupe ne suit que le bassin et les cuisses : ne pas lui redonner de poids sur les mollets. `cape.js` donne en plus au bas des robes son retard et sa torsion (`uElan`).
+
 ## `src/render/hero.js`
 `createHero({ perso, equipement })` → `{ group, update(dt, state), onEvent(e, state), step, swordTip(out), swordBase(out), dispose() }` comme avant, plus
 `habille({ perso, equipement })`, `vitrine(dt, { pose })` (vivant sans partie en cours : respire, cligne des yeux, regarde), `tete(out)`.

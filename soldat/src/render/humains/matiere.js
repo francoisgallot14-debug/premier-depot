@@ -5,6 +5,7 @@
 // le quatrième nombre d'une couleur est sa matière (MATIERES). Changer de couleur ne coûte donc que quelques nombres.
 import * as THREE from 'three';
 import { characterMaterial, outlineMaterial, shared } from '../materials.js';
+import { reglages, TISSU_GLSL, pousseTissu } from './tissus.js';
 
 export const RANGEES = { peau: 0, yeux: 1, cheveux: 2, cils: 3, tete: 4, cou: 5, epaules: 6, dos: 7, torse: 8, mains: 9, taille: 10, jambes: 11, pieds: 12, arme: 13, bouclier: 14, linge: 15, bas: 16 };
 export const MATIERES = { etoffe: 0, cuir: 1, metal: 2, mailles: 3, soie: 4, peau: 6, cheveux: 7, oeil: 8, lueur: 9 };
@@ -22,17 +23,18 @@ const ECLAIRER = `#include <lights_toon_pars_fragment>
  */
 export function creeMatiere(images, force = 2.5, trait = 0.0055, recul = 0.006) {
   const palette = new Float32Array(288).fill(1), eclats = new Float32Array(72);
-  const u = { uPal: { value: palette }, uEclat: { value: eclats }, uMasque: { value: images.masque }, uForce: { value: force }, uMarques: { value: new THREE.Vector4() }, uPeinture: { value: new THREE.Color('#2c4f8f') }, uTime: shared.uTime };
+  const u = { uPal: { value: palette }, uEclat: { value: eclats }, uMasque: { value: images.masque }, uForce: { value: force }, uMarques: { value: new THREE.Vector4() }, uPeinture: { value: new THREE.Color('#2c4f8f') }, uTime: shared.uTime }, tissu = reglages();
   const corps = characterMaterial({ vertexColors: false, map: images.detail, normalMap: images.normale, normalScale: new THREE.Vector2(1, -1), rim: 0.3 }), avant = corps.onBeforeCompile;
   corps.onBeforeCompile = (s, r) => {
-    avant.call(corps, s, r); Object.assign(s.uniforms, u);
+    avant.call(corps, s, r); Object.assign(s.uniforms, u, tissu);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec2 aRangee; uniform vec4 uPal[72], uEclat[18];
+        attribute vec3 aRangee; uniform vec4 uPal[72], uEclat[18];
         varying vec4 vC0, vC1, vC2, vC3, vEclat; varying float vPeau;`)
+      .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>${TISSU_GLSL}`).replace('#include <skinning_vertex>', `#include <skinning_vertex>${pousseTissu(true)}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         int rg = int(aRangee.x + 0.5) * 4, zn = int(aRangee.y + 0.5) - 1;
         if (zn >= 0) vC0 = vC1 = vC2 = vC3 = uPal[rg + zn]; else { vC0 = uPal[rg]; vC1 = uPal[rg + 1]; vC2 = uPal[rg + 2]; vC3 = uPal[rg + 3]; }
-        vEclat = uEclat[rg / 4]; vPeau = aRangee.x < 0.5 ? 1.0 : 0.0;`)
+        vEclat = uEclat[rg / 4]; if (aRangee.z > 0.5) vEclat.a *= 0.4; vPeau = aRangee.x < 0.5 ? 1.0 : 0.0;`)
       // le visage ne recoit pas l'ombre des meches qui le touchent : il reste lisible
       .replace('#include <shadowmap_vertex>', `#include <shadowmap_vertex>
         #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -101,13 +103,14 @@ export function creeMatiere(images, force = 2.5, trait = 0.0055, recul = 0.006) 
   corps.customProgramCacheKey = () => 'humain';
   const contour = outlineMaterial({ width: trait }), av = contour.onBeforeCompile;
   contour.onBeforeCompile = (s, r) => {
-    av.call(contour, s, r); Object.assign(s.uniforms, { uPal: u.uPal });
+    av.call(contour, s, r); Object.assign(s.uniforms, { uPal: u.uPal }, tissu);
+    s.vertexShader = s.vertexShader.replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>${TISSU_GLSL}`).replace('#include <skinning_vertex>', `#include <skinning_vertex>${pousseTissu(false)}`);
     s.vertexShader = s.vertexShader.replace('- 0.25 * loin', `- 0.25 * loin - ${recul.toFixed(4)} - (dot(aSmooth, aSmooth) < 0.01 ? 0.1 : 0.0)`);   // un peu en retrait : le contour d'une couche ne perce pas celle qui la couvre (et là où il n'y en a pas, il passe loin derrière)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRangee; uniform vec4 uPal[72]; varying vec3 vTrait; varying float vSans;').replace('#include <project_vertex>', `#include <project_vertex>
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aRangee; uniform vec4 uPal[72]; varying vec3 vTrait; varying float vSans;').replace('#include <project_vertex>', `#include <project_vertex>
         vSans = dot(aSmooth, aSmooth) < 0.01 ? 1.0 : 0.0;   // un triangle entier sans contour (l'interieur d'une cape) n'est pas dessine du tout
         vec3 ct = uPal[int(aRangee.x + 0.5) * 4 + max(0, int(aRangee.y + 0.5) - 1)].rgb; vTrait = ct * ct / (dot(ct, vec3(0.3, 0.55, 0.15)) + 0.02); vTrait = aRangee.x < 0.5 ? vTrait * 0.16 : mix(vTrait * 0.1, vec3(0.008, 0.008, 0.016), 0.45);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTrait; varying float vSans;').replace('#include <color_fragment>', 'if (vSans > 0.995) discard; diffuseColor.rgb = vTrait;');
   };
   contour.customProgramCacheKey = () => `humain-contour${recul}`;
-  return { corps, contour, palette, eclats, marques: u.uMarques.value, peinture: u.uPeinture.value, u };
+  return { corps, contour, tissu, palette, eclats, marques: u.uMarques.value, peinture: u.uPeinture.value, u };
 }

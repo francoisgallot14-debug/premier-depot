@@ -218,14 +218,17 @@ export function couture(genre, S, H, nomOs) {
     F.miroir();
   });
   neuf('jupe', (F) => {
-    const y0 = yHanche + 0.045, y1 = 0.13, nu = 30, nv = 9, c = [0, 0, -0.035], a0 = 0.2;
+    const y0 = yHanche + 0.045, y1 = 0.13, nu = 26, nv = 9, c = [0, 0, -0.035], a0 = 0.2;
     const f = tendu(surf('jambes/paysan', 'jambes/rodeur', 'torse/paysan', 'torse/rodeur'), nu, 2, (u, v) => [0, y0 - v * 0.1, c[2]], (u) => { const a = mele(a0, 2 * PI - a0, u); return [sin(a), 0, cos(a)]; }, { marge: 0.013, tours: 6 });
-    F.grille(nu, nv, (u, v) => {
-      const a = mele(a0, 2 * PI - a0, u), y = mele(y0, y1, v), t = f(u, min(1, (y0 - y) / 0.1 > 1 ? 1 : round((y0 - y) / 0.1 * 2) / 2))[0], r = hypot(t[0], t[2] - c[2]) + max(0, y0 - 0.1 - y) * (0.17 + 0.05 * abs(cos(a))), w = r + 0.011 * sin(a * 9) * doux(v, 0.15, 0.8), x = sin(a) * w, z = c[2] + cos(a) * w;
-      const g = doux(x, -0.085, 0.085), b = doux(y0 - y, 0.02, 0.2), k = 0.42 * doux(yGenou + 0.05 - y, 0, 0.35), W = { pelvis: 1 - b * 0.92 };
-      W.thigh_l = b * 0.92 * g * (1 - k); W.thigh_r = b * 0.92 * (1 - g) * (1 - k); W.calf_l = b * 0.92 * g * k; W.calf_r = b * 0.92 * (1 - g) * k;
-      return [[x, y, z], W];
-    }, { image: 'robe', uv: (u, v) => [u * 0.98, v], envers: 'double', ep: 0.007 });
+    const etoffe = (dedans) => (u, v) => {
+      const a = mele(a0, 2 * PI - a0, u), y = mele(y0, y1, v), t = f(u, min(1, (y0 - y) / 0.1 > 1 ? 1 : round((y0 - y) / 0.1 * 2) / 2))[0], r = hypot(t[0], t[2] - c[2]) + max(0, y0 - 0.1 - y) * (0.17 + 0.05 * abs(cos(a))), w = r + 0.011 * sin(a * 9) * doux(v, 0.15, 0.8) - dedans, x = sin(a) * w, z = c[2] + cos(a) * w;
+      // sous le genou elle pend : c'est le mouvement du genou qu'elle suit, pas celui du pied. Le reste (jambe qui pousse le tissu) se fait à l'affichage, voir humains/tissus.js
+      const g = doux(x, -0.085, 0.085), b = 0.9 * doux(y0 - y, 0.04, 0.24) * min(1, (yHanche - yGenou) / max(0.01, yHanche - y));
+      return [[x, y, z], { pelvis: 1 - b, thigh_l: b * g, thigh_r: b * (1 - g) }];
+    }, bout = 3 / nv, image = 'robe';
+    // l'endroit, puis la doublure (à partir des hanches) sur les mêmes points : elle ne peut pas passer au travers
+    F.grille(nu, nv, etoffe(0), { image, uv: (u, v) => [u * 0.98, v], envers: 'bord', ep: 0.007, retourne: true });
+    F.grille(nu, nv - 3, (u, v) => etoffe(0.007)(u, mele(bout, 1, v)), { image, uv: (u, v) => [u * 0.98, mele(bout, 1, v)], groupe: 7 });
   });
   neuf('tabard', (F) => {
     for (const s of [1, -1]) {

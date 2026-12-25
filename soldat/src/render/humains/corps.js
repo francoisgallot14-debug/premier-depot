@@ -51,7 +51,7 @@ const I0 = new Float32Array(12);
 export function assemble(banque, genre, perso, liste) {
   let n = 0, nt = 0; for (const e of liste) { e.tri = e.leger ? e.p.tri2 : e.p.tri; if (e.sans) e.tri = filtre(e.p, e.tri, e.sans); n += e.p.n; nt += e.tri.length; }
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), lis = new Int8Array(n * 4), uv = new Uint16Array(n * 2), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), rg = new Uint8Array(n * 4), tri = new (n > 65535 ? Uint32Array : Uint16Array)(nt), neuf = new Int32Array(4096);
-  const T = carrureDe(banque, genre, perso.carrure), F = traitsDe(banque, genre, perso), numArme = banque.os.findIndex((o) => o[0] === 'arme'), oeil = banque.corps[genre].oeil; let v = 0, t = 0;
+  const T = carrureDe(banque, genre, perso.carrure), F = traitsDe(banque, genre, perso), numArme = banque.os.findIndex((o) => o[0] === 'arme'), numBassin = banque.os.findIndex((o) => o[0] === 'pelvis'), cuisses = ['thigh_l', 'thigh_r'].map((n) => banque.os.findIndex((o) => o[0] === n)), oeil = banque.corps[genre].oeil; let v = 0, t = 0;
   for (const e of liste) {
     const { p } = e, S = lisse(p), P = p.pos, debut = v, table = p.n > neuf.length ? new Int32Array(p.n) : neuf; table.fill(-1, 0, p.n); const sour = e.sourcils && SOURCILS[perso.sourcils], cape = /\/cape\//.test(p.nom);
     for (let k = 0; k < e.tri.length; k++) {
@@ -67,16 +67,18 @@ export function assemble(banque, genre, perso, liste) {
         if (e.col && y < e.col.y + 0.02 && z < e.col.z + 0.02) { const c = e.col, d = Math.hypot(x / c.rx, Math.min(0, z - c.z) / c.rz); if (d > 1) { const w = Math.min(1, (c.y + 0.02 - y) / 0.02), k = 1 + (1 / d - 1) * w; x *= k; if (z < c.z) z = c.z + (z - c.z) * k; } }
         // devant, la gorge rentre aussi derrière le col (sans toucher au menton, plus loin de l'axe)
         if (e.col && z >= e.col.z && y < e.col.y - 0.009) { const c = e.col, dz = z - c.z, r = Math.hypot(x, dz), but = c.gorge + 0.005 * Math.abs(x) / r + Math.max(0, c.y - 0.074 - y) * 1.5; if (r > but && (r < 0.085 || y < c.y - 0.03)) { const k = 1 + (but / r - 1) * Math.min(1, (c.y - 0.009 - y) / 0.02); x *= k; z = c.z + dz * k; } }
+        const basque = e.taille && y < e.taille[0]; if (basque) { const d = (e.taille[0] - y) / 0.045, k = 1 - 0.13 * Math.min(1.9, d); x *= k; z = -0.02 + (z + 0.02) * k; y -= e.taille[1] * Math.min(1, d); }   // les basques d'une veste rentrent sous la jupe, et ne suivent plus les cuisses
+        if (e.hanches && y > e.hanches - 0.17) { const k = 1 - 0.2 * Math.min(1, (y - e.hanches + 0.17) / 0.1); x *= k; z = -0.02 + (z + 0.02) * k; }   // la culotte aussi
         if (e.mollet) { const s = x > 0 ? 1 : -1, dx = x * s - e.mollet.x, dz = z - e.mollet.z, r = Math.hypot(dx, dz), but = e.mollet.r + Math.max(0, y - e.mollet.y) * e.mollet.pente; if (r > but) { const k2 = but / r; x = s * (e.mollet.x + dx * k2); z = e.mollet.z + dz * k2; } }
         if (e.gonfle) { x += S[i * 3] * e.gonfle; y += S[i * 3 + 1] * e.gonfle; z += S[i * 3 + 2] * e.gonfle; }
-        for (let k2 = 0; k2 < 4; k2++) { const b = p.si[i * 4 + k2]; si[j * 4 + k2] = e.os !== undefined && b === numArme ? e.os : b; sw[j * 4 + k2] = p.sw[i * 4 + k2]; }
+        for (let k2 = 0; k2 < 4; k2++) { const b = p.si[i * 4 + k2]; si[j * 4 + k2] = e.os !== undefined && b === numArme ? e.os : basque && cuisses.includes(b) ? numBassin : b; sw[j * 4 + k2] = p.sw[i * 4 + k2]; }
         if (T && !e.objet) {
           const M = I0.fill(0); for (let k2 = 0; k2 < 4; k2++) { const w = p.sw[i * 4 + k2] / 255; if (w) { const b = p.si[i * 4 + k2] * 6; for (let q = 0; q < 6; q++) M[q] += T[b + q] * w; } }
           x = x * M[0] + M[3]; y = y * M[1] + M[4]; z = z * M[2] + M[5];
         }
-        pos[j * 3] = x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = z; nor[j * 3] = nx; nor[j * 3 + 1] = ny; nor[j * 3 + 2] = nz; const z0 = p.zone ? p.zone[i] : 0, fin = e.visage && z > 0.05 && y > oeil.niveau - 0.092 && (y < oeil.niveau - 0.02 ? Math.abs(x) < 0.042 : y < oeil.niveau + 0.02 && Math.abs(x) < 0.02) ? 0 : e.visage && y < oeil.niveau - 0.155 ? 0 : cape && (e.leger || (y < 1.36 && nx * S[i * 3] + ny * S[i * 3 + 1] + nz * S[i * 3 + 2] > 0.8)) ? 0 : (e.trait ?? 1) * (z0 & 8 ? 0.35 : 1);   // pas de contour autour du nez, au coin des lèvres ni dans le col ; à la cape, seulement sur les bords (ses deux faces se croisent quand elle plie), et pas du tout sur les figurants
+        pos[j * 3] = x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = z; nor[j * 3] = nx; nor[j * 3 + 1] = ny; nor[j * 3 + 2] = nz; const z0 = p.zone ? p.zone[i] : 0, fin = e.tissu === 1 && nx * x + nz * (z + 0.035) < 0 ? 0 : e.visage && z > 0.05 && y > oeil.niveau - 0.092 && (y < oeil.niveau - 0.02 ? Math.abs(x) < 0.042 : y < oeil.niveau + 0.02 && Math.abs(x) < 0.02) ? 0 : e.visage && y < oeil.niveau - 0.155 ? 0 : cape && (e.leger || (y < 1.36 && nx * S[i * 3] + ny * S[i * 3 + 1] + nz * S[i * 3 + 2] > 0.8)) ? 0 : (e.trait ?? 1) * (z0 & 8 ? 0.35 : 1);   // pas de contour autour du nez, au coin des lèvres ni dans le col ; à la cape, seulement sur les bords (ses deux faces se croisent quand elle plie), et pas du tout sur les figurants
         for (let q = 0; q < 3; q++) lis[j * 4 + q] = S[i * 3 + q] * 127 * fin;
-        uv[j * 2] = p.uv[i * 2]; uv[j * 2 + 1] = p.uv[i * 2 + 1]; rg[j * 4] = e.rangee; rg[j * 4 + 1] = z0 & 7;
+        uv[j * 2] = p.uv[i * 2]; uv[j * 2 + 1] = p.uv[i * 2 + 1]; rg[j * 4] = e.rangee; rg[j * 4 + 1] = z0 & 7; rg[j * 4 + 2] = e.tissu || 0;
       }
       tri[t++] = j;
     }
