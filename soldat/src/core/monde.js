@@ -1,0 +1,327 @@
+// Le monde vivant autour du personnage : gens, coffres, objets au sol, lieux à découvrir, portes entre les zones, Veilleuses.
+// Ce fichier range l'état du monde et répond à une question simple : « que peut faire le bouton d'action, ici, maintenant ? »
+import { ZONES } from './zones.js';
+import { createMap } from './map.js';
+import { createRng } from './rng.js';
+import { PNJS, PAGES, INTRO, FIN_CHAPITRE, bavardage, dit, tenueDe } from './dialogues.js';
+import { xpQuete, gagneXp } from './niveaux.js';
+import { tireObjet, donneObjet, butinProche, ramasser, nomObjet } from './objets.js';
+import { creeMobs } from './mobs.js';
+import { soigne } from './heros.js';
+import { angleDiff, clamp, emit } from './outils.js';
+import {
+  OBJETS_QUETE, QUETES, attendParole, avanceLieu, avanceMort, avanceObjet, lecture, lieuUtile, objetVoulu, present, quetesDuPnj, rangeQuetes, refaitSuivi, trouvePage, vaOu,
+} from './quetes.js';
+
+/** Les réglages du monde. Durées en secondes de jeu : rien ne dépend de l'heure ni du jour, et rien n'est perdu à attendre. */
+export const MONDE = {
+  // à quelle distance le bouton d'action s'allume
+  portee: { pnj: 3, tableau: 2.6, coffre: 2.5, objet: 2.3, point: 2.7, veilleuse: 5.5, passage: 3.6 },
+  decouverte: 0.05,                 // un lieu découvert donne 5 % d'un niveau
+  coffre: {
+    retour: 25 * 60,                // un petit coffre se remplit après 25 minutes de jeu
+    loin: 22,                       // jamais sous les yeux du joueur
+    xp: 0.02, objets: 1, raretes: { commun: 45, soigne: 45, rare: 10 },
+  },
+  coffreRare: {
+    retour: 45 * 60,                // le coffre rare change de cache 45 minutes après avoir été ouvert
+    lueur: 15,                      // l'image lui donne une lueur discrète à moins de 15 m
+    xp: 0.12, objets: 2, raretes: { rare: 72, legendaire: 28 },
+  },
+  salut: 5,                         // les gens se tournent vers toi à moins de 5 m
+};
+
+/** Ce qui s'affiche quand le bouton d'action ne peut rien faire. */
+const REFUS = {
+  rien: 'Il n’y a rien à faire ici',
+  bleme: (porte) => `La Blême est trop épaisse. Il faut d’abord rallumer ${ZONES[porte.veilleuse].veilleuse.nom.replace(/^La /, 'la ')}.`,
+  combat: 'Pas en plein combat',
+};
+
+const TIC = 0.2;                    // découvertes, coffres et repères : cinq fois par seconde suffisent
+const loin2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+const parmi = (rng, poids) => {
+  let r = rng.next() * Object.values(poids).reduce((a, b) => a + b, 0);
+  for (const k in poids) if ((r -= poids[k]) < 0) return k;
+  return Object.keys(poids)[0];
+};
+
+// ───────────────────────── Départ, sauvegarde, changement de zone ─────────────────────────
+
+/**
+ * Installe le monde dans une partie. À appeler à la fin de createGame, quand state.hero, state.rng et state.rngButin existent.
+ * opts (tout est facultatif, et vient d'exporteMonde) : { zone, quetes, coffres, caches, decouvertes, veilleuses }, à plat ou dans opts.monde.
+ * Ajoute à state : zone, quetes, coffres, pnj, objetsSol, decouvertes, veilleuses, monde.
+ */
+export function initMonde(state, opts = {}) {
+  const o = opts.monde && typeof opts.monde === 'object' ? opts.monde : opts, tab = (t) => (Array.isArray(t) ? t : []);
+  state.zone = ZONES[state.zone] ? state.zone : ZONES[o.zone] ? o.zone : 'foret';
+  state.map ||= createMap(state.zone, state.seed);
+  state.quetes = rangeQuetes(o.quetes);
+  const lieux = Object.values(ZONES).flatMap((z) => z.lieux.map((l) => l.id));
+  state.decouvertes = [...new Set(tab(o.decouvertes).filter((id) => lieux.includes(id)))];
+  state.veilleuses = [...new Set(tab(o.veilleuses).filter((id) => ZONES[id]))];
+  const m = state.monde = {
+    attente: {},                    // petits coffres vides : secondes avant qu'ils se remplissent
+    caches: {},                     // par zone : { id (la cache du coffre rare), attente }
+    tours: {},                      // où chacun en est de ses bavardages
+    butins: {},                     // ce qu'on a laissé au sol dans les autres zones
+    suivi: [], points: [], feu: false, change: true, horloge: 0,
+    proche: { type: '', id: null, action: '', nom: '', x: 0, z: 0, d: 0 }, procheT: -1, procheOk: false, procheNom: null, porte: null, rang: 0,
+  };
+  const s = (v) => clamp(Number(v) || 0, 0, 1e5);
+  const petits = Object.values(ZONES).flatMap((z) => z.coffres.map((c) => c.id));
+  for (const id of petits) if (s(o.coffres?.[id])) m.attente[id] = s(o.coffres[id]);
+  for (const z in ZONES) {
+    const c = o.caches?.[z], connue = ZONES[z].caches.some((k) => k.id === c?.id);
+    m.caches[z] = { id: connue ? c.id : tireCache(state, z), attente: connue ? s(c.attente) : 0 };
+  }
+  pose(state);
+}
+
+/** Ce qu'il faut garder du monde dans la sauvegarde (des nombres et des mots, rien d'autre). */
+export function exporteMonde(state) {
+  const { encours, faites, tableau, pages, epingles } = state.quetes, coffres = {};
+  for (const id in state.monde.attente) coffres[id] = Math.round(state.monde.attente[id]);
+  const caches = Object.fromEntries(Object.entries(state.monde.caches).map(([z, c]) => [z, { id: c.id, attente: Math.round(c.attente) }]));
+  return { zone: state.zone, quetes: { encours, faites, tableau, pages, epingles }, coffres, caches, decouvertes: state.decouvertes, veilleuses: state.veilleuses };
+}
+
+const tireCache = (state, zone, sauf) => (state.rngButin || createRng(state.seed)).pick(ZONES[zone].caches.filter((c) => c.id !== sauf)).id;
+
+/** Emmène le personnage dans une autre zone. Il arrive par la porte de la zone d'où il vient, sinon au départ. */
+export function changeZone(state, id) {
+  const Z = ZONES[id], h = state.hero, avant = state.zone;
+  if (!Z) return { ok: false, code: 'inconnu', reason: REFUS.rien };
+  if (state.butins?.length) state.monde.butins[avant] = state.butins;
+  state.zone = id;
+  state.map = createMap(id, state.seed);
+  const porte = Z.passages.find((p) => p.vers === avant), y = porte ? porte.yaw : Z.depart.yaw;
+  h.x = porte ? porte.x + Math.sin(arrivee(porte)) * 6 : Z.depart.x;
+  h.z = porte ? porte.z + Math.cos(arrivee(porte)) * 6 : Z.depart.z;
+  h.yaw = porte ? arrivee(porte) : y;
+  h.vx = h.vz = h.speed = h.tourneV = 0;
+  h.targetId = h.blow = h.whirl = h.charge = h.bond = h.incante = h.queued = null;
+  h.inCombat = false; h.lastFight = -99;
+  state.tirs = []; state.zonesSol = [];
+  state.butins = state.monde.butins[id] || [];
+  delete state.monde.butins[id];
+  creeMobs(state, id);
+  pose(state);
+  emit(state, 'zone_entree', { zone: id, nom: Z.nom, sousTitre: Z.sousTitre, depuis: avant });
+  return { ok: true };
+}
+/** En arrivant par une porte, on regarde vers l'intérieur de la zone. */
+const arrivee = (p) => Math.atan2(-p.x, -p.z);
+
+/** Remet en place ce qui se voit dans la zone : coffres, gens, objets, repères. */
+function pose(state) {
+  const Z = ZONES[state.zone], m = state.monde;
+  state.coffres = Z.coffres.map((c) => ({ id: c.id, x: c.x, z: c.z, rot: versSentier(state.map, c), rare: false, ouvert: !!m.attente[c.id] }));
+  poseRare(state);
+  rafraichit(state);
+  m.procheT = -1;
+}
+function poseRare(state) {
+  const m = state.monde.caches[state.zone], c = !m.attente && ZONES[state.zone].caches.find((k) => k.id === m.id);
+  if (c) state.coffres.push({ id: c.id, x: c.x, z: c.z, rot: versSentier(state.map, c), rare: true, ouvert: false });
+}
+/** Un coffre s'ouvre du côté d'où l'on vient. */
+function versSentier(map, c) {
+  const e = 2, gx = map.trailDistance(c.x - e, c.z) - map.trailDistance(c.x + e, c.z), gz = map.trailDistance(c.x, c.z - e) - map.trailDistance(c.x, c.z + e);
+  return Math.atan2(gx, gz);
+}
+
+/** Après un pas dans une quête : qui est là, quels objets sont au sol, quels lieux répondent, que montrer dans le suivi. */
+function rafraichit(state) {
+  const Z = ZONES[state.zone], m = state.monde, avant = state.pnj || [];
+  m.change = false;
+  const gens = Z.pnj.filter((p) => present(state, p));
+  if (gens.length !== avant.length || gens.some((p, i) => avant[i].id !== p.id || avant[i].x0 !== p.x)) {
+    state.pnj = gens.map((p) => ({ id: p.id, x: p.x, z: p.z, x0: p.x, yaw: p.yaw, repos: p.yaw, nom: PNJS[p.id].nom, role: PNJS[p.id].role, perso: { ...PNJS[p.id].perso, nom: PNJS[p.id].nom }, equipement: tenueDe(p.id) }));
+    if (avant.length) emit(state, 'pnj_change', {});
+  }
+  // une page du carnet attend toujours ; un objet de quête n'est là que si quelqu'un l'a demandé
+  state.objetsSol = [];
+  Z.objets.forEach((o, k) => {
+    const page = o.objet.startsWith('page_') ? +o.objet.slice(5) : 0, cle = `${Z.id}:${k}`;
+    if (page ? !state.quetes.pages.includes(page) : objetVoulu(state, o.objet, cle)) {
+      state.objetsSol.push({ uid: cle, objet: page ? 'page' : o.objet, page, nom: page ? PAGES[page].titre : OBJETS_QUETE[o.objet][0], x: o.x, z: o.z });
+    }
+  });
+  m.points = Z.points.filter((p) => lieuUtile(state, p.id, Z.id));
+  m.feu = lieuUtile(state, 'veilleuse', Z.id);
+  m.suivi = refaitSuivi(state);
+  vaOu(state, m.suivi);
+  m.procheT = -1;
+}
+
+// ───────────────────────── Le temps qui passe ─────────────────────────
+
+/** Fait vivre le monde. À appeler à chaque pas de jeu, après les déplacements. */
+export function stepMonde(state, dt) {
+  const h = state.hero, m = state.monde;
+  for (const p of state.pnj) {
+    const dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz) || 0.01;
+    if (d < 0.95) { h.x = p.x + dx / d * 0.95; h.z = p.z + dz / d * 0.95; }              // on ne marche pas sur les gens
+    const but = d < MONDE.salut && h.alive ? Math.atan2(dx, dz) : p.repos;
+    p.yaw += angleDiff(p.yaw, but) * Math.min(1, dt * 4);
+  }
+  if (m.change) rafraichit(state);
+  m.horloge += dt;
+  if (m.horloge < TIC) return;
+  const t = m.horloge;
+  m.horloge = 0;
+  for (const id in m.attente) m.attente[id] = Math.max(0, m.attente[id] - t);
+  for (const z in m.caches) {
+    const c = m.caches[z];
+    if (c.attente > 0 && !(c.attente = Math.max(0, c.attente - t))) c.id = tireCache(state, z, c.id);
+  }
+  for (let i = state.coffres.length - 1; i >= 0; i--) {                                   // les coffres vides se remplissent, loin des yeux
+    const c = state.coffres[i];
+    if (!c.ouvert || loin2(h, c) < MONDE.coffre.loin ** 2) continue;
+    if (c.rare) state.coffres.splice(i, 1);
+    else if (!m.attente[c.id]) { c.ouvert = false; delete m.attente[c.id]; }
+  }
+  if (!m.caches[state.zone].attente && !state.coffres.some((c) => c.rare)) poseRare(state);
+  if (h.alive) for (const l of ZONES[state.zone].lieux) {
+    if (loin2(h, l) > l.r * l.r) continue;
+    if (!state.decouvertes.includes(l.id)) {
+      state.decouvertes.push(l.id);
+      emit(state, 'decouverte', { lieu: l.id, nom: l.nom, x: l.x, z: l.z });
+      gagneXp(state, xpQuete(clamp(state.hero.niveau, ...ZONES[state.zone].niveaux), MONDE.decouverte), 'decouverte');
+    }
+    avanceLieu(state, 'atteindre', l.id);
+  }
+  vaOu(state, m.suivi);
+}
+
+/** Ce qui vient d'arriver fait avancer les quêtes. À appeler pour chaque événement des règles (il ne réagit qu'à la mort des monstres). */
+export function surEvenementMonde(state, e) {
+  if (e.type !== 'mob_mort') return;
+  avanceMort(state, e.espece || state.mobs.find((w) => w.id === e.id)?.espece);
+}
+
+// ───────────────────────── Le bouton d'action ─────────────────────────
+
+/**
+ * Ce que ferait le bouton d'action ici : { type, id, action (« Parler »…), nom, x, z }, ou null s'il n'y a rien.
+ * type : pnj | coffre | objet | point | veilleuse | passage | butin. Un tableau d'affichage est un pnj (tableau: true dans PNJS).
+ * C'est toujours le même objet, remis à jour : on peut l'appeler à chaque image, il ne faut pas le garder.
+ */
+export function interactionProche(state) {
+  const m = state.monde, h = state.hero, Z = ZONES[state.zone], P = MONDE.portee, o = m.proche;
+  if (m.procheT === state.time && !m.change) return m.procheOk ? o : null;
+  if (m.change) rafraichit(state);
+  m.procheT = state.time;
+  m.rang = 1;                                      // le plus proche gagne, à portée égale
+  if (h.alive && !h.charge && !h.bond) {
+    for (const p of state.pnj) essaie(m, h, 'pnj', p, P.pnj, 'Parler', p.nom);
+    essaie(m, h, 'pnj', Z.tableau, P.tableau, 'Lire', PNJS[Z.tableau.id].nom);
+    for (const c of state.coffres) if (!c.ouvert) essaie(m, h, 'coffre', c, P.coffre, 'Ouvrir', c.rare ? 'Coffre ancien' : 'Coffre');
+    for (const p of state.objetsSol) essaie(m, h, 'objet', p, P.objet, 'Ramasser', p.nom, p.uid);
+    for (const p of m.points) essaie(m, h, 'point', p, P.point, p.action, p.nom);
+    if (m.feu) essaie(m, h, 'veilleuse', Z.veilleuse, P.veilleuse, 'Rallumer', Z.veilleuse.nom, Z.id);
+    else if (h.hp < h.maxHp && !h.inCombat && state.veilleuses.includes(Z.id)) essaie(m, h, 'veilleuse', Z.veilleuse, P.veilleuse, 'Se réchauffer', Z.veilleuse.nom, Z.id);
+    for (const p of Z.passages) essaie(m, h, 'passage', p, P.passage, 'Passer', p.nom, p.vers);
+    const b = butinProche(state);
+    if (b && m.rang === 1) {
+      const n = b.objets[0];
+      if (m.procheNom !== n) { m.procheNom = n; m.procheTexte = b.objets.length > 1 ? `${b.objets.length} objets` : nomObjet(n); }
+      essaie(m, h, 'butin', b, Infinity, 'Ramasser', m.procheTexte);
+    }
+  }
+  m.procheOk = m.rang < 1;
+  return m.procheOk ? o : null;
+}
+function essaie(m, h, type, p, portee, action, nom, id = p.id) {
+  const d = Math.hypot(p.x - h.x, p.z - h.z), rang = portee === Infinity ? 0.999 : d / portee;
+  if (rang >= m.rang) return;
+  m.rang = rang;
+  const o = m.proche;
+  o.type = type; o.id = id; o.action = action; o.nom = nom; o.x = p.x; o.z = p.z; o.d = d;
+}
+
+/** Appuie sur le bouton d'action. Renvoie { ok, type, id… } ou { ok: false, code, reason }. */
+export function interagit(state) {
+  const p = interactionProche(state), h = state.hero;
+  if (!p) return { ok: false, code: 'rien', reason: REFUS.rien };
+  const { type, id } = p, Z = ZONES[state.zone];
+  state.monde.procheT = -1;
+  if (type === 'pnj') {
+    const d = dialogue(state, id);
+    emit(state, 'dialogue', { pnj: id });
+    return { ok: true, type, id, dialogue: d };
+  }
+  if (type === 'butin') return { type, id, ...ramasser(state, id) };
+  if (type === 'coffre') return ouvreCoffre(state, state.coffres.find((c) => c.id === id));
+  if (type === 'objet') {
+    const o = state.objetsSol.find((k) => k.uid === id);
+    emit(state, 'ramasse', { objet: o.objet, nom: o.nom, x: o.x, z: o.z });
+    if (o.page) trouvePage(state, o.page); else avanceObjet(state, o.objet, o.uid);
+    rafraichit(state);
+    return { ok: true, type, id };
+  }
+  if (type === 'point') {
+    const l = Z.points.find((k) => k.id === id);
+    emit(state, 'active', { lieu: id, nom: l.nom, x: l.x, z: l.z });
+    emit(state, 'lecture', { titre: l.nom, texte: lecture(id), lieu: id });
+    avanceLieu(state, 'activer', id);
+    rafraichit(state);
+    return { ok: true, type, id };
+  }
+  if (type === 'passage') {
+    const porte = Z.passages.find((k) => k.vers === id);
+    if (porte.veilleuse && !state.veilleuses.includes(porte.veilleuse)) return { ok: false, type, id, code: 'bleme', reason: REFUS.bleme(porte) };
+    if (h.inCombat) return { ok: false, type, id, code: 'combat', reason: REFUS.combat };
+    return { type, id, ...changeZone(state, id) };
+  }
+  if (!state.monde.feu) { soigne(state); return { ok: true, type, id, repos: true }; }
+  // le moment fort : la Veilleuse reprend feu
+  state.veilleuses.push(state.zone);
+  soigne(state);
+  emit(state, 'veilleuse', { zone: state.zone, nom: Z.veilleuse.nom, x: Z.veilleuse.x, z: Z.veilleuse.z });
+  emit(state, 'lecture', { titre: Z.veilleuse.nom, texte: lecture(`veilleuse_${state.zone}`), veilleuse: true });
+  avanceLieu(state, 'activer', 'veilleuse');
+  rafraichit(state);
+  return { ok: true, type, id };
+}
+
+function ouvreCoffre(state, c) {
+  const r = c.rare ? MONDE.coffreRare : MONDE.coffre, m = state.monde, objets = [];
+  const niveau = clamp(state.hero.niveau, ...ZONES[state.zone].niveaux);
+  for (let i = 0; i < r.objets; i++) objets.push(tireObjet(state, { niveau, rarete: parmi(state.rngButin, r.raretes), classe: state.hero.classe }));
+  c.ouvert = true;
+  if (c.rare) m.caches[state.zone].attente = r.retour; else m.attente[c.id] = r.retour;
+  const gagnes = objets.filter(Boolean);
+  emit(state, 'coffre_ouvert', { id: c.id, rare: c.rare, x: c.x, z: c.z, objets: gagnes });
+  for (const o of gagnes) donneObjet(state, o);
+  gagneXp(state, xpQuete(niveau, r.xp), 'coffre');
+  return { ok: true, type: 'coffre', id: c.id, objets: gagnes };
+}
+
+/**
+ * Parle à quelqu'un (ou lit un tableau) : { pnj, nom, role, tableau, repliques, ecoute, proposees, encours, pretes }.
+ * `ecoute` : la quête qui nous envoyait l'écouter (ses répliques passent alors avant le reste), sinon null.
+ * Écouter un personnage attendu par une quête la fait avancer : à appeler quand on ouvre la conversation, pas à chaque image.
+ */
+export function dialogue(state, pnj) {
+  const p = PNJS[pnj], attendu = attendParole(state, pnj), m = state.monde;
+  let repliques;
+  if (attendu) {
+    repliques = dit(state, QUETES[attendu.id].buts[attendu.but].repliques || []);
+    avanceLieu(state, 'parler', pnj);
+    rafraichit(state);
+  }
+  const q = quetesDuPnj(state, pnj);
+  if (!repliques) { m.tours[pnj] = m.tours[pnj] || 0; repliques = [bavardage(state, pnj, m.tours[pnj]++)]; }
+  return { pnj, nom: p.nom, role: p.role, tableau: !!p.tableau, repliques, ecoute: attendu?.id || null, ...q };
+}
+
+/** Aucun monstre n'entre ici : le refuge, et le pied d'une Veilleuse allumée. */
+export function lieuSur(state, x, z) {
+  const Z = ZONES[state.zone], v = Z.veilleuse;
+  return state.map.estRefuge(x, z) || (state.veilleuses.includes(Z.id) && Math.hypot(x - v.x, z - v.z) < 8);
+}
+
+export { INTRO, FIN_CHAPITRE };

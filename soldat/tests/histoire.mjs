@@ -1,0 +1,356 @@
+// Un robot joue TOUTE l'histoire des trois zones avec les vraies règles, en accéléré : « node tests/histoire.mjs ».
+// Il prouve qu'aucune quête ne bloque, et mesure l'expérience et le temps passé à chaque niveau.
+//   node tests/histoire.mjs                les trois zones à la fois, chacune dans son processus (moins d'une minute)
+//   node tests/histoire.mjs --suite        une seule partie, du début à la fin (plus long, plus juste)
+//   options : --classe soldat|rodeur|mage  --graine 7  --bavard
+import { fork } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import * as R from '../src/core/index.js';
+import { createMap } from '../src/core/map.js';
+import { ZONES } from '../src/core/zones.js';
+import * as M from '../src/core/monde.js';
+import * as Q from '../src/core/quetes.js';
+import * as T from '../src/core/talents.js';
+import { CLASSES } from '../src/core/classes.js';
+import { XP_NIVEAUX } from '../src/core/niveaux.js';
+import { creeRobot, joue } from './balance.mjs';
+
+// ───────────────────────── Trouver son chemin ─────────────────────────
+
+const PAS = 0.8, DEMI = 86, N = Math.round(2 * DEMI / PAS) + 1;
+const VOISINS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.42], [1, -1, 1.42], [-1, 1, 1.42], [-1, -1, 1.42]];
+
+/** Les cases où un personnage passe à pied, et les chemins qui y mènent. marge : place gardée autour de lui. */
+export function creeNav(map, marge = 0.52) {
+  const libre = new Uint8Array(N * N), cout = new Float32Array(N * N), monde = (i) => i * PAS - DEMI;
+  const num = (x, z) => Math.max(0, Math.min(N - 1, Math.round((z + DEMI) / PAS))) * N + Math.max(0, Math.min(N - 1, Math.round((x + DEMI) / PAS)));
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = monde(i), z = monde(j);
+    if (Math.hypot(x, z) > map.radius - 0.5) continue;
+    let ok = true, serre = 0;
+    map.forNear(x, z, 2.2, (o) => { const d = Math.hypot(o.x - x, o.z - z) - o.r; if (d < marge) ok = false; else if (d < 1) serre = 0.5; });
+    libre[j * N + i] = ok ? 1 : 0;
+    cout[j * N + i] = 1 + serre + (map.profondeur(x, z) > 0.1 ? 0.8 : 0);
+  }
+  /** La case libre la plus proche d'un point (à `r` mètres au plus), ou -1. */
+  const pres = (x, z, r = 2.5) => {
+    let best = -1, bd = r * r;
+    const n = Math.ceil(r / PAS), c = num(x, z), ci = c % N, cj = (c / N) | 0;
+    for (let j = Math.max(0, cj - n); j <= Math.min(N - 1, cj + n); j++) for (let i = Math.max(0, ci - n); i <= Math.min(N - 1, ci + n); i++) {
+      const d = (monde(i) - x) ** 2 + (monde(j) - z) ** 2;
+      if (libre[j * N + i] && d < bd) { bd = d; best = j * N + i; }
+    }
+    return best;
+  };
+  /** Distance à pied de chaque case jusqu'à un point : Float32Array, Infinity = pas de chemin. */
+  const vers = (x, z, r) => {
+    const dist = new Float32Array(N * N).fill(Infinity), depart = pres(x, z, r), seaux = [[]];
+    if (depart < 0) return dist;
+    dist[depart] = 0; seaux[0].push(depart);
+    for (let s = 0; s < seaux.length; s++) {
+      const file = seaux[s] || [];
+      for (let f = 0; f < file.length; f++) {
+        const c = file[f], i = c % N, j = (c / N) | 0, d = dist[c];
+        if (((d * 2) | 0) < s) continue;
+        for (const [di, dj, l] of VOISINS) {
+          const a = i + di, b = j + dj, k = b * N + a;
+          if (a < 0 || b < 0 || a >= N || b >= N || !libre[k]) continue;
+          const nd = d + l * PAS * (cout[c] + cout[k]) / 2;
+          if (nd < dist[k] - 1e-4) { dist[k] = nd; (seaux[(nd * 2) | 0] ||= []).push(k); }
+        }
+      }
+    }
+    return dist;
+  };
+  return { libre, vers, pres, num, x: (c) => monde(c % N), z: (c) => monde((c / N) | 0) };
+}
+const navs = new Map();
+export const navDe = (map) => { if (!navs.has(map)) navs.set(map, creeNav(map)); return navs.get(map); };
+
+// ───────────────────────── Le robot ─────────────────────────
+
+const MARCHE = 1 / 30, COMBAT = 1 / 60;    // le robot se bat au rythme de balance.mjs, et marche deux fois plus grossièrement
+const angle = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+/** Ce qu'un vrai joueur fait en plus du robot : il lit, il fouille son sac, il se perd un peu. En secondes, ajoutées au temps mesuré. */
+export const HUMAIN = { replique: 5, quete: 6, objet: 7, talent: 15, flane: 1.5 };
+
+export function creeJoueur(s, { bavard = false } = {}) {
+  const robot = { t: 0, lecture: 0, morts: 0, niveaux: { [s.hero.niveau]: 0 }, quetes: {}, xp: {}, tues: {}, coffres: 0, journal: [] };
+  const input = { avance: 0, cote: 0, tourne: 0 };
+  let champ = null, cle = '', bloque = 0, bx = 0, bz = 0, detour = 0;
+  const bras = creeRobot(s.seed);
+  const dit = (...a) => { if (bavard) console.log(`${(robot.t / 60).toFixed(1)} min  niv ${s.hero.niveau}`, ...a); };
+
+  const horloge = () => robot.t * HUMAIN.flane + robot.lecture;
+  let autour = '';
+  function pas(dt = MARCHE) {
+    if (bavard && s.hero.inCombat) autour = s.mobs.filter((w) => w.mode === 'chase').map((w) => `${w.espece} ${w.niveau} (${Math.round(w.hp / w.maxHp * 100)} %)`).join(', ');
+    const ev = R.update(s, input, dt);
+    robot.t += dt;
+    for (const e of ev) {
+      robot.onEv?.(e);
+      if (e.type === 'niveau') { robot.niveaux[e.n] = horloge(); robot.lecture += HUMAIN.talent; grandit(); dit('── niveau', e.n); }
+      else if (e.type === 'xp') robot.xp[e.source] = (robot.xp[e.source] || 0) + e.amount;
+      else if (e.type === 'mob_mort') robot.tues[e.espece] = (robot.tues[e.espece] || 0) + 1;
+      else if (e.type === 'hero_death') { robot.morts++; dit('mort :', autour, `à ${Math.round(s.hero.x)}, ${Math.round(s.hero.z)}`); }
+      else if (e.type === 'quete_rendue') { robot.quetes[e.id] = horloge(); if (Q.QUETES[e.id].contrat) robot.contratsFaits = faits() + 1; dit('rendue', e.id, e.xp, 'xp', 'puissance', Math.round(s.hero.puissance)); }
+      else if (e.type === 'quete_prise') dit('prise', e.id);
+      else if (e.type === 'lecture' || e.type === 'veilleuse') robot.lecture += HUMAIN.replique;
+    }
+  }
+  function grandit() {
+    const h = s.hero, spes = CLASSES[h.classe].specialisations;
+    if (h.niveau >= 5 && !h.spe && !h.inCombat) T.choisisSpe(s, spes[0]);
+    for (let encore = true; encore && h.points > 0;) {
+      encore = false;
+      for (const id in T.TALENTS) if (h.points > 0 && T.prendTalent(s, id).ok) encore = true;
+    }
+  }
+  function habille() {
+    for (const o of s.sac.slice()) {
+      if (!R.baseDe(o)) continue;
+      const mieux = R.comparer(s, o.uid);
+      if (mieux > 0 && (!R.peutPorter || R.peutPorter(s.hero.classe, o))) { if (R.equiper(s, o.uid).ok) robot.lecture += HUMAIN.objet; } 
+    }
+    while (s.sac.length > 20) R.jeter(s, s.sac[0].uid);
+  }
+  const tourneVers = (x, z) => {
+    const h = s.hero, e = angle(h.yaw, Math.atan2(x - h.x, z - h.z));
+    input.tourne = Math.abs(e) < 0.06 ? 0 : -Math.max(-1, Math.min(1, e * 3));
+    return Math.abs(e);
+  };
+  const ennemi = () => {
+    const h = s.hero;
+    let best = null, bd = 18;
+    for (const w of s.mobs) if (w.mode === 'chase' || w.mode === 'alert') { const d = Math.hypot(w.x - h.x, w.z - h.z); if (d < bd) { bd = d; best = w; } }
+    return best;
+  };
+
+  /** Se bat une image contre une cible, comme le robot de balance.mjs : sorts, distances, esquives trois fois sur quatre. */
+  function combat(w) {
+    if (s.hero.targetId !== w.id) R.selectTarget(s, w.id);
+    Object.assign(input, joue(s, bras));
+    pas(COMBAT);
+  }
+
+  /** Marche vers un point. Renvoie true quand on y est. Se défend en route. */
+  function va(x, z, assez = 1.4) {
+    const h = s.hero, nav = navDe(s.map);
+    if (Math.hypot(x - h.x, z - h.z) < assez) { input.avance = input.cote = input.tourne = 0; return true; }
+    const c = `${s.zone}:${Math.round(x)}:${Math.round(z)}`;
+    if (c !== cle) { cle = c; champ = nav.vers(x, z, 5); bloque = 0; }
+    // descend le champ de distances, en regardant quelques cases plus loin
+    let q = nav.pres(h.x, h.z, 2.5);
+    if (q < 0 || champ[q] === Infinity) return null;
+    for (let k = 0; k < 4; k++) {
+      let best = q, bd = champ[q];
+      const i = q % N, j = (q / N) | 0;
+      for (const [di, dj] of VOISINS) { const n = (j + dj) * N + i + di; if (champ[n] < bd) { bd = champ[n]; best = n; } }
+      if (best === q) break;
+      q = best;
+    }
+    const e = tourneVers(nav.x(q), nav.z(q));
+    input.avance = e < 1.2 ? 1 : 0; input.cote = 0;
+    if (Math.hypot(h.x - bx, h.z - bz) > 0.8) { bx = h.x; bz = h.z; bloque = 0; } else if ((bloque += MARCHE) > 1.5) { detour = 0.6; bloque = 0.5; }
+    if (detour > 0) { detour -= MARCHE; input.cote = 1; }
+    return false;
+  }
+
+  /** Une seconde de vie : se défendre, se soigner, ou avancer vers le but. But : { x, z, assez }. Renvoie 'la' quand on y est. */
+  function vers(but, limite = 90) {
+    const fin = robot.t + limite;
+    while (robot.t < fin) {
+      const h = s.hero;
+      if (!h.alive) { input.avance = input.cote = input.tourne = 0; for (let k = 0; k < 60; k++) pas(); R.revive(s); robot.lecture += 5; return 'mort'; }
+      const w = ennemi();
+      if (w) { combat(w); continue; }
+      if (h.hp < h.maxHp * 0.7 && !h.inCombat) { input.avance = input.cote = input.tourne = 0; pas(); continue; }
+      const la = va(but.x, but.z, but.assez);
+      if (la === null) return 'bloque';
+      pas();
+      if (la) return 'la';
+    }
+    return 'temps';
+  }
+  const butin = () => { for (const b of s.butins.slice()) if (Math.hypot(b.x - s.hero.x, b.z - s.hero.z) < 9) { vers({ x: b.x, z: b.z, assez: 1.5 }, 8); R.ramasser(s, b.id); } habille(); };
+
+  /** Parle à quelqu'un : écoute, rend ce qui est prêt, prend ce qui est proposé. */
+  function parle(pnj) {
+    const p = Q.placePnj(s, pnj);
+    if (vers({ x: p.x, z: p.z, assez: 1.9 }) !== 'la') return false;
+    M.dialogue(s, pnj);
+    let fait = false;
+    for (const id of Q.quetesDuPnj(s, pnj).pretes) {
+      const c = Q.recompenseDe(s, id).choix, rang = c.map((o) => R.comparer(s, o.uid) ?? o.score - (s.equipement[R.baseDe(o).emplacement]?.score || 0));
+      robot.lecture += HUMAIN.quete + HUMAIN.replique * Q.textesDe(s, id, 'rendu').length;
+      fait = Q.rendQuete(s, id, rang.indexOf(Math.max(...rang))).ok || fait;
+    }
+    for (const id of Q.quetesDuPnj(s, pnj).proposees) {
+      if (Q.QUETES[id].contrat ? !robot.contrats : Q.QUETES[id].niveau > s.hero.niveau + 1) continue;
+      robot.lecture += HUMAIN.quete + HUMAIN.replique * Q.textesDe(s, id, 'propose').length;
+      fait = Q.prendQuete(s, id).ok || fait;
+    }
+    habille();
+    return fait;
+  }
+
+  // après deux échecs de suite, il fait autre chose et revient plus fort : au niveau suivant, ou après deux contrats
+  const echecs = {};
+  const rate = (id) => { const e = echecs[id] ||= { n: 0, jusqua: 0, contrats: 0 }; if (++e.n % 2 === 0) { e.jusqua = s.hero.niveau + 1; e.contrats = faits() + 2; } };
+  const faits = () => robot.contratsFaits || 0;
+  const remise = (id) => { const e = echecs[id]; return !!e && s.hero.niveau < e.jusqua && faits() < e.contrats; };
+
+  /** Fait avancer une quête en cours : va où le suivi le dit, et s'occupe de ce qu'il y trouve. */
+  function avance(id) {
+    const e = s.quetes.encours[id];
+    if (!e) return;
+    // le robot ne suit qu'une quête : on l'épingle, puis on lit le repère que voit le joueur
+    if (s.quetes.epingles[0] !== id) { s.quetes.epingles = [id]; s.monde.change = true; }
+    input.avance = input.cote = input.tourne = 0; pas();
+    const v = Q.suivi(s).find((x) => x.id === id), ou = v?.ou;
+    if (!ou) throw new Error(`pas de repère pour ${id}`);
+    if (!ou.ici) { passe(ou); return; }
+    if (v.prete) { parle(Q.QUETES[id].rend); return; }
+    const buts = Q.QUETES[id].buts, i = v.buts.findIndex((b) => !b.fait && !b.ferme), avant = JSON.stringify(e.compte);
+    // le repère montre le but ouvert le plus proche : on en déduit ce qu'on est venu faire
+    const chasse = buts.some((b, k) => (b.type === 'tuer' || b.type === 'butin') && !v.buts[k].fait && !v.buts[k].ferme && [b.espece].flat().some((x) => ZONES[s.zone].meutes.some((m) => m.espece === x && m.x === ou.x && m.z === ou.z)));
+    const r = vers({ x: ou.x, z: ou.z, assez: chasse ? Math.max(3, ou.r - 1) : ou.r > 4 ? ou.r - 0.6 : 1.7 });
+    if (r === 'bloque') throw new Error(`pas de chemin vers ${ou.nom} (${id})`);
+    if (r === 'mort') rate(id);
+    if (r !== 'la') return;
+    if (chasse) {
+      const especes = buts.filter((b, k) => !v.buts[k].fait && b.espece).flatMap((b) => [b.espece].flat());
+      const fin = robot.t + 40;
+      while (robot.t < fin && s.hero.alive && s.quetes.encours[id] && !Q.estPrete(s, id)) {
+        const h = s.hero, w = s.mobs.filter((o) => o.mode !== 'dead' && especes.includes(o.espece) && Math.hypot(o.homeX - ou.x, o.homeZ - ou.z) < 12).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+        if (!w) break;
+        if (vers({ x: w.x, z: w.z, assez: CLASSES[h.classe].portee - 0.6 }, 1) === 'la' && !ennemi()) { combat(w); }
+        if (w.mode === 'dead') butin();
+      }
+      if (!s.hero.alive) rate(id); else butin();
+    } else {
+      for (let k = 0; k < 3; k++) {
+        const p = M.interactionProche(s);
+        if (!p) break;
+        if (p.type === 'butin') { R.ramasser(s, p.id); continue; }
+        if (p.type === 'passage') break;
+        const o = M.interagit(s);
+        if (!o.ok) throw new Error(`${id} : ${p.type} ${p.id} refuse (${o.reason})`);
+        robot.lecture += HUMAIN.replique * (o.dialogue?.repliques.length || 0);
+        pas();
+        if (JSON.stringify(s.quetes.encours[id]?.compte) !== avant) break;
+      }
+    }
+    void i;
+  }
+  function passe(ou) {
+    const zone = s.zone;
+    if (vers({ x: ou.x, z: ou.z, assez: 2 }) !== 'la') return;
+    const p = M.interactionProche(s);
+    if (p?.type !== 'passage') return;
+    const o = M.interagit(s);
+    if (!o.ok && o.code === 'bleme') throw new Error(`porte fermée : ${o.reason}`);
+    if (s.zone !== zone) dit('zone', s.zone);
+    pas();
+  }
+
+  /** Joue jusqu'à ce que toutes les quêtes de ces zones soient rendues. heures : on arrête là, c'est qu'une quête bloque. */
+  robot.joue = (zones, heures = 6) => {
+    const voulues = Q.ORDRE_QUETES.filter((id) => zones.includes(Q.QUETES[id].zone));
+    let vide = 0;
+    grandit(); habille();
+    while (robot.t < heures * 3600) {
+      const reste = voulues.filter((id) => !s.quetes.faites.includes(id));
+      if (!reste.length) return true;
+      const cours = Object.keys(s.quetes.encours);
+      const pretes = cours.filter((id) => Q.estPrete(s, id));
+      if (pretes.length) { avance(pretes[0]); continue; }
+      // d'abord prendre ce qu'on propose ici et qui est à notre portée
+      const h = s.hero, prend = reste.find((id) => Q.disponible(s, id) && Q.QUETES[id].niveau <= h.niveau + 1 && Q.placePnj(s, Q.QUETES[id].donneur)?.zone === s.zone);
+      if (prend) { parle(Q.QUETES[prend].donneur); continue; }
+      // puis la quête la plus facile
+      const facile = cours.filter((id) => !Q.QUETES[id].contrat && !remise(id)).sort((a, b) => Q.QUETES[a].niveau - Q.QUETES[b].niveau)[0];
+      if (facile && Q.QUETES[facile].niveau <= h.niveau + 1) { avance(facile); vide = 0; continue; }
+      const k = cours.find((id) => Q.QUETES[id].contrat);
+      if (k) { avance(k); continue; }
+      const ailleurs = reste.find((id) => Q.disponible(s, id) && Q.QUETES[id].niveau <= h.niveau + 1);
+      if (ailleurs) { const p = Q.placePnj(s, Q.QUETES[ailleurs].donneur); const porte = Q.prochainPas(s); if (p.zone !== s.zone && porte) { passe(porte); continue; } }
+      // pas le niveau : le tableau d'affichage est là pour ça
+      robot.contrats = true; robot.nbContrats = (robot.nbContrats || 0) + 1;
+      const t = `tableau_${s.zone}`;
+      if (!Object.values(ZONES).some((z) => z.tableau.id === t) || !parle(t)) { if (++vide > 40) throw new Error(`rien à faire : ${reste.join(', ')}`); }
+      robot.contrats = false;
+    }
+    throw new Error(`trop long : il reste ${voulues.filter((id) => !s.quetes.faites.includes(id)).join(', ')}`);
+  };
+  robot.horloge = horloge;
+  /** Un seul combat, pour mesurer : gagné ? en combien de temps ? avec combien de vie en moins ? */
+  robot.duel = (max = 180) => {
+    const t = robot.t;
+    while (robot.t - t < max && s.hero.alive) { const w = ennemi() || s.mobs.find((o) => o.mode !== 'dead' && Math.hypot(o.x - s.hero.x, o.z - s.hero.z) < 25); if (!w) break; combat(w); }
+    return { gagne: s.hero.alive, temps: robot.t - t, vie: s.hero.hp / s.hero.maxHp };
+  };
+  return robot;
+}
+// ───────────────────────── Parties toutes prêtes ─────────────────────────
+
+/** Une partie au début d'une zone, avec l'histoire d'avant déjà faite et un équipement normal pour ce niveau. */
+export function partieA(zone, { classe = 'soldat', graine = 7 } = {}) {
+  const avant = { foret: [], marais: ['foret'], cols: ['foret', 'marais'] }[zone], niveau = { foret: 1, marais: 5, cols: 10 }[zone];
+  const faites = Q.ORDRE_QUETES.filter((id) => avant.includes(Q.QUETES[id].zone));
+  // la première quête d'une zone se prend chez un personnage de la zone d'avant : on part donc de là
+  const s = R.createGame({ seed: graine, graineButin: graine * 31, classe, niveau, zone, quetes: { faites }, veilleuses: avant });
+  if (niveau > 1) {
+    for (const e of R.EMPLACEMENTS) {
+      const o = R.tireObjet(s, { niveau: niveau - 1, rarete: 'commun', emplacement: e, classe });
+      if (o) { s.sac.push(o); R.equiper(s, o.uid); }
+    }
+    const passe = Object.keys(ZONES)[Object.keys(ZONES).indexOf(zone) - 1];
+    M.changeZone(s, passe);
+  }
+  return s;
+}
+
+const minutes = (t) => (t < 3600 ? `${(t / 60).toFixed(1)} min` : `${Math.floor(t / 3600)} h ${String(Math.round(t % 3600 / 60)).padStart(2, '0')}`);
+
+export function joueZone(zone, opts = {}) {
+  const s = partieA(zone, opts), r = creeJoueur(s, opts), t0 = performance.now(), depart = s.hero.niveau;
+  r.joue([zone], opts.heures || 5);
+  return { zone, depart, fin: s.hero.niveau, xp: s.hero.xp, temps: r.t, humain: r.horloge(), lecture: r.lecture, morts: r.morts, contrats: r.nbContrats || 0, niveaux: r.niveaux, quetes: r.quetes, sources: r.xp, tues: r.tues, puissance: s.hero.puissance, calcul: performance.now() - t0 };
+}
+
+/** Le tableau de marche : combien de temps à chaque niveau, d'où vient l'expérience. */
+function raconte(l) {
+  let total = 0;
+  for (const z of l) {
+    console.log(`\n═══ ${ZONES[z.zone]?.nom || z.zone} : niveau ${z.depart} → ${z.fin} en ${minutes(z.humain)} (robot : ${minutes(z.temps)}, lecture ${minutes(z.lecture)}), ${z.morts} mort(s), ${z.contrats} contrat(s), puissance ${Math.round(z.puissance)}, calcul ${(z.calcul / 1000).toFixed(1)} s`);
+    const x = Object.values(z.sources).reduce((a, b) => a + b, 0);
+    console.log('    expérience :', Object.entries(z.sources).map(([k, v]) => `${k} ${v} (${Math.round(v / x * 100)} %)`).join(', '));
+    console.log('    niveaux    :', Object.entries(z.niveaux).filter(([, t]) => t).map(([n, t]) => `${n} à ${minutes(total + t)}`).join(', '));
+    console.log('    quêtes     :', Object.entries(z.quetes).map(([id, t]) => `${id} ${minutes(t)}`).join(', '));
+    console.log('    monstres   :', Object.entries(z.tues).map(([k, n]) => `${k} ${n}`).join(', '));
+    total += z.humain;
+  }
+  console.log(`\nToute l'histoire : ${minutes(total)}. Il faut ${XP_NIVEAUX.reduce((a, b) => a + b, 0)} points d'expérience pour le niveau 15.`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
+  const opts = { classe: opt('classe', 'soldat'), graine: Number(opt('graine', 7)), bavard: args.includes('--bavard') };
+  if (process.send) {
+    process.send(joueZone(args[0], opts));
+  } else if (opt('zone')) raconte([joueZone(opt('zone'), opts)]);
+  else if (args.includes('--suite')) {
+    const s = partieA('foret', opts), r = creeJoueur(s, opts), t0 = performance.now();
+    r.joue(Object.keys(ZONES), 12);
+    raconte([{ zone: 'Tout', depart: 1, fin: s.hero.niveau, temps: r.t, humain: r.horloge(), lecture: r.lecture, morts: r.morts, contrats: r.nbContrats || 0, niveaux: r.niveaux, quetes: r.quetes, sources: r.xp, tues: r.tues, puissance: s.hero.puissance, calcul: performance.now() - t0 }]);
+  } else {
+    const l = await Promise.all(Object.keys(ZONES).map((z) => new Promise((ok, ko) => {
+      const p = fork(fileURLToPath(import.meta.url), [z, ...args]);
+      let recu = null;
+      p.on('message', (m) => { recu = m; });
+      p.on('exit', (code) => (recu ? ok(recu) : ko(new Error(`${z} : le robot n'a pas fini (code ${code})`))));
+    })));
+    raconte(l);
+  }
+}

@@ -23,27 +23,34 @@ export const SOLDAT = {
   regen: 0.07,              // part des PV regagnée par seconde hors combat
 };
 
-/** Les sorts, dans l'ordre de la barre (voir ORDRE_SORTS). */
+/**
+ * Les sorts du soldat. Ceux du rôdeur et du mage, écrits pareil, sont dans classes.js, qui les ajoute à cette liste.
+ * Les dégâts sont ceux du niveau 1 : le niveau, la puissance de l'équipement et les talents les multiplient ensuite.
+ * type : frappe (à l'épée) · tir (un projectile) · zone_soi (autour de soi) · zone_sol (au sol, sur la cible) · canal ·
+ *        garde (protection) · charge · bond · piege.      niveau : quand on l'apprend.
+ * sansFace : on peut le lancer sans faire face à la cible.   impact : délai entre le geste et l'effet.
+ * effets : ce qu'il pose sur la cible (voir EFFETS). `k` = part de la vitesse qui reste.
+ */
 export const SORTS = {
   tourbillon: {
-    nom: 'Tourbillon',
+    nom: 'Tourbillon', type: 'canal', niveau: 4,
     texte: 'Tournoie 3 s et frappe tout autour. Tu peux bouger.',
     recharge: 10,
     duree: 3,
     premierCoup: 0.15,      // premier coup presque tout de suite
     intervalle: 0.5,        // puis un coup toutes les 0,5 s (6 coups)
     rayon: 3.2,
-    degats: [10, 14],       // à CHAQUE loup dans le rayon, à chaque coup
+    degats: [10, 14],       // à CHAQUE monstre dans le rayon, à chaque coup
   },
   bouclier: {
-    nom: 'Bouclier',
-    texte: 'Encaisse 70 dégâts à ta place pendant 8 s.',
+    nom: 'Bouclier', type: 'garde', niveau: 2,
+    texte: 'Encaisse les coups à ta place pendant 8 s.',
     recharge: 18,
     duree: 8,
     absorption: 70,
   },
   charge: {
-    nom: 'Charge',
+    nom: 'Charge', type: 'charge', niveau: 3,
     texte: 'Fonce sur la cible. Il faut être à plus de 6 m.',
     recharge: 9,
     porteeMin: 6,
@@ -53,7 +60,7 @@ export const SORTS = {
     dureeMax: 1.8,          // sécurité si quelque chose bloque le passage
   },
   entaille: {
-    nom: 'Entaille',
+    nom: 'Entaille', type: 'frappe', niveau: 1,
     texte: 'Un coup, puis la cible saigne pendant 8 s.',
     recharge: 6,
     degats: [14, 18],       // le coup, tout de suite
@@ -65,21 +72,52 @@ export const SORTS = {
   },
   // pour fuir ou prendre ses distances ; pas besoin de faire face à la cible
   bolas: {
-    nom: 'Bolas',
-    texte: 'Entrave les pattes : la cible court 60 % moins vite pendant 6 s.',
+    nom: 'Bolas', type: 'tir', niveau: 1, sansFace: true,
+    texte: 'Entrave les jambes : la cible court 60 % moins vite pendant 6 s.',
     recharge: 10,
     portee: 16,
     vitesseVol: 26,
-    vitesseCible: 0.4,      // part de sa vitesse qui reste au loup
+    vitesseCible: 0.4,      // part de sa vitesse qui reste à la cible
     duree: 6,
     degats: [3, 5],
     impact: 0.17,           // délai avant que les bolas quittent la main
     dureeGeste: 0.42,
   },
+  // les deux signatures : une par spécialisation, au niveau 10
+  mur_acier: {
+    nom: 'Mur d’acier', type: 'garde', niveau: 10, spe: 'rempart',
+    texte: 'Pendant 5 s, tu reçois 60 % de dégâts en moins et tu en renvoies une part.',
+    recharge: 30,
+    duree: 5,
+    reduit: 0.6,
+    renvoie: 0.4,           // part du coup reçu que l'attaquant prend en retour
+  },
+  coup_de_grace: {
+    nom: 'Coup de grâce', type: 'frappe', niveau: 10, spe: 'lame',
+    texte: 'Une frappe lourde. Deux fois plus forte sous 35 % de vie, et prête à nouveau si la cible meurt.',
+    recharge: 12,
+    degats: [40, 50],
+    impact: 0.3,
+    dureeGeste: 0.65,
+    seuil: 0.35,
+    force: 2,
+  },
 };
+/** L'ordre de la barre du soldat. Celui des autres classes est dans classes.js (`barre`). */
 export const ORDRE_SORTS = ['tourbillon', 'bouclier', 'charge', 'bolas', 'entaille'];
 
-/** Les loups. */
+/** Ce qui peut être posé sur quelqu'un. `hit` : le nom de la source dans l'événement « hit » pour ce qui blesse avec le temps. */
+export const EFFETS = {
+  ralenti: { nom: 'Ralenti' },          // {k, duree} : il lui reste k de sa vitesse
+  racine: { nom: 'Immobilisé' },        // ne peut plus se déplacer, mais peut frapper
+  etourdi: { nom: 'Étourdi' },          // ne fait plus rien
+  saigne: { nom: 'Saigne', hit: 'saignement' },
+  brule: { nom: 'Brûle', hit: 'brulure' },
+  poison: { nom: 'Empoisonné', hit: 'poison' },
+  marque: { nom: 'Marqué' },            // {k, duree} : reçoit k fois les dégâts
+};
+
+/** Les loups. Les autres espèces, écrites pareil, sont dans bestiaire.js. */
 export const LOUP = {
   pv: [125, 155],
   rayon: 0.5,
@@ -106,13 +144,7 @@ export const LOUP = {
   cadavre: 7,               // temps avant que le corps disparaisse
   reapparition: 35,
   distanceReapparition: 16, // jamais juste à côté du soldat
-  // Ce qu'il peut laisser en mourant. Chaque nouvelle espèce aura sa propre table, écrite pareil.
-  butin: {
-    chance: 0.45,           // 45 % des loups laissent un objet
-    score: [4, 12],         // score de l'objet (min, max), le plus souvent vers le milieu
-    niveau: 1,              // niveau de l'espèce : ne sert pas encore, attend l'arrivée des niveaux
-    ensembles: { cuir: 3, mailles: 1 },   // 3 fois sur 4 du cuir, sinon des mailles. « plaques » viendra avec les niveaux
-  },
+  butin: { chance: 0.45 },  // 45 % des loups laissent un objet ; le reste (raretés) vient de RANGS, plus bas
 };
 
 /** Le butin au sol. Rien ne presse : il attend longtemps, et n'est jamais ramassé tout seul. */
@@ -123,12 +155,54 @@ export const BUTIN = {
   marge: 0.4,               // place libre autour de l'objet : jamais dans un arbre ni un rocher
 };
 
+/**
+ * La progression. Le détail des niveaux (expérience, force des monstres) est dans niveaux.js.
+ * UNE SEULE règle pour l'équipement : chaque point de puissance au-delà de la tenue de départ donne 1 % de vie et 1 % de dégâts.
+ */
+export const PROGRESSION = {
+  niveauMax: 15,
+  parNiveau: 0.12,          // +12 % de vie et de dégâts par niveau
+  parPuissance: 0.01,       // +1 % par point de puissance (la moyenne des scores portés)
+  puissanceDepart: 3,
+  niveauSpe: 5,             // on choisit sa spécialisation
+  niveauSignature: 10,      // et on reçoit son sort signature
+};
+
+/** Le score d'un objet : ce que porte normalement un personnage de ce niveau, plus la rareté, plus ou moins un peu de chance. */
+export const SCORE = { depart: 5, niveau1: 8, parNiveau: 4, hasard: 4 };
+
+/** Les raretés, de la plus courante à la plus précieuse. `bonus` : points de score en plus. */
+export const RARETES = {
+  commun: { nom: 'Commun', bonus: 0, couleur: '#d8cfbd' },
+  soigne: { nom: 'Soigné', bonus: 4, couleur: '#7cc47f' },
+  rare: { nom: 'Rare', bonus: 9, couleur: '#6db3e8' },
+  legendaire: { nom: 'Légendaire', bonus: 16, couleur: '#f0a83c' },
+};
+
+/** Un élite ou un chef ne lâche pas pour quelques pas en arrière : il perd ta trace bien plus loin qu'un monstre normal. */
+export const GROS = { laisse: 38, semeA: 22, semeEn: 5 };
+
+/**
+ * Les rangs des monstres. Les chiffres du bestiaire sont écrits pour un monstre normal : le rang les multiplie.
+ * degats : ses coups ordinaires. technique : ses attaques annoncées. Un chef use lentement, mais punit ceux qui restent dans ses cercles.
+ * tenace : part de la durée des ralentis, racines et étourdissements qu'il subit.
+ * butin : chance de laisser quelque chose, combien d'objets, et le poids de chaque rareté.
+ */
+export const RANGS = {
+  normal: { pv: 1, degats: 1, technique: 1, xp: 1, tenace: 1, butin: { chance: 0.4, n: 1, raretes: { commun: 78, soigne: 19, rare: 3 } } },
+  elite: { pv: 3.3, degats: 0.9, technique: 1.1, xp: 5, tenace: 0.6, butin: { chance: 1, n: 1, raretes: { soigne: 60, rare: 38, legendaire: 2 } } },
+  chef: { pv: 8, degats: 0.55, technique: 0.92, xp: 16, tenace: 0.5, butin: { chance: 1, n: 2, raretes: { rare: 84, legendaire: 16 } } },
+};
+
+/** Le butin convient à ta classe 3 fois sur 4. */
+export const UTILE = 0.75;
+
 /** Le sac. */
 export const SAC = { places: 30 };
 
-/** Ce que porte un nouveau personnage. Les autres emplacements sont vides : les premiers butins se verront. */
+/** Ce que porte un nouveau soldat (les autres classes : voir `depart` dans classes.js). Les autres emplacements sont vides : les premiers butins se verront. */
 export const EQUIPEMENT_DEPART = {
-  score: 5,
+  score: SCORE.depart,
   pieces: ['tunique_toile', 'ceinture_corde', 'braies_toile', 'bottes_usees', 'epee_emoussee', 'bouclier_bois'],
 };
 
@@ -166,15 +240,31 @@ export const FORET = {
 /** Phrases courtes affichées quand un sort ne part pas, ou quand un objet ne peut pas être pris ou porté. */
 export const RAISONS = {
   recharge: 'Pas encore prêt',
-  sans_cible: 'Touche un loup d’abord',
+  pas_appris: 'Tu ne connais pas encore ce sort',
+  sans_cible: 'Touche un ennemi d’abord',
   trop_pres: 'Trop près',
   trop_loin: 'Trop loin',
   pas_en_face: 'Tu ne lui fais pas face',
   canalise: 'Tourbillon en cours',
   charge: 'Charge en cours',
+  bond: 'En plein bond',
+  incante: 'Tu prépares déjà un sort',
+  etourdi: 'Tu es étourdi',
+  racine: 'Tes jambes sont prises',
   mort: 'Tu es à terre',
   butin_parti: 'Il n’y a plus rien ici',
   sac_plein: 'Ton sac est plein',
   objet_absent: 'Cet objet n’est plus dans ton sac',
   emplacement_vide: 'Tu ne portes rien ici',
+  pas_ta_classe: 'Ce n’est pas fait pour ta classe',
+  // talents et spécialisation
+  talent_inconnu: 'Ce talent n’existe pas',
+  sans_point: 'Tu n’as plus de point de talent',
+  talent_plein: 'Ce talent est déjà au plus haut',
+  talent_verrouille: 'Il faut d’abord plus de points dans cet arbre',
+  talent_requis: 'Il faut d’abord le talent du dessus',
+  autre_spe: 'Ce talent est pour l’autre spécialisation',
+  niveau_trop_bas: 'Ton niveau est trop bas',
+  en_combat: 'Pas en plein combat',
+  hors_refuge: 'Il faut être au refuge',
 };

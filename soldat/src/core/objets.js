@@ -1,11 +1,14 @@
 // L'équipement : le catalogue des objets, le sac, ce que le personnage porte, le butin des monstres.
-// Un objet tient en trois mots : { uid (son numéro, unique), base (sa ligne du catalogue), score }.
+// Un objet tient en quatre mots : { uid (son numéro, unique), base (sa ligne du catalogue), score, rarete }.
 // Aucune 3D ici : l'affichage lit state.equipement, state.sac et state.butins.
 //
-// LE SCORE NE CHANGE RIEN AU COMBAT. Il sert seulement à comparer deux objets.
-// Le jour où il y aura des statistiques, elles se brancheront à deux endroits, marqués « STATISTIQUES » plus bas.
-import { BUTIN, SAC, EQUIPEMENT_DEPART, RAISONS } from './data.js';
+// Pas de feuille de statistiques : la moyenne des scores portés fait la « puissance », et chaque point de puissance
+// donne un peu de vie et de dégâts (voir PROGRESSION dans data.js et recalcule() dans niveaux.js). C'est tout.
+import { BUTIN, SAC, SCORE, RARETES, RANGS, UTILE, RAISONS } from './data.js';
+import { CLASSES } from './classes.js';
 import { collide } from './map.js';
+import { recalcule, scoreNormal } from './niveaux.js';
+import { emit, fr } from './outils.js';
 
 // ───────────────────────── Catalogue ─────────────────────────
 
@@ -16,60 +19,114 @@ export const NOMS_EMPLACEMENTS = {
   taille: 'Taille', jambes: 'Jambes', pieds: 'Pieds', arme: 'Arme', bouclier: 'Bouclier',
 };
 
-/** Les ensembles visuels : des pièces dessinées pour aller ensemble. Aucun n'est « rare » : ce ne sont que des styles. */
-export const ENSEMBLES = { depart: 'Départ', cuir: 'Cuir', mailles: 'Mailles', plaques: 'Plaques' };
+/** Les ensembles visuels : des pièces dessinées pour aller ensemble. Chaque classe en a trois, un par grande étape du voyage. */
+export const ENSEMBLES = {
+  depart: 'Départ', cuir: 'Cuir', mailles: 'Mailles', plaques: 'Plaques', affut: 'Affût', nuit: 'Nuit',
+  laine: 'Laine', encre: 'Encre', givrelune: 'Givrelune', legende: 'Légende',
+};
+/** Les niveaux des monstres qui laissent chaque ensemble. Ils se chevauchent : on passe de l'un à l'autre pièce par pièce. */
+const NIVEAUX = {
+  depart: [0, 0], cuir: [1, 5], laine: [1, 5], mailles: [4, 10], affut: [4, 10], encre: [4, 10],
+  plaques: [9, 15], nuit: [9, 15], givrelune: [9, 15], legende: [4, 15],
+};
 
 // Une ligne = un objet : ensemble, identifiant, nom, article (un, une, « un+ » et « une+ » au pluriel), phrase d'ambiance.
 // L'identifiant est écrit dans les sauvegardes : on peut changer un nom ou une phrase, jamais un identifiant.
+// `arc` et `baton` sont des armes, comme `arme` (les épées) : elles vont dans la même main.
 const LISTE = {
   tete: [
     ['cuir', 'casque_cuir', 'Casque de cuir', 'un', 'Il sent encore le feu de bois et la pluie.'],
     ['mailles', 'coiffe_mailles', 'Coiffe de mailles', 'une', 'Elle tinte à peine quand on tourne la tête.'],
     ['plaques', 'heaume_acier', 'Heaume d’acier', 'un', 'Le monde y paraît plus étroit, et plus calme.'],
+    ['affut', 'capuche_affut', 'Capuche d’affût', 'une', 'Elle laisse passer le vent, et garde les secrets.'],
+    ['nuit', 'capuchon_nuit', 'Capuchon de nuit', 'un', 'Dessous, on ne voit que deux yeux, et encore.'],
+    ['laine', 'bonnet_laine', 'Bonnet de laine', 'un', 'Trop chaud près du feu, parfait partout ailleurs.'],
+    ['encre', 'chaperon_encre', 'Chaperon d’encre', 'un', 'Une tache sur le bord a la forme d’un oiseau.'],
+    ['givrelune', 'couronne_givre', 'Bandeau de givre', 'un', 'Le froid y tient tout seul, sans jamais fondre.'],
   ],
   cou: [
     ['cuir', 'col_cuir', 'Col de cuir', 'un', 'Un peu raide au début, puis on l’oublie.'],
     ['mailles', 'gorgerin_mailles', 'Gorgerin de mailles', 'un', 'Froid le matin, tiède après une heure de marche.'],
     ['plaques', 'hausse_col_acier', 'Hausse-col d’acier', 'un', 'On se tient plus droit dès qu’on le ferme.'],
+    ['affut', 'foulard_affut', 'Foulard d’affût', 'un', 'Remonté sur le nez, il cache la buée du souffle.'],
+    ['nuit', 'col_nuit', 'Col de nuit', 'un', 'Doublé de plumes noires, une seule manque.'],
+    ['laine', 'echarpe_laine', 'Écharpe de laine', 'une', 'Assez longue pour deux, si on se tient près.'],
+    ['encre', 'medaillon_encre', 'Médaillon d’encre', 'un', 'Le verre contient une goutte qui ne sèche pas.'],
+    ['givrelune', 'pendentif_givre', 'Pendentif de Givrelune', 'un', 'Il pèse un peu plus lourd les nuits claires.'],
   ],
   epaules: [
     ['cuir', 'epaulieres_cuir', 'Épaulières de cuir', 'une+', 'Les branches basses y ont laissé leurs griffures.'],
     ['mailles', 'epaulieres_mailles', 'Épaulières de mailles', 'une+', 'Chaque anneau a été refermé à la main, un soir d’hiver.'],
     ['plaques', 'epaulieres_acier', 'Épaulières d’acier', 'une+', 'La pluie y joue une petite musique.'],
+    ['affut', 'epaulieres_affut', 'Mantelet d’affût', 'un', 'Cousu de feuilles mortes, il se tait en marchant.'],
+    ['nuit', 'epaulieres_nuit', 'Épaulières de nuit', 'une+', 'La lune glisse dessus sans s’arrêter.'],
+    ['laine', 'etole_laine', 'Étole de laine', 'une', 'Quelqu’un a brodé un prénom à l’intérieur.'],
+    ['encre', 'epaulieres_encre', 'Collerette d’encre', 'une', 'Des mots minuscules courent le long de la couture.'],
+    ['givrelune', 'epaulieres_givre', 'Épaulières de givre', 'une+', 'On dirait deux congères qui attendent le printemps.'],
   ],
   dos: [
     ['cuir', 'cape_laine', 'Cape de laine', 'une', 'Couverture la nuit, abri sous l’averse.'],
     ['mailles', 'cape_guet', 'Cape du guet', 'une', 'Elle a connu plus de nuits blanches que de batailles.'],
     ['plaques', 'cape_apparat', 'Cape d’apparat', 'une', 'Trop belle pour la boue, et pourtant la voilà.'],
+    ['affut', 'cape_affut', 'Cape d’affût', 'une', 'Posée dans l’herbe, il faut la chercher longtemps.'],
+    ['nuit', 'cape_nuit', 'Cape de nuit', 'une', 'Elle se confond avec l’heure la plus sombre.'],
+    ['laine', 'cape_berger', 'Cape de berger', 'une', 'Elle a gardé une odeur d’agneau et de thym.'],
+    ['encre', 'cape_encre', 'Cape d’encre', 'une', 'Les jours de pluie, elle déteint un peu sur les bottes.'],
+    ['givrelune', 'cape_givre', 'Cape de Givrelune', 'une', 'Le vent la soulève, même quand il n’y en a pas.'],
   ],
   torse: [
     ['depart', 'tunique_toile', 'Tunique de toile', 'une', 'Reprisée aux coudes par quelqu’un qui t’aimait bien.'],
     ['cuir', 'plastron_cuir', 'Plastron de cuir', 'un', 'Il craque doucement quand on respire fort.'],
     ['mailles', 'cotte_mailles', 'Cotte de mailles', 'une', 'Lourde sur la chaise, plus légère une fois ceinturée.'],
     ['plaques', 'cuirasse_acier', 'Cuirasse d’acier', 'une', 'Le forgeron y a laissé son poinçon, tout petit, à l’intérieur.'],
+    ['affut', 'veste_affut', 'Veste d’affût', 'une', 'Douze poches, et on oublie toujours la treizième.'],
+    ['nuit', 'veste_nuit', 'Veste de nuit', 'une', 'Teinte trois fois, pour que le noir tienne.'],
+    ['laine', 'robe_laine', 'Robe de laine', 'une', 'Les manches traînent un peu dans la soupe.'],
+    ['encre', 'robe_encre', 'Robe d’encre', 'une', 'Ses marges sont pleines de notes, comme un vieux livre.'],
+    ['givrelune', 'robe_givre', 'Robe de Givrelune', 'une', 'Tissée au sommet, là où l’hiver ne finit pas.'],
   ],
   mains: [
     ['cuir', 'gants_cuir', 'Gants de cuir', 'un+', 'Usés là où d’autres mains ont tenu l’épée.'],
     ['mailles', 'gants_mailles', 'Gants de mailles', 'un+', 'Avec eux, on ne cueille plus de fraises des bois.'],
     ['plaques', 'gantelets_acier', 'Gantelets d’acier', 'un+', 'Chaque doigt plie, même le plus petit.'],
+    ['affut', 'gants_affut', 'Gants d’affût', 'un+', 'Deux doigts sont coupés, ceux qui tiennent la corde.'],
+    ['nuit', 'gants_nuit', 'Gants de nuit', 'un+', 'Ils ne laissent aucune trace, sauf sur le pain.'],
+    ['laine', 'mitaines_laine', 'Mitaines de laine', 'une+', 'Tricotées serré, avec une maille sautée au pouce.'],
+    ['encre', 'gants_encre', 'Gants d’encre', 'un+', 'Le bout des doigts reste bleu longtemps après.'],
+    ['givrelune', 'gants_givre', 'Gants de givre', 'un+', 'On y sent le froid du dehors, jamais celui du dedans.'],
   ],
   taille: [
     ['depart', 'ceinture_corde', 'Ceinture de corde', 'une', 'Un bon nœud vaut bien une boucle.'],
     ['cuir', 'ceinturon_cuir', 'Ceinturon de cuir', 'un', 'Un trou de plus a été percé pour les jours maigres.'],
     ['mailles', 'ceinture_mailles', 'Ceinture de mailles', 'une', 'Elle garde tout en place, même quand on court.'],
     ['plaques', 'ceinturon_acier', 'Ceinturon d’acier', 'un', 'Sa boucle se ferme d’un claquement net.'],
+    ['affut', 'ceinture_affut', 'Ceinture d’affût', 'une', 'Elle porte de la ficelle, du sel et un vieux sifflet.'],
+    ['nuit', 'ceinture_nuit', 'Ceinture de nuit', 'une', 'Sa boucle est noircie au feu pour ne pas briller.'],
+    ['laine', 'cordon_laine', 'Cordon de laine', 'un', 'Trois brins tressés, un par saison passée dehors.'],
+    ['encre', 'ceinture_encre', 'Ceinture d’encre', 'une', 'Une plume et un petit flacon y tiennent bien.'],
+    ['givrelune', 'ceinture_givre', 'Ceinture de givre', 'une', 'Le nœud se refait tout seul quand on a froid aux doigts.'],
   ],
   jambes: [
     ['depart', 'braies_toile', 'Braies de toile', 'une+', 'Confortables, et déjà tachées d’herbe.'],
     ['cuir', 'jambieres_cuir', 'Jambières de cuir', 'une+', 'Les ronces y renoncent en premier.'],
     ['mailles', 'chausses_mailles', 'Chausses de mailles', 'une+', 'Il faut s’asseoir pour les enfiler, et un ami pour les nouer.'],
     ['plaques', 'jambieres_acier', 'Jambières d’acier', 'une+', 'On t’entend venir, et c’est parfois une politesse.'],
+    ['affut', 'jambieres_affut', 'Jambières d’affût', 'une+', 'Renforcées aux genoux, là où l’on attend.'],
+    ['nuit', 'jambieres_nuit', 'Jambières de nuit', 'une+', 'Souples et muettes, même dans les feuilles sèches.'],
+    ['laine', 'braies_laine', 'Braies de laine', 'une+', 'Elles grattent le premier jour, puis on fait la paix.'],
+    ['encre', 'jambieres_encre', 'Bas d’encre', 'un+', 'Un poème y descend jusqu’à la cheville.'],
+    ['givrelune', 'jambieres_givre', 'Bas de givre', 'un+', 'La neige y tombe sans mouiller.'],
   ],
   pieds: [
     ['depart', 'bottes_usees', 'Bottes usées', 'une+', 'Elles connaissent mieux le chemin que toi.'],
     ['cuir', 'bottes_cuir', 'Bottes de cuir', 'une+', 'Graissées avec soin, elles passent les ruisseaux.'],
     ['mailles', 'bottes_mailles', 'Bottes de mailles', 'une+', 'Elles laissent dans la mousse une trace d’anneaux.'],
     ['plaques', 'solerets_acier', 'Solerets d’acier', 'un+', 'Faits pour tenir bon plutôt que pour danser.'],
+    ['affut', 'bottes_affut', 'Bottes d’affût', 'une+', 'La semelle est de feutre, le pas est de brume.'],
+    ['nuit', 'bottes_nuit', 'Bottes de nuit', 'une+', 'Elles savent où se poser avant toi.'],
+    ['laine', 'chaussons_laine', 'Chaussons fourrés', 'un+', 'Faits pour une cabane, ils ont suivi quand même.'],
+    ['encre', 'bottines_encre', 'Bottines d’encre', 'une+', 'Leurs talons ont usé bien des bibliothèques.'],
+    ['givrelune', 'bottes_givre', 'Bottes de Givrelune', 'une+', 'Elles laissent des pas que la neige ne referme pas.'],
   ],
   arme: [
     ['depart', 'epee_emoussee', 'Épée émoussée', 'une', 'Elle a surtout coupé du pain, mais elle a du cœur.'],
@@ -83,16 +140,75 @@ const LISTE = {
     ['mailles', 'bouclier_ferre', 'Bouclier ferré', 'un', 'Son cercle de fer a déjà été redressé deux fois.'],
     ['plaques', 'ecu_acier', 'Écu d’acier', 'un', 'Posé debout, il fait un bon dossier au bivouac.'],
   ],
+  arc: [
+    ['depart', 'arc_noueux', 'Arc noueux', 'un', 'Une branche têtue, et une corde qui l’a convaincue.'],
+    ['cuir', 'arc_frene', 'Arc de frêne', 'un', 'Il chante un peu quand on relâche la corde.'],
+    ['affut', 'arc_affut', 'Arc d’affût', 'un', 'Long, patient, il ne craint que l’humidité.'],
+    ['nuit', 'arc_nuit', 'Arc de nuit', 'un', 'On entend la flèche arriver, jamais partir.'],
+  ],
+  baton: [
+    ['depart', 'baton_marche', 'Bâton de marche', 'un', 'Il sert à marcher. Pour le reste, il apprend.'],
+    ['laine', 'baton_coudrier', 'Bâton de coudrier', 'un', 'Cueilli vert, il a gardé un bourgeon au bout.'],
+    ['encre', 'baton_encre', 'Bâton du copiste', 'un', 'On y a gravé un alphabet que personne ne finit.'],
+    ['givrelune', 'baton_givre', 'Bâton de Givrelune', 'un', 'Sa pierre garde un morceau de nuit d’hiver.'],
+  ],
 };
 
-/** Le catalogue : OBJETS.casque_cuir → { id, nom, emplacement, ensemble, article, genre ('m' ou 'f'), pluriel, texte }. */
+/**
+ * Les pièces légendaires : elles ont un nom à elles et une histoire. Chefs, coffre rare et, très rarement, les plus forts des monstres.
+ * emplacement (ou famille d'arme), classes (null : toutes), identifiant, nom, article, phrase, et la pièce à qui elle ressemble.
+ */
+const LEGENDES = [
+  ['arme', ['soldat'], 'derniere_veille', 'Dernière Veille', 'une', 'Elle a tenu la porte une nuit entière. Au matin, elle était tiède.', 'epee_chevalier'],
+  ['bouclier', ['soldat'], 'porte_matin', 'Porte-Matin', 'un', 'Chaque entaille dans le bois est un jour de plus.', 'ecu_acier'],
+  ['torse', ['soldat'], 'cuirasse_premier_guet', 'Cuirasse du premier Guet', 'une', 'Cinq noms sont gravés dedans. Le tien aurait la place.', 'cuirasse_acier'],
+  ['arc', ['rodeur'], 'murmure', 'Murmure', 'un', 'Il ne siffle pas. Il dit quelque chose, tout bas.', 'arc_nuit'],
+  ['tete', ['rodeur'], 'capuche_sans_lune', 'Capuche sans lune', 'une', 'Sous elle, même l’ombre baisse les yeux.', 'capuchon_nuit'],
+  ['pieds', ['rodeur'], 'pas_du_renard', 'Pas du renard', 'un+', 'Personne n’a jamais su dire d’où venaient ces bottes.', 'bottes_nuit'],
+  ['baton', ['mage'], 'braise_mere', 'Braise-Mère', 'une', 'Un éclat de Veilleuse y dort encore. Il fait bon la tenir.', 'baton_givre'],
+  ['torse', ['mage'], 'robe_cinq_feux', 'Robe des cinq feux', 'une', 'Cinq flammes brodées. Deux ont l’air de bouger.', 'robe_givre'],
+  ['mains', ['mage'], 'gants_gardienne', 'Gants de la gardienne', 'un+', 'Ils se souviennent de gestes que tu n’as pas appris.', 'gants_givre'],
+  ['dos', null, 'manteau_des_passeurs', 'Manteau des passeurs', 'un', 'Il a traversé l’eau plus souvent que la barque.', 'cape_guet'],
+  ['cou', null, 'larme_de_suie', 'Larme de suie', 'une', 'Ce qui reste d’un feu, quand quelqu’un l’a aimé.', 'medaillon_encre'],
+  ['taille', null, 'ceinture_isaure', 'Ceinture d’Isaure', 'une', 'Un nœud de marin, et trois sous cousus dans la doublure.', 'ceinture_affut'],
+];
+
+/** La famille d'une arme (ou d'un bouclier) et les classes qui savent la tenir. */
+const LISTE_ARMES = ['arme', 'arc', 'baton'];
+const FAMILLES = { arme: 'epee', arc: 'arc', baton: 'baton', bouclier: 'bouclier' };
+const quiPorte = (ensemble, famille) => {
+  if (!famille) return ensemble === 'depart' ? null : Object.keys(CLASSES).filter((c) => CLASSES[c].armures.includes(ensemble));
+  return Object.keys(CLASSES).filter((c) => (famille === 'bouclier' ? CLASSES[c].bouclier : CLASSES[c].arme === famille));
+};
+
+/**
+ * Le catalogue : OBJETS.casque_cuir → { id, nom, emplacement, ensemble, famille ('epee', 'arc', 'baton', 'bouclier' ou null),
+ * classes (null : toutes), niveaux [min, max], comme (la pièce à qui une légendaire ressemble), article, genre ('m' ou 'f'), pluriel, texte }.
+ */
 export const OBJETS = {};
-for (const emplacement of EMPLACEMENTS) {
-  for (const [ensemble, id, nom, a, texte] of LISTE[emplacement]) {
-    const pluriel = a.endsWith('+'), genre = a.startsWith('une') ? 'f' : 'm';
-    // STATISTIQUES (1) : ce que chaque pièce apporte s'écrira dans sa ligne du catalogue, puis ici.
-    OBJETS[id] = { id, nom, emplacement, ensemble, article: pluriel ? 'des' : a, genre, pluriel, texte };
-  }
+function inscrit(cle, ensemble, id, nom, a, texte, classes, comme = null) {
+  const pluriel = a.endsWith('+'), genre = a.startsWith('une') ? 'f' : 'm', famille = FAMILLES[cle] || null;
+  OBJETS[id] = {
+    id, nom, emplacement: LISTE_ARMES.includes(cle) ? 'arme' : cle, ensemble, famille, classes: classes ?? (ensemble === 'legende' ? null : quiPorte(ensemble, famille)),
+    niveaux: NIVEAUX[ensemble], comme, article: pluriel ? 'des' : a, genre, pluriel, texte: fr(texte),
+  };
+}
+for (const cle of [...EMPLACEMENTS, 'arc', 'baton']) for (const [ensemble, id, nom, a, texte] of LISTE[cle]) inscrit(cle, ensemble, id, nom, a, texte);
+for (const [cle, classes, id, nom, a, texte, comme] of LEGENDES) inscrit(cle, 'legende', id, nom, a, texte, classes, comme);
+
+/** Cette classe sait-elle porter cet objet (ou cette ligne du catalogue) ? */
+export function peutPorter(classe, objet) {
+  const b = objet?.emplacement ? objet : baseDe(objet);
+  return !!b && (!b.classes || b.classes.includes(classe));
+}
+
+// Un objet rare a appartenu à quelqu'un : son nom complet le dit. Toujours le même pour un même objet.
+const MEMOIRES = ['du vieux gardien', 'de la passeuse', 'du dernier feu', 'des nuits blanches', 'du grand chêne', 'de l’autre rive', 'des hauts cols', 'du veilleur', 'de la route froide', 'du premier givre'];
+/** Le nom à montrer : « Bottes de cuir », ou « Bottes de cuir de la passeuse » si l'objet est rare. */
+export function nomObjet(objet) {
+  const b = baseDe(objet);
+  if (!b) return '';
+  return objet.rarete === 'rare' ? `${b.nom} ${MEMOIRES[((objet.uid || 0) * 7 + (objet.score || 0)) % MEMOIRES.length]}` : b.nom;
 }
 
 /** La ligne du catalogue d'un objet (ou d'un identifiant), null si elle n'existe pas. */
@@ -115,30 +231,37 @@ export function avecArticle(objet, defini = false) {
 // ───────────────────────── Équipement et sac ─────────────────────────
 
 const refus = (code) => ({ ok: false, code, reason: RAISONS[code] });
-const emit = (state, type, data) => state.events.push({ type, ...data });
 const equipementVide = () => Object.fromEntries(EMPLACEMENTS.map((e) => [e, null]));
-const nouvelObjet = (state, base, score) => ({ uid: state.prochainUid++, base, score });
+/** Fabrique un objet avec un numéro neuf. */
+export const nouvelObjet = (state, base, score, rarete = 'commun') => ({ uid: state.prochainUid++, base, score, rarete });
 
-/** Score global : la moyenne des 11 emplacements, un emplacement vide compte 0. Ne sert qu'à l'affichage. */
-export function scoreGlobal(equipement) {
+/**
+ * La puissance : la moyenne des 11 emplacements, un emplacement vide compte 0.
+ * Un arc et un bâton se tiennent à deux mains : leur score compte aussi pour la main du bouclier.
+ */
+export function puissanceDe(equipement) {
   let total = 0;
   for (const e of EMPLACEMENTS) total += equipement?.[e]?.score || 0;
-  return Math.round(total / EMPLACEMENTS.length);
+  const arme = equipement?.arme;
+  if (arme && !equipement.bouclier && ['arc', 'baton'].includes(baseDe(arme)?.famille)) total += arme.score;
+  return total / EMPLACEMENTS.length;
 }
+/** La puissance arrondie, telle qu'on la montre. */
+export const scoreGlobal = (equipement) => Math.round(puissanceDe(equipement));
 
-/** Ce que porte un nouveau personnage (voir EQUIPEMENT_DEPART dans data.js). */
-function equipementDepart() {
+/** Ce que porte un nouveau personnage (voir `depart` dans classes.js). */
+function equipementDepart(classe) {
   const equipement = equipementVide();
-  for (const base of EQUIPEMENT_DEPART.pieces) equipement[OBJETS[base].emplacement] = { base, score: EQUIPEMENT_DEPART.score };
+  for (const base of CLASSES[classe].depart) equipement[OBJETS[base].emplacement] = { base, score: SCORE.depart, rarete: 'commun' };
   return equipement;
 }
 
 /**
  * Remet de l'ordre dans un équipement et un sac venus d'ailleurs (sauvegarde, démo) : objets inconnus retirés,
- * numéros en double refaits, pièce au mauvais emplacement remise dans le sac. Renvoie toujours des copies.
+ * numéros en double refaits, pièce au mauvais emplacement ou d'une autre classe remise dans le sac. Renvoie toujours des copies.
  * Sans équipement du tout, on reçoit celui du départ.
  */
-export function rangeEquipement({ equipement, sac, prochainUid } = {}) {
+export function rangeEquipement({ equipement, sac, prochainUid, classe = 'soldat' } = {}) {
   const estObjet = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
   const numero = (n) => Number.isInteger(n) && n > 0 && n < 1e9;
   const vus = new Set();
@@ -149,13 +272,14 @@ export function rangeEquipement({ equipement, sac, prochainUid } = {}) {
     if (uid) { vus.add(uid); suivant = Math.max(suivant, uid + 1); }
     // score illisible : mieux vaut un objet faible qu'un objet perdu
     const score = Number.isFinite(brut.score) ? Math.max(1, Math.min(9999, Math.round(brut.score))) : 1;
-    return { uid, base: brut.base, score };
+    const rarete = typeof brut.rarete === 'string' && Object.hasOwn(RARETES, brut.rarete) ? brut.rarete : 'commun';
+    return { uid, base: brut.base, score, rarete };
   };
   const porte = equipementVide(), range = [];
-  const source = estObjet(equipement) ? equipement : equipementDepart();
+  const source = estObjet(equipement) ? equipement : equipementDepart(classe);
   for (const e of EMPLACEMENTS) {
     const o = lit(source[e]);
-    if (o && baseDe(o).emplacement === e) porte[e] = o;
+    if (o && baseDe(o).emplacement === e && peutPorter(classe, o)) porte[e] = o;
     else if (o) range.push(o);
   }
   if (Array.isArray(sac)) range.push(...sac.map(lit).filter(Boolean));
@@ -170,9 +294,9 @@ function empeche(state) {
   return !h.alive ? 'mort' : h.charge ? 'charge' : h.whirl ? 'canalise' : null;
 }
 
-/** À appeler après tout changement : l'affichage refait le personnage. */
+/** À appeler après tout changement : sa force est refaite, et l'affichage le rhabille. */
 function change(state, emplacement) {
-  // STATISTIQUES (2) : c'est ici, et au départ dans createGame, qu'on recalculera ce que l'équipement apporte au soldat.
+  recalcule(state);
   emit(state, 'equip_change', { emplacement });
 }
 
@@ -182,6 +306,7 @@ export function equiper(state, uid) {
   if (code) return refus(code);
   const i = state.sac.findIndex((o) => o.uid === uid);
   if (i < 0) return refus('objet_absent');
+  if (!peutPorter(state.hero.classe, state.sac[i])) return refus('pas_ta_classe');
   const objet = state.sac[i], { emplacement } = baseDe(objet), avant = state.equipement[emplacement];
   if (avant) state.sac[i] = avant; else state.sac.splice(i, 1);
   state.equipement[emplacement] = objet;
@@ -218,15 +343,40 @@ export function comparer(state, uid) {
 
 // ───────────────────────── Butin ─────────────────────────
 
-/** Choisit un objet dans la table d'une espèce (voir LOUP.butin). */
-function tireObjet(state, table) {
-  const rng = state.rngButin, ensembles = Object.entries(table.ensembles);
-  let part = rng.next() * ensembles.reduce((s, [, poids]) => s + poids, 0);
-  const ensemble = (ensembles.find(([, poids]) => (part -= poids) < 0) || ensembles[0])[0];
-  const base = rng.pick(Object.values(OBJETS).filter((o) => o.ensemble === ensemble)).id;
+const parmi = (rng, table) => {
+  const lignes = Object.entries(table);
+  let part = rng.next() * lignes.reduce((s, [, poids]) => s + poids, 0);
+  return (lignes.find(([, poids]) => (part -= poids) < 0) || lignes[0])[0];
+};
+
+/**
+ * Tire un objet au hasard.
+ * @param {{niveau: number, rarete?: string, emplacement?: string, classe?: string}} o avec `classe`, il est toujours portable par elle ;
+ *   sans, il peut être pour n'importe qui
+ */
+export function tireObjet(state, { niveau = 1, rarete = 'commun', emplacement = null, classe = null } = {}) {
+  const rng = state.rngButin, n = Math.max(1, Math.min(15, niveau));
+  const qui = classe || rng.pick(Object.keys(CLASSES));
+  const va = (o, legende) => (!emplacement || o.emplacement === emplacement) && peutPorter(qui, o)
+    && (legende ? o.ensemble === 'legende' : o.ensemble !== 'legende' && o.niveaux[0] <= n && n <= o.niveaux[1]);
+  let choix = Object.values(OBJETS).filter((o) => va(o, rarete === 'legendaire'));
+  if (!choix.length) choix = Object.values(OBJETS).filter((o) => va(o, false));
+  if (!choix.length) return null;                   // un bouclier pour un mage, par exemple
+  // d'abord l'emplacement, puis la pièce : chaque emplacement a la même chance, l'arme deux fois plus si elle se tient à deux mains
+  const places = [...new Set(choix.map((o) => o.emplacement))];
+  if (!CLASSES[qui].bouclier && places.includes('arme')) places.push('arme');
+  const place = rng.pick(places), base = rng.pick(choix.filter((o) => o.emplacement === place)).id;
   // comme deux dés qu'on additionne : le milieu sort souvent, les extrêmes rarement
-  const [min, max] = table.score, moitie = Math.floor((max - min) / 2);
-  return nouvelObjet(state, base, min + rng.int(0, moitie) + rng.int(0, max - min - moitie));
+  const score = scoreNormal(n) + RARETES[rarete].bonus + rng.int(0, SCORE.hasard) + rng.int(0, SCORE.hasard) - SCORE.hasard;
+  return nouvelObjet(state, base, Math.max(1, score), rarete);
+}
+
+/** Donne un objet (quête, coffre). Si le sac est plein, il est posé aux pieds du personnage : rien ne se perd. */
+export function donneObjet(state, objet) {
+  if (!objet) return { ok: false };
+  if (state.sac.length < SAC.places) { state.sac.push(objet); return { ok: true, objet, auSol: false }; }
+  pose(state, state.hero, [objet], null);
+  return { ok: true, objet, auSol: true };
 }
 
 /** Une place libre à côté du corps : ni dans un arbre, ni dans un rocher, ni sur un autre butin. */
@@ -246,13 +396,25 @@ function placeLibre(state, corps) {
   return collide(map, { x: corps.x, z: corps.z }, r);
 }
 
-/** Un monstre vient de mourir : il laisse peut-être un objet à côté de lui. */
-export function laisseButin(state, corps, table) {
-  // Tirages faits avec state.rngButin, jamais state.rng : le butin ne change pas le déroulement des combats.
-  if (!table || state.rngButin.next() >= table.chance) return;
-  const b = { id: state.prochainButin++, ...placeLibre(state, corps), objets: [tireObjet(state, table)], t: 0 };
+function pose(state, lieu, objets, fromId) {
+  const b = { id: state.prochainButin++, ...placeLibre(state, lieu), objets, t: 0 };
   state.butins.push(b);
-  emit(state, 'loot_drop', { id: b.id, x: b.x, z: b.z, objets: b.objets.slice(), fromId: corps.id });
+  emit(state, 'loot_drop', { id: b.id, x: b.x, z: b.z, objets: objets.slice(), fromId });
+  return b;
+}
+
+/** Un monstre vient de mourir : il laisse peut-être quelque chose à côté de lui (voir RANGS dans data.js, et `butin` dans sa fiche). */
+export function laisseButin(state, mob, table) {
+  // Tirages faits avec state.rngButin, jamais state.rng : le butin ne change pas le déroulement des combats.
+  const rng = state.rngButin, t = { ...RANGS[mob.rang].butin, ...table };
+  if (rng.next() >= t.chance) return;
+  const objets = [];
+  for (let i = 0; i < t.n; i++) {
+    const rarete = parmi(rng, t.raretes), moi = state.hero.classe, classe = rng.next() < UTILE ? moi : rng.pick(Object.keys(CLASSES).filter((c) => c !== moi));
+    const o = tireObjet(state, { niveau: mob.niveau, rarete, classe });
+    if (o) objets.push(o);
+  }
+  if (objets.length) pose(state, mob, objets, mob.id);
 }
 
 /** Le temps passe pour les butins au sol. */

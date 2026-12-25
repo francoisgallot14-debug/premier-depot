@@ -11,7 +11,8 @@ function plan(o, h, a, d, hy, fov = 40) {
   const hx = shared.uHero.value; hx.set(o.x, y - 40, o.z);
   stage.follow(o.x, y, o.z); foret.update(0.016, o.x, o.z, cam); stage.render();
 }
-const libre = (l, f = () => true) => l.filter((q) => Math.hypot(q.x, q.z) < 48 && f(q)).sort((p, q) => map.gladeDistance(p.x, p.z) - map.gladeDistance(q.x, q.z));
+const V = map.zone.veilleuse;
+const libre = (l, f = () => true) => l.filter((q) => Math.hypot(q.x, q.z) < 60 && Math.hypot(q.x - V.x, q.z - V.z) > 20 && f(q)).sort((p, q) => map.gladeDistance(p.x, p.z) - map.gladeDistance(q.x, q.z));
 const vues = {};
 for (const type of ['chene', 'sapin', 'bouleau']) {
   const l = libre(map.trees, (t) => t.type === type);

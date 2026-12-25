@@ -22,6 +22,10 @@ const TOUCHES = {
   KeyW: ['gauche', 0, 1], KeyS: ['gauche', 0, -1], KeyA: ['gauche', -1, 0], KeyD: ['gauche', 1, 0],
   ArrowUp: ['droite', 0, 1], ArrowDown: ['droite', 0, -1], ArrowLeft: ['droite', -1, 0], ArrowRight: ['droite', 1, 0],
 };
+/** Les pages du menu, par la lettre écrite sur la touche. */
+const PAGES = { i: 'sac', j: 'journal', m: 'carte', t: 'talents' };
+/** Ce qui peut défiler sous le doigt. */
+const DEFILE = '.menu, .defile, .pe, .carte-legende, .talent-detail, .journal-corps';
 
 /**
  * @param {HTMLElement} surface élément plein écran sous l'interface (le canvas)
@@ -32,6 +36,7 @@ const TOUCHES = {
  *   onDrag?: (dx:number, dy:number) => void, onDragEnd?: () => void,
  *   onPinch?: (factor:number) => void, onPress?: (x:number, y:number) => any, onTap?: (x:number, y:number, press:any) => void,
  *   onSpellKey?: (index:number) => void, onNextTarget?: () => void, onMenu?: () => void,
+ *   onAction?: () => void, onPageKey?: (page:'sac'|'journal'|'carte'|'talents') => void,
  * }} on
  *   onMove : joystick gauche (ou ZQSD), onLook : joystick droit (ou flèches) ; x vers la droite, y vers le HAUT, longueur 0 à 1.
  *   onStick : pour le dessin (base x0,y0 et bouton x,y, en pixels écran). Le même objet est réutilisé.
@@ -213,7 +218,7 @@ export function createTouch(surface, on = {}) {
 
   // Le téléphone ne doit ni défiler, ni zoomer, ni sélectionner, ni ouvrir de menu
   surface.style.touchAction = 'none';
-  ecoute(document, 'touchmove', (e) => { if (!e.target.closest?.('.menu')) bloque(e); }, { passive: false }); // le menu peut défiler sur un tout petit écran
+  ecoute(document, 'touchmove', (e) => { if (!e.target.closest?.(DEFILE)) bloque(e); }, { passive: false });
   ecoute(surface, 'touchstart', bloque, { passive: false });
   for (const t of ['contextmenu', 'dblclick', 'selectstart', 'dragstart', 'gesturestart']) ecoute(document, t, bloque);
 
@@ -227,9 +232,13 @@ export function createTouch(surface, on = {}) {
   ecoute(window, 'keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape') { if (!e.repeat) on.onMenu?.(); return; }
+    if (/^(?:INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+    const page = PAGES[e.key?.toLowerCase()];
+    if (page) { if (!e.repeat) on.onPageKey?.(page); return; }
     if (!actif) return;
+    if (e.code === 'KeyE') { bloque(e); if (!e.repeat) on.onAction?.(); return; }
     if (TOUCHES[e.code]) { bloque(e); clavier.add(e.code); lisClavier(); return; }
-    const n = /^(?:Digit|Numpad)([1-5])$/.exec(e.code);
+    const n = /^(?:Digit|Numpad)([1-6])$/.exec(e.code);
     if (n) { bloque(e); if (!e.repeat) on.onSpellKey?.(Number(n[1]) - 1); return; }
     if (e.code === 'Tab' && !e.shiftKey) { bloque(e); if (!e.repeat) on.onNextTarget?.(); }
   });

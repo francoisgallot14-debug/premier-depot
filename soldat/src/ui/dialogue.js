@@ -1,0 +1,168 @@
+// Parler à quelqu'un : une feuille au bas de l'écran, une réplique à la fois, puis on accepte, on rend ou on s'en va.
+// Le monde continue pendant ce temps : si on nous attaque, ui.js referme la feuille.
+// Lit : dialogue(state, pnj) de core/monde.js (ce qu'il a à dire), puis core/quetes.js (textesDe, butsDe, recompenseDe, prendQuete, rendQuete).
+import * as icones from './icons.js';
+import { nb, propre, el, bouton, un, auToucher } from './menu.js';
+import { cadeaux } from './journal.js';
+
+/** Pose une image qui peut arriver plus tard (adresse, ou promesse d'adresse). */
+export function image(e, source) {
+  if (!source) return;
+  const met = (url) => { if (url) { const i = new Image(); i.alt = ''; i.src = url; e.replaceChildren(i); e.classList.add('photo'); } };
+  if (typeof source.then === 'function') source.then(met, () => {}); else met(source);
+}
+
+export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
+  const e = el('section', 'ecran dialogue', { role: 'dialog', 'aria-label': 'Conversation' });
+  const feuille = el('div', 'parole', {}, '<div class="parole-portrait"><span></span></div><header><b></b><small></small></header><div class="parole-corps"></div><footer></footer>');
+  const portrait = un(feuille, '.parole-portrait span'), nom = un(feuille, 'header b'), role = un(feuille, 'header small'), corps = un(feuille, '.parole-corps'), pied = un(feuille, 'footer');
+  const fermer = bouton('rond parole-fermer', 'Au revoir', icones.iconeFermer());
+  feuille.append(fermer);
+  e.append(feuille);
+  let etat = null, pnj = '', ouvert = false, avance = null, principal = null;
+
+  auToucher(fermer, ferme);
+  // toucher la feuille n'importe où passe à la réplique suivante
+  let pose = null;
+  e.addEventListener('pointerdown', (ev) => { pose = ev.target.closest('button') ? null : ev.pointerId; });
+  e.addEventListener('pointerup', (ev) => { if (pose === ev.pointerId && !ev.target.closest('button')) { if (avance) avance(); else if (!feuille.contains(ev.target)) ferme(); } pose = null; });
+
+  function ferme() {
+    if (!ouvert) return;
+    ouvert = false; avance = null; principal = null;
+    surFini();
+  }
+  /** Un bouton du bas. genre : 'plein' pour le geste principal. */
+  function action(mot, f, genre = '') {
+    const b = bouton(`papier-btn ${genre}`, mot, `<span>${propre(mot)}</span>`);
+    auToucher(b, f);
+    pied.append(b);
+    if (genre === 'plein' || !principal) principal = b;
+    return b;
+  }
+  function page(html, genre = '') {
+    corps.className = `parole-corps ${genre}`;
+    corps.innerHTML = html;
+    corps.scrollTop = 0;
+    pied.replaceChildren();
+    avance = null; principal = null;
+    if (!reduit) corps.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' });
+  }
+
+  /** Dit les répliques une à une, puis appelle `fin`. La dernière reste affichée avec `mot` (« Continuer »…) si `fin` a besoin d'un accord. */
+  function parle(repliques, fin) {
+    let i = 0;
+    const suivante = () => {
+      if (i >= repliques.length) { fin(); return; }
+      const t = repliques[i++];
+      page(`<p class="replique">${propre(t)}</p>`);
+      avance = suivante;
+      action('Continuer', suivante, 'suite');
+    };
+    suivante();
+  }
+
+  /** Le premier écran : ce qu'on a à se dire. `d` : voir dialogue() dans core/monde.js. */
+  function accueil(d) {
+    const { proposees, encours, pretes } = d, n = proposees.length + encours.length + pretes.length;
+    // on nous attendait (un but de quête) : les répliques d'abord
+    if (d.ecoute && d.repliques.length) { parle(d.repliques, () => { if (pretes.length || proposees.length) accueil({ ...d, repliques: [] }); else ferme(); }); return; }
+    if (n === 1 && !d.tableau) { if (pretes.length) rends(pretes[0]); else if (proposees.length) propose(proposees[0]); else rappelle(encours[0], d.repliques[0]); return; }
+    menu(d);
+  }
+  /** Après avoir rendu : s'il reste quelque chose de neuf à se dire, on continue ; sinon, au revoir. */
+  function suite() {
+    const { proposees, pretes, encours } = R.quetesDuPnj(etat, pnj);
+    if (pretes.length || proposees.length) accueil({ proposees, pretes, encours, repliques: [], tableau: R.PNJS[pnj].tableau }); else ferme();
+  }
+
+  function menu({ proposees, encours, pretes, tableau, repliques }) {
+    page(`${repliques[0] ? `<p class="replique${tableau ? ' ecrit' : ''}">${propre(repliques[0])}</p>` : ''}<div class="choix-quetes"></div>`, tableau ? 'affiches' : '');
+    const boite = un(corps, '.choix-quetes');
+    const ligne = (id, genre, f) => {
+      const q = R.QUETES[id], b = bouton(`choix-quete ${genre}`, q.titre, `<i>${icones.flamme(genre === 'prete' ? 'bleue' : genre === 'neuve' ? 'doree' : 'grise')}</i><span><b>${propre(q.titre)}</b><small>${genre === 'prete' ? 'C’est fait' : genre === 'neuve' ? (tableau ? propre(q.buts[0].texte) : 'Nouvelle quête') : 'En cours'}</small></span>`);
+      auToucher(b, () => f(id));
+      boite.append(b);
+      principal ||= b;
+    };
+    for (const id of pretes) ligne(id, 'prete', rends);
+    for (const id of proposees) ligne(id, 'neuve', propose);
+    for (const id of encours) ligne(id, 'encours', rappelle);
+    if (!boite.children.length) boite.remove();
+    action('Au revoir', ferme);
+  }
+
+  const buts = (id) => `<ul class="buts">${R.butsDe(etat, id).map((b) => `<li class="${b.fait ? 'fait' : ''}"><i>${b.fait ? icones.icone('coche') : ''}</i><span>${propre(b.texte)}</span>${b.n > 1 ? `<b>${etat.quetes.encours[id] ? `${b.compte}/${b.n}` : b.n}</b>` : ''}</li>`).join('')}</ul>`;
+
+  function propose(id) {
+    parle(R.textesDe(etat, id, 'propose'), () => {
+      const q = R.QUETES[id];
+      page(`<h3>${propre(q.titre)}${q.niveau > etat.hero.niveau + 1 ? `<small>niveau ${q.niveau}</small>` : ''}</h3>${buts(id)}${cadeaux(R, etat, id)}`, 'contrat');
+      action('Plus tard', ferme);
+      action('J’accepte', () => {
+        const r = R.prendQuete(etat, id);
+        if (!r.ok) { dit(r.reason || 'Ce n’est plus possible'); ferme(); return; }
+        ferme();
+      }, 'plein');
+    });
+  }
+  function rappelle(id) {
+    page(`<p class="replique">${propre(R.textesDe(etat, id, 'encours').join(' '))}</p>${buts(id)}`);
+    action('J’y vais', ferme, 'plein');
+  }
+  function rends(id) {
+    parle(R.textesDe(etat, id, 'rendu'), () => {
+      const r = R.recompenseDe(etat, id), q = R.QUETES[id];
+      if (!r.choix.length && !r.objets.length) { donne(id, 0); return; }
+      let pris = r.choix.length === 1 ? 0 : -1;
+      page(`<h3>${propre(q.titre)}<small class="gain-xp">+${r.xp}${nb}XP</small></h3>${r.choix.length > 1 ? '<p class="consigne">Choisis ce que tu gardes.</p>' : ''}<div class="lots"></div>`, 'recompense');
+      const lots = un(corps, '.lots'), cartes = (r.choix.length ? r.choix : r.objets).map((o, i) => {
+        const base = R.baseDe(o), porte = etat.equipement?.[base.emplacement], d = o.score - (porte?.score || 0);
+        const c = bouton(`lot${pris === i || !r.choix.length ? ' choisi' : ''}`, R.nomObjet(o), `<span class="lot-image">${icones.icone('sac')}</span><b>${propre(R.nomObjet(o))}</b><small>${propre(R.NOMS_EMPLACEMENTS[base.emplacement])} · ${o.score}</small><em class="${d > 0 ? 'plus' : d < 0 ? 'moins' : ''}">${d > 0 ? `+${d}` : d < 0 ? `−${-d}` : 'égal'}</em>`);
+        c.style.setProperty('--r', R.RARETES[o.rarete].couleur);
+        c.disabled = !r.choix.length;
+        image(un(c, '.lot-image'), on.vignette?.(o));
+        lots.append(c);
+        return c;
+      });
+      const prendre = action('Prendre', () => { if (r.choix.length && pris < 0) return; donne(id, Math.max(0, pris)); }, 'plein');
+      const relit = () => { cartes.forEach((c, i) => { c.classList.toggle('choisi', !r.choix.length || i === pris); }); prendre.setAttribute('aria-disabled', String(r.choix.length > 0 && pris < 0)); };
+      cartes.forEach((c, i) => auToucher(c, () => { pris = i; relit(); }));
+      relit();
+    });
+  }
+  function donne(id, choix) {
+    const r = R.rendQuete(etat, id, choix);
+    if (!r.ok) { dit(r.reason || 'Ce n’est pas encore fini'); ferme(); return; }
+    if (R.QUETES[id].chapitre) ferme(); else suite();
+  }
+
+  function installe(titre, sous, dessin, photo) {
+    nom.textContent = titre; role.textContent = sous || '';
+    portrait.innerHTML = dessin; portrait.classList.remove('photo');
+    image(portrait, photo);
+    ouvert = true;
+  }
+
+  return {
+    e, ferme,
+    /** Le bouton que la touche Entrée appuie. */
+    get principal() { return principal; },
+    get ouvert() { return ouvert; },
+    /** @param {object} d ce que renvoie dialogue(state, pnj) du cœur : { pnj, nom, role, tableau, repliques, proposees, encours, pretes }, et `ecoute` si une quête nous envoyait l'écouter */
+    ouvre(state, d) {
+      etat = state; pnj = d.pnj;
+      e.dataset.genre = d.tableau ? 'tableau' : 'personne';
+      installe(d.nom, d.role, d.tableau ? icones.icone('lire') : icones.portraitInconnu(), d.tableau ? null : on.portraitPnj?.(pnj));
+      accueil(d);
+    },
+    /** Lire quelque chose : une page trouvée, une inscription. */
+    lit({ titre, texte, page: n }) {
+      e.dataset.genre = 'lecture';
+      installe(titre, n ? 'D’une écriture serrée' : '', icones.icone(n ? 'journal' : 'lire'));
+      page(`<p class="replique ecrit">${propre(texte)}</p>`);
+      action('Fermer', ferme, 'plein');
+      avance = ferme;
+    },
+  };
+}

@@ -1,0 +1,554 @@
+// Les trois zones du monde, dessinées à la main. Aucune règle ici : que des lieux, des nombres et des positions.
+// Repère vu du dessus : x va vers la droite, z vers le bas. Le nord est donc vers les z négatifs. Tout est en mètres.
+// Angles : yaw 0 regarde vers +z (le sud), π/2 vers +x (l'est). `map.js` transforme une zone en carte jouable.
+
+const N = Math.PI, E = Math.PI / 2, S = 0, O = -Math.PI / 2;   // regarder vers le nord, l'est, le sud, l'ouest
+
+/** Un accessoire : son genre, sa place, vers où il regarde, sa taille. */
+const pose = (type, x, z, rot = 0, s = 1) => ({ type, x, z, rot, s });
+/** Des accessoires en arc de cercle, tournés vers l'extérieur (palissades, pierres levées, murs…). `de` et `a` en radians. */
+const arc = (type, cx, cz, r, de, a, n, s = 1) => Array.from({ length: n }, (_, i) => {
+  const t = n > 1 ? de + (a - de) * i / (n - 1) : (de + a) / 2;
+  return pose(type, cx + Math.sin(t) * r, cz + Math.cos(t) * r, t, s);
+});
+/** Des accessoires alignés d'un point à un autre (un ponton, un mur, une rangée de tombes). */
+const ligne = (type, x0, z0, x1, z1, n, rot, s = 1) => Array.from({ length: n }, (_, i) => {
+  const t = n > 1 ? i / (n - 1) : 0.5;
+  return pose(type, x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, rot, s);
+});
+
+/**
+ * Place occupée par un accessoire de taille 1. L'image s'appuie dessus pour dessiner à la bonne dimension.
+ * `l` : largeur (de gauche à droite), `p` : profondeur, `h` : hauteur. `ronds` : ce qui arrête le joueur, [dx, dz, rayon].
+ * Une palissade ou un mur s'étend de gauche à droite. Un pont s'étend vers l'avant : on marche dessus.
+ */
+export const ACCESSOIRES = {
+  tente: { l: 2.6, p: 3, h: 2, ronds: [[0, -0.7, 1.1], [0, 0.5, 1.1]] },
+  feu_camp: { l: 1.2, p: 1.2, h: 0.6, ronds: [[0, 0, 0.6]] },
+  palissade: { l: 2.6, p: 0.4, h: 2.1, ronds: [[-0.95, 0, 0.35], [-0.3, 0, 0.35], [0.3, 0, 0.35], [0.95, 0, 0.35]] },
+  tonneau: { l: 0.8, p: 0.8, h: 1, ronds: [[0, 0, 0.42]] },
+  caisse: { l: 0.9, p: 0.9, h: 0.8, ronds: [[0, 0, 0.5]] },
+  charrette: { l: 1.6, p: 2.8, h: 1.3, ronds: [[0, -0.7, 0.8], [0, 0.6, 0.8]] },
+  banniere: { l: 0.9, p: 0.2, h: 3.2, ronds: [[0, 0, 0.14]] },
+  pierre_levee: { l: 1.1, p: 0.6, h: 2.6, ronds: [[0, 0, 0.55]] },
+  colonne: { l: 1, p: 1, h: 4, ronds: [[0, 0, 0.5]] },
+  colonne_brisee: { l: 1, p: 1, h: 1.7, ronds: [[0, 0, 0.5]] },
+  mur_ruine: { l: 3.4, p: 0.7, h: 2.4, ronds: [[-1.35, 0, 0.42], [-0.68, 0, 0.42], [0, 0, 0.42], [0.68, 0, 0.42], [1.35, 0, 0.42]] },
+  arche: { l: 4.8, p: 0.9, h: 4.4, ronds: [[-2, 0, 0.5], [2, 0, 0.5]] },
+  pont_bois: { l: 2.4, p: 4, h: 0.25, ronds: [] },
+  barque: { l: 1.2, p: 3, h: 0.7, ronds: [[0, -0.8, 0.6], [0, 0, 0.65], [0, 0.8, 0.6]] },
+  hutte: { l: 4, p: 4, h: 3.6, ronds: [[-0.9, -0.9, 1.1], [0.9, -0.9, 1.1], [-0.9, 0.9, 1.1], [0.9, 0.9, 1.1]] },
+  veilleuse: { l: 5, p: 5, h: 13, ronds: [[-1, -1, 1.25], [1, -1, 1.25], [-1, 1, 1.25], [1, 1, 1.25]] },
+  panneau: { l: 1.5, p: 0.2, h: 1.8, ronds: [[0, 0, 0.3]] },
+  tombe: { l: 0.7, p: 0.3, h: 0.95, ronds: [[0, 0, 0.36]] },
+  statue: { l: 1.1, p: 1.1, h: 3, ronds: [[0, 0, 0.6]] },
+  cristal: { l: 1.1, p: 1.1, h: 1.8, ronds: [[0, 0, 0.5]] },
+  champignon_geant: { l: 2.2, p: 2.2, h: 2.6, ronds: [[0, 0, 0.42]] },
+  tronc_mort: { l: 3.4, p: 0.8, h: 0.7, ronds: [[-1.35, 0, 0.36], [-0.68, 0, 0.36], [0, 0, 0.36], [0.68, 0, 0.36], [1.35, 0, 0.36]] },
+  os: { l: 1, p: 1, h: 0.4, ronds: [] },
+  cage: { l: 1.2, p: 1.2, h: 1.7, ronds: [[0, 0, 0.62]] },
+  puits: { l: 1.8, p: 1.8, h: 2.2, ronds: [[0, 0, 0.95]] },
+  etal: { l: 2.4, p: 1.1, h: 2.2, ronds: [[-0.75, 0, 0.55], [0, 0, 0.55], [0.75, 0, 0.55]] },
+  lanterne: { l: 0.4, p: 0.4, h: 2.3, ronds: [[0, 0, 0.16]] },
+  coffre: { l: 1, p: 0.65, h: 0.7, ronds: [[0, 0, 0.5]] },
+  coffre_rare: { l: 1.2, p: 0.8, h: 0.85, ronds: [] },
+};
+
+/**
+ * Une zone. En plus de ce que dit docs/MONDE.md :
+ *  - `coulees` : passages étroits entre les arbres, qu'aucun sentier ne montre (les raccourcis des curieux) ;
+ *  - `points` : ce qu'on peut toucher pour une quête (une borne, une cloche…) ; `accueil` dit s'ils servent toujours ;
+ *  - `iles` : terre ferme au milieu des eaux ; `relief` : bosses, plateaux ; `falaises` : barrières de rochers ;
+ *  - `pnj` : `des` et `jusqua` (nom d'une quête rendue) disent quand le personnage est là ;
+ *  - `groupe` dans les meutes : plusieurs espèces qui vivent ensemble et s'entraident.
+ */
+export const ZONES = {
+  // ═════════════════════════ La forêt, niveaux 1 à 5 ═════════════════════════
+  foret: {
+    id: 'foret',
+    nom: 'Forêt de Chênebrume',
+    sousTitre: 'Là où la première lumière s’est éteinte',
+    theme: 'foret',
+    niveaux: [1, 5],
+    rayon: 85, rayonDecor: 100,
+    arbres: 740, arbresBordure: 270, ecartArbres: 2.9, rochers: 105, souches: 26,
+    ondes: 1,                                 // force des petites bosses du sol
+    depart: { x: 0, z: 0, yaw: S, r: 9 },
+    refuge: { nom: 'La Clairière du Guet', x: 0, z: 0, r: 12.5 },
+    tableau: { id: 'tableau_foret', x: 4.9, z: 6.6, yaw: N + 0.6 },
+    pnj: [
+      { id: 'tancrede', x: -2.6, z: 6.4, yaw: N - 0.4 },
+      { id: 'brune', x: -6.6, z: -3.6, yaw: E - 0.3 },
+      { id: 'perrine', x: 7.2, z: -1.7, yaw: O + 0.2 },
+    ],
+    meutes: [
+      // tout près : une bête à la fois
+      { x: 4, z: 23, r: 6, n: 1, espece: 'loup', niveaux: [1, 1] },
+      { x: -25, z: 11, r: 6, n: 2, espece: 'renard', niveaux: [1, 1] },
+      { x: -14, z: -25, r: 6, n: 1, espece: 'loup', niveaux: [1, 2] },
+      { x: 27, z: 5, r: 6.5, n: 3, espece: 'renard', niveaux: [1, 2] },
+      { x: 18, z: -27, r: 6.5, n: 2, espece: 'loup', niveaux: [2, 2] },
+      // à mi-chemin
+      { x: -40, z: -8, r: 6.5, n: 2, espece: 'loup', niveaux: [2, 3] },
+      { x: 15, z: 43, r: 7.5, n: 2, espece: 'loup', niveaux: [3, 3] },
+      { x: -29, z: 37, r: 7.5, n: 2, espece: 'cerf', niveaux: [3, 3] },
+      { x: 60, z: 25, r: 7, n: 2, espece: 'brigand', niveaux: [2, 3] },
+      { x: 36, z: -47, r: 6, n: 1, espece: 'brigand', niveaux: [2, 2], groupe: 'reserve' },
+      { x: 42, z: -42, r: 4, n: 1, espece: 'brigand_archer', niveaux: [3, 3], groupe: 'reserve' },
+      // au bout des sentiers
+      { x: -10, z: 63, r: 6, n: 2, espece: 'cerf', niveaux: [4, 4] },
+      { x: -47, z: 60, r: 7.5, n: 2, espece: 'cerf', niveaux: [4, 5] },
+      { x: 57, z: -13, r: 5, n: 2, espece: 'brigand', niveaux: [3, 3] },
+      { x: 66, z: -32, r: 4, n: 1, espece: 'brigand_archer', niveaux: [3, 4] },
+      { x: 68, z: -20, r: 5, n: 1, espece: 'chef_brigand', niveaux: [4, 4], rang: 'elite' },
+      { x: 50, z: 55, r: 6.5, n: 1, espece: 'loup', niveaux: [5, 5], rang: 'elite', nom: 'La Borgne' },
+      { x: -53, z: -23, r: 6, n: 3, espece: 'loup', niveaux: [4, 4] },
+      { x: -66, z: -39, r: 7, n: 1, espece: 'croc_gris', niveaux: [5, 5], rang: 'chef' },
+    ],
+    largeurSentier: 1.5,
+    sentiers: [
+      // le cœur de la forêt : le refuge et ses cinq départs
+      [[0, 0], [1, 9], [4, 21], [11, 32], [15, 43], [12, 57], [5, 69], [3, 81]],
+      [[0, 0], [-11, 4], [-23, 10], [-32, 23], [-29, 37], [-38, 50], [-47, 60]],
+      [[0, 0], [12, -1], [25, 5], [42, 11], [59, 24]],
+      [[0, 0], [-5, -12], [-14, -23], [-28, -19], [-40, -8], [-53, -22], [-65, -37]],
+      [[0, 0], [9, -12], [18, -26], [27, -38], [36, -46]],
+      // le grand tour
+      [[-14, -23], [-11, -36], [-8, -46]],
+      [[-8, -46], [6, -54], [22, -54], [36, -46], [50, -34], [66, -22], [66, 2], [59, 24]],
+      [[59, 24], [58, 40], [50, 53], [30, 61], [5, 69], [-10, 62], [-24, 52], [-29, 37]],
+      [[-40, -8], [-56, 3], [-65, 19], [-62, 40], [-47, 60]],
+    ],
+    coulees: [
+      [[-66, -44], [-52, -58], [-30, -62], [-12, -57]],      // de la tanière à la tour, par le nord
+      [[30, 12], [30, 28], [20, 40]],                        // des renards aux loups, sans faire le tour
+      [[-66, 24], [-74, 8], [-72, -12], [-58, -24]],         // derrière la cabane
+      [[72, -14], [77, 6], [72, 24]],
+    ],
+    eaux: [{ x: -17, z: 71, r: 7 }, { x: -24, z: 66, r: 4.5 }, { x: -9.5, z: 74, r: 4 }],
+    iles: [],
+    relief: {
+      bosses: [
+        { x: -8, z: -54, r: 21, h: 4.2 },                    // la butte de la Veilleuse, qu'on voit de partout
+        { x: -74, z: -47, r: 17, h: 3.6 },                   // la tanière s'ouvre au pied d'une hauteur
+        { x: 68, z: -22, r: 17, h: -1.6 },                   // les brigands se cachent dans un creux
+        { x: 50, z: 56, r: 13, h: 1.5 },
+        { x: 38, z: 34, r: 12, h: 1.3 },
+        { x: -78, z: 22, r: 14, h: 1.8 },
+      ],
+    },
+    lieux: [
+      { id: 'tour_chenebrume', nom: 'La Veilleuse de Chênebrume', x: -8, z: -50, r: 11, genre: 'veilleuse' },
+      { id: 'reserve', nom: 'La réserve d’huile', x: 37, z: -48, r: 9, genre: 'ruine' },
+      { id: 'camp_six_doigts', nom: 'Le camp de Six-Doigts', x: 67, z: -21, r: 11, genre: 'camp' },
+      { id: 'taniere', nom: 'La tanière de Croc-Gris', x: -67, z: -40, r: 10, genre: 'taniere' },
+      { id: 'cabane', nom: 'La cabane de Tancrède', x: -68, z: 22, r: 9, genre: 'cabane' },
+      { id: 'pierres_sourdes', nom: 'Les Pierres sourdes', x: 50, z: 55, r: 9, genre: 'cercle' },
+      { id: 'mare', nom: 'La Mare aux Lunes', x: -14, z: 65, r: 10, genre: 'eau' },
+    ],
+    passages: [
+      { vers: 'marais', x: 3, z: 81, yaw: S, r: 3.5, niveau: 5, nom: 'Marais de Tristelande', veilleuse: 'foret' },
+    ],
+    veilleuse: { x: -8, z: -53, nom: 'La Veilleuse de Chênebrume' },
+    points: [
+      { id: 'tonneaux_vides', nom: 'Tonneaux éventrés', action: 'Examiner', x: 39.4, z: -49.6 },
+      { id: 'borne_nord', nom: 'Borne moussue', action: 'Lire à voix haute', x: -13.8, z: -37.5 },
+      { id: 'borne_est', nom: 'Borne fendue', action: 'Lire à voix haute', x: 43, z: 13.8 },
+      { id: 'borne_ouest', nom: 'Borne au ruban', action: 'Lire à voix haute', x: -55.6, z: 5.6 },
+    ],
+    // Les objets de quête à ramasser. Ils ne sont là que pendant la quête (sauf les pages, voir PAGES dans dialogues.js).
+    objets: [
+      { objet: 'buche', x: -8.6, z: 8.4 }, { objet: 'buche', x: 9.6, z: 7 }, { objet: 'buche', x: 10.4, z: -6.4 },
+      { objet: 'buche', x: -3.6, z: -10.6 }, { objet: 'buche', x: -12.8, z: 1.4 }, { objet: 'buche', x: 2.6, z: 13.4 },
+      { objet: 'lanterne_adele', x: -70.6, z: 19.4 },
+      { objet: 'page_1', x: -3.4, z: -48.2 }, { objet: 'page_2', x: 71.6, z: -23.6 },
+    ],
+    coffres: [
+      { id: 'foret_1', x: 9.4, z: -36.6 }, { id: 'foret_2', x: -38.6, z: 24.6 }, { id: 'foret_3', x: 71.8, z: 3.6 },
+      { id: 'foret_4', x: 35.4, z: 48.6 }, { id: 'foret_5', x: -47, z: -34 },
+    ],
+    caches: [
+      { id: 'foret_derriere_tour', x: -9.5, z: -64 },        // dans le dos de la Veilleuse
+      { id: 'foret_tentes', x: 76, z: -27 },                 // derrière la tente de Six-Doigts
+      { id: 'foret_os', x: -73.6, z: -36.4 },                // au fond de la tanière
+      { id: 'foret_potager', x: -76.4, z: 19.6 },            // derrière la cabane
+      { id: 'foret_pierres', x: 57.6, z: 58.6 },             // là où les pierres regardent
+      { id: 'foret_roseaux', x: -26, z: 73.6 },              // de l'autre côté de la mare
+      { id: 'foret_fourre', x: 27, z: -70 },                 // un fourré où personne ne va
+      { id: 'foret_coulee', x: 79.6, z: 10.4 },              // au bord d'une coulée
+    ],
+    accessoires: [
+      // ───── La Clairière du Guet
+      pose('feu_camp', -5, 4.6, 0, 1.1), pose('tronc_mort', -7.4, 6.4, 0.9, 0.7), pose('tronc_mort', -3.8, 9.2, 0.2, 0.7),
+      pose('tente', -9.2, -1.2, E + 0.3), pose('tente', -8.6, -6.2, E - 0.5), pose('tente', -1.2, -9.6, S + 0.2, 0.95),
+      pose('caisse', -5.6, -5.8, 0.4), pose('banniere', -4.9, -2.2, E),
+      pose('etal', 9, -1.4, O + 0.15), pose('tonneau', 9.6, 1), pose('tonneau', 10.4, 0.3, 1, 0.9), pose('caisse', 10, -3.8, 0.3),
+      pose('puits', 6.2, -7.6), pose('charrette', 9.2, 4.6, 2.5), pose('panneau', 4.9, 6.6, N + 0.6), pose('lanterne', 1.8, 11.2),
+      ...arc('palissade', 0, 0, 13.4, 0.42, 1.36, 5), ...arc('palissade', 0, 0, 13.4, -0.98, -0.18, 5),
+      ...arc('palissade', 0, 0, 13.4, -2.48, -1.5, 5), ...arc('palissade', 0, 0, 13.4, 2.76, 3.24, 3),
+      ...arc('palissade', 0, 0, 13.4, 1.93, 2.22, 2),
+      // ───── La Veilleuse et sa butte
+      pose('veilleuse', -8, -53), pose('mur_ruine', -14.4, -55, 1.2, 0.9), pose('mur_ruine', -1.4, -56.6, -0.9, 0.9),
+      pose('tonneau', -11.6, -49.2), pose('lanterne', -10.6, -45.4), pose('lanterne', -5.2, -45.4),
+      pose('pierre_levee', -13.8, -38.6, 0.2, 0.55),
+      // ───── La réserve d'huile, éventrée
+      ...ligne('mur_ruine', 33.6, -53.4, 41.2, -53.4, 3, S), pose('mur_ruine', 43.4, -51.2, E), pose('mur_ruine', 31.4, -51.4, O),
+      pose('tonneau', 38.6, -50.8, 0.3), pose('tonneau', 40.4, -50.9, 1.2), pose('tonneau', 35, -51.6), pose('tonneau', 33.4, -50.2, 0.5),
+      pose('caisse', 41.8, -48.4, 0.7), pose('charrette', 32, -45, -0.6), pose('os', 38, -44.6),
+      // ───── Le bivouac de l'est
+      pose('tente', 65, 28, O - 0.2), pose('tente', 62.6, 31.6, N + 0.4), pose('feu_camp', 61.4, 27.2), pose('caisse', 57.4, 30.4, 0.6),
+      pose('tonneau', 66, 24.4), pose('pierre_levee', 43.6, 14.8, 0.3, 0.55),
+      // ───── Le camp de Six-Doigts
+      pose('tente', 73.4, -25, O - 0.3, 1.25), pose('tente', 73.8, -18, O + 0.2), pose('tente', 66.6, -36, S - 0.3),
+      pose('feu_camp', 69.4, -20.8, 0, 1.2), pose('cage', 63.4, -27.6, 0.4), pose('cage', 61.8, -26.2, 0.9), pose('charrette', 71.4, -30.8, 1),
+      pose('tonneau', 72, -13.6), pose('tonneau', 72.9, -14.2), pose('tonneau', 71.4, -12.8, 0, 0.9), pose('banniere', 64.4, -16.4, O),
+      ...arc('palissade', 67, -21, 14.6, 1.1, 2.5, 8), ...arc('palissade', 67, -21, 14.6, -1.5, -0.95, 3), ...arc('palissade', 67, -21, 14.6, -2.95, -2.3, 4),
+      // ───── Les Pierres sourdes
+      ...arc('pierre_levee', 50, 55, 7.6, 0.3, 2.3, 5, 1.1), ...arc('pierre_levee', 50, 55, 7.6, 3.6, 5.2, 4, 1),
+      pose('pierre_levee', 50.6, 56.4, 0.7, 0.45), pose('os', 47, 57), pose('os', 53, 53.4, 1),
+      // ───── La tanière
+      pose('os', -64, -36.4), pose('os', -69.6, -41, 1.2, 1.3), pose('os', -66.4, -43.6, 2.1), pose('os', -62.2, -41.8, 0.6),
+      pose('cage', -70.6, -35.8, 0.8, 0.9), pose('tronc_mort', -59.8, -44.6, 0.9),
+      // ───── La cabane de Tancrède
+      pose('hutte', -73.2, 24.4, E), pose('puits', -67.4, 27.6), pose('tronc_mort', -71.4, 16.4, 0.3, 0.8), pose('etal', -69.8, 29.6, N, 0.8),
+      pose('lanterne', -65.6, 21.2), pose('caisse', -72, 20.2, 0.2), pose('pierre_levee', -55, 6.8, -0.4, 0.55),
+      // ───── La Mare aux Lunes
+      pose('barque', -20.4, 63.6, 1.2), pose('tronc_mort', -7.6, 68.8, 0.7), ...ligne('pont_bois', -14, 65.4, -14, 65.4, 1, S, 1),
+      pose('statue', -3.4, 74.8, -0.8, 0.8),
+      // ───── La porte du marais
+      pose('arche', 3, 78.6, S), pose('panneau', 7.6, 76.6, N - 0.4), pose('lanterne', -0.8, 75.2), pose('tombe', 9, 80, 0.4),
+    ],
+    // Quelques arbres placés à la main : de vieux chênes qu'on reconnaît de loin.
+    arbresPoses: [
+      { x: -20, z: -12, type: 'chene', s: 1.75 }, { x: 33, z: 22, type: 'chene', s: 1.8 }, { x: -56, z: 32, type: 'chene', s: 1.7 },
+      { x: 22, z: -62, type: 'chene', s: 1.8 }, { x: -36, z: -48, type: 'chene', s: 1.7 }, { x: 40, z: 68, type: 'chene', s: 1.7 },
+    ],
+  },
+
+  // ═════════════════════════ Le marais, niveaux 5 à 10 ═════════════════════════
+  marais: {
+    id: 'marais',
+    nom: 'Marais de Tristelande',
+    sousTitre: 'Ce que l’eau prend, elle finit par le rendre',
+    theme: 'marais',
+    niveaux: [5, 10],
+    rayon: 85, rayonDecor: 100,
+    arbres: 330, arbresBordure: 190, ecartArbres: 3.3, rochers: 46, souches: 40,
+    ondes: 0.32,
+    depart: { x: 0.6, z: -75, yaw: S, r: 6 },
+    refuge: { nom: 'Les Pilotis', x: -4, z: -52, r: 13 },
+    tableau: { id: 'tableau_marais', x: -8.8, z: -45.2, yaw: N + 0.5 },
+    pnj: [
+      { id: 'isaure', x: 5.4, z: -49.4, yaw: O - 0.5 },
+      { id: 'firmin', x: -12.8, z: -52.4, yaw: E },
+      { id: 'hermance', x: -5.4, z: -60, yaw: S + 0.25 },
+    ],
+    meutes: [
+      { x: 22, z: -45, r: 6, n: 2, espece: 'grenouille', niveaux: [5, 5] },
+      { x: -28, z: -45, r: 6, n: 3, espece: 'grenouille', niveaux: [5, 6] },
+      { x: 1, z: -12, r: 6.5, n: 3, espece: 'chauve_souris', niveaux: [5, 6] },
+      { x: 28, z: -4, r: 6, n: 3, espece: 'grenouille', niveaux: [6, 7] },
+      { x: 58, z: -30, r: 7, n: 3, espece: 'chauve_souris', niveaux: [6, 7] },
+      { x: -39, z: 3, r: 6.5, n: 2, espece: 'champignon', niveaux: [6, 7] },
+      { x: -61, z: -28, r: 7, n: 2, espece: 'noye', niveaux: [7, 8] },
+      { x: 47, z: 21, r: 6.5, n: 2, espece: 'champignon', niveaux: [7, 8] },
+      { x: 55, z: 47, r: 7, n: 2, espece: 'noye', niveaux: [8, 9] },
+      { x: -58, z: 41, r: 7.5, n: 2, espece: 'spectre', niveaux: [8, 9] },
+      { x: 0, z: 31, r: 4, n: 2, espece: 'spectre', niveaux: [8, 9] },
+      { x: -44, z: 56, r: 6, n: 2, espece: 'spectre', niveaux: [8, 9] },
+      { x: -24, z: 65, r: 6.5, n: 2, espece: 'noye', niveaux: [8, 9] },
+      { x: 24, z: 63, r: 6, n: 2, espece: 'champignon', niveaux: [8, 8] },
+      { x: 74, z: -10, r: 5, n: 1, espece: 'noye', niveaux: [9, 9], rang: 'elite', nom: 'Le Sonneur' },
+      { x: 3, z: 69, r: 7, n: 1, espece: 'roi_vesse', niveaux: [10, 10], rang: 'chef' },
+    ],
+    largeurSentier: 1.4,
+    sentiers: [
+      [[0, -81], [1, -68], [-3, -54], [0, -40], [3, -26], [1, -12], [0, 0], [0, 14], [0, 20.5]],               // la Chaussée
+      [[1, -12], [-18, -6], [-38, 1], [-52, -8], [-61, -26], [-46, -42], [-28, -46], [-14, -50], [-3, -54]],  // la boucle de l'ouest
+      [[-3, -54], [10, -50], [22, -46], [38, -48], [56, -34], [62, -14], [50, 2], [28, -3], [1, -12]],        // la boucle de l'est
+      [[50, 2], [66, 10], [81, 16]],
+      [[-38, 1], [-47, 20], [-58, 40], [-42, 58], [-22, 66], [3, 68]],
+      [[50, 2], [47, 20], [55, 46], [42, 58], [24, 63], [3, 68]],
+      [[0, 20.5], [5, 25], [2, 44], [3, 68]],
+    ],
+    coulees: [
+      [[-61, -26], [-72, -10], [-68, 8], [-47, 20]],
+      [[62, -14], [74, -10]],
+      [[26, -46], [30, -62], [22, -72], [2, -75]],
+      [[0, 20.5], [-6, 24.5], [-14, 24], [-30, 16], [-38, 2]],         // à gué, de l'îlot à l'Arbre aux rubans
+    ],
+    // L'eau est partout au même niveau (0). On patauge : plus lent, jamais bloqué.
+    niveauEau: 0,
+    eaux: [
+      { x: -20, z: -27, r: 12.5 }, { x: -36, z: -22, r: 11 }, { x: -42, z: -30, r: 7 },
+      { x: 23, z: -26, r: 13 }, { x: 40, z: -22, r: 13 }, { x: 36, z: -34, r: 7 },
+      // le lac de la Veilleuse
+      { x: -13, z: 12, r: 11 }, { x: 14, z: 13, r: 11.5 }, { x: -17, z: 29, r: 13 }, { x: 18, z: 30, r: 13 }, { x: 0, z: 9, r: 7 }, { x: 1, z: 42, r: 8 },
+      { x: -30, z: 38, r: 9 }, { x: 31, z: 40, r: 9 }, { x: -13, z: 50, r: 8 }, { x: 16, z: 50, r: 7 },
+      { x: -66, z: 14, r: 9 }, { x: -78, z: 28, r: 9 }, { x: -74, z: -46, r: 10 }, { x: -50, z: -62, r: 13 }, { x: -28, z: -70, r: 10 },
+      { x: 46, z: -64, r: 11 }, { x: 64, z: -52, r: 11 }, { x: 78, z: -28, r: 8 }, { x: 70, z: 34, r: 11 }, { x: 62, z: 26, r: 7 },
+      { x: 66, z: 58, r: 9 }, { x: 40, z: 74, r: 8 }, { x: -48, z: 72, r: 10 }, { x: -72, z: 54, r: 8 }, { x: -10, z: 80, r: 8 }, { x: 16, z: 80, r: 8 },
+      { x: 62, z: -2, r: 5 }, { x: -20, z: 80, r: 7 }, { x: 14, z: -62, r: 4.5 }, { x: -56, z: 4, r: 4 },
+    ],
+    iles: [{ x: 0, z: 27, r: 9.5 }, { x: -26, z: 27, r: 4 }, { x: 30, z: -26, r: 3.6 }, { x: -20, z: -25, r: 3 }, { x: 72, z: 36, r: 3.4 }],
+    bord: 'eau',
+    relief: {
+      socle: 0.55,                                          // la terre dépasse à peine de l'eau
+      bosses: [
+        { x: -4, z: -53, r: 20, h: 0.5 }, { x: 0, z: 26, r: 12, h: 1.3 }, { x: -62, z: -28, r: 15, h: 1.3 },
+        { x: -60, z: 42, r: 16, h: 0.9 }, { x: 3, z: 70, r: 14, h: -0.35 }, { x: 78, z: 16, r: 14, h: 1.6 }, { x: 0, z: -80, r: 15, h: 1.2 },
+      ],
+    },
+    lieux: [
+      { id: 'bac', nom: 'Le Bac d’Isaure', x: 38, z: -51, r: 9, genre: 'ponton' },
+      { id: 'cimetiere', nom: 'Le cimetière des Cloches', x: -62, z: -29, r: 10, genre: 'cimetiere' },
+      { id: 'arbre_rubans', nom: 'L’Arbre aux rubans', x: -41, z: 0, r: 8.5, genre: 'arbre' },
+      { id: 'abbaye', nom: 'L’Abbaye basse', x: -60, z: 42, r: 11, genre: 'ruine' },
+      { id: 'epave', nom: 'L’épave de L’Adèle', x: 56, z: 48, r: 9.5, genre: 'epave' },
+      { id: 'tour_tristelande', nom: 'La Veilleuse de Tristelande', x: 0, z: 26, r: 9.5, genre: 'veilleuse' },
+      { id: 'rond_vesses', nom: 'Le Rond des Vesses', x: 3, z: 69, r: 11, genre: 'champignons' },
+    ],
+    passages: [
+      { vers: 'foret', x: 0, z: -81, yaw: S, r: 3.5, niveau: 1, nom: 'Forêt de Chênebrume' },
+      { vers: 'cols', x: 80.5, z: 16, yaw: O, r: 3.5, niveau: 10, nom: 'Cols de Givrelune', veilleuse: 'marais' },
+    ],
+    veilleuse: { x: 0, z: 25, nom: 'La Veilleuse de Tristelande' },
+    points: [
+      { id: 'cloche', nom: 'La cloche des Partis', action: 'Sonner', x: -66.4, z: -33 },
+      { id: 'branche_rouge', nom: 'La branche basse', action: 'Nouer le ruban', x: -43.4, z: -3 },
+    ],
+    objets: [
+      { objet: 'page_3', x: 40.6, z: -53.4 }, { objet: 'page_4', x: 6.6, z: -14.6 }, { objet: 'page_5', x: -56.4, z: -33.4 },
+      { objet: 'page_6', x: -46.6, z: 2.8 }, { objet: 'page_7', x: -64.4, z: 38.4 },
+      { objet: 'clochette', x: 12.4, z: -40.6 }, { objet: 'clochette', x: -10.6, z: -36 }, { objet: 'clochette', x: 31, z: -40 },
+      { objet: 'clochette', x: 9.6, z: -15.4 }, { objet: 'clochette', x: 30.4, z: -26 }, { objet: 'clochette', x: -14.4, z: -13.4 },
+      { objet: 'clochette', x: 46, z: -39.4 }, { objet: 'clochette', x: -32.4, z: -36.6 }, { objet: 'clochette', x: 20.6, z: -9.4 },
+    ],
+    coffres: [
+      { id: 'marais_1', x: 32.4, z: -60 }, { id: 'marais_2', x: -26.6, z: 27.6 }, { id: 'marais_3', x: -70.6, z: 1 },
+      { id: 'marais_4', x: 63.6, z: 41 }, { id: 'marais_5', x: -38, z: 62.4 },
+    ],
+    caches: [
+      { id: 'marais_ilot_nord', x: -20.4, z: -25.6 },        // un îlot au milieu de l'eau
+      { id: 'marais_saule', x: 31, z: -27.4 },               // un autre, sous un arbre mort
+      { id: 'marais_fosse', x: -70, z: -23.4 },              // derrière les dernières tombes
+      { id: 'marais_choeur', x: -68.4, z: 47.4 },            // dans le chœur de l'abbaye
+      { id: 'marais_cale', x: 62, z: 52.4 },                 // sous la coque de l'épave
+      { id: 'marais_couronne', x: 9.4, z: 77 },              // dans le dos du Roi
+      { id: 'marais_joncs', x: 73, z: 37.4 },                // un îlot de joncs
+      { id: 'marais_crue', x: 20.4, z: -72 },                // au bout d'une coulée, tout près de l'entrée
+    ],
+    accessoires: [
+      // ───── Les Pilotis
+      pose('hutte', -15.6, -56.4, E + 0.3), pose('hutte', -10.6, -62.6, 0.5), pose('hutte', 5, -58.8, O + 0.4, 0.95), pose('hutte', -14.4, -46, 2.2, 0.9),
+      pose('feu_camp', -7.4, -53.8, 0, 1.1), pose('tronc_mort', -9.6, -55.2, 1, 0.7), pose('etal', -13.8, -50.2, E + 0.2, 0.9),
+      pose('barque', 9.4, -53.8, 0.5), pose('barque', 9.6, -46.6, 1.9), pose('lanterne', 2.4, -50.6), pose('lanterne', -5.4, -44.2),
+      pose('tonneau', -11.4, -48.2), pose('tonneau', 2.4, -61.4), pose('caisse', 7.6, -50.8, 0.4), pose('panneau', -8.8, -45.2, N + 0.5),
+      ...arc('palissade', -4, -52, 14.4, -1.15, -0.55, 4), ...arc('palissade', -4, -52, 14.4, 2.1, 2.7, 4), ...arc('palissade', -4, -52, 14.4, 3.5, 4.3, 5),
+      // ───── La porte de la forêt
+      pose('arche', 0.2, -78.4, S), pose('panneau', 4.4, -74.4, N - 0.5), pose('lanterne', -3, -73),
+      // ───── La Chaussée et ses pontons
+      ...ligne('pont_bois', 0, 3.6, 0, 15.6, 4, S), ...ligne('pont_bois', 1.5, 37.4, 2.3, 49.2, 4, 0.06),
+      pose('lanterne', 2.4, 1), pose('lanterne', 2.2, 17.4), pose('tronc_mort', -6, -20, 1.1),
+      // ───── La Veilleuse sur son îlot
+      pose('veilleuse', 0, 25), pose('colonne_brisee', -6.4, 24, 0.4), pose('colonne_brisee', 6.2, 28.6, 1.1), pose('statue', -5, 30.4, 2.4, 0.9),
+      // ───── Le bac d'Isaure
+      ...ligne('pont_bois', 38.4, -52.6, 41.2, -58.6, 2, 2.7), pose('barque', 43.8, -56.6, 2.6), pose('barque', 35, -57.4, 0.6),
+      pose('caisse', 34.6, -51.6, 0.5), pose('tonneau', 42.4, -50.6), pose('lanterne', 36.2, -53.8), pose('panneau', 33.4, -45.4, S - 0.4),
+      // ───── Le cimetière des Cloches
+      ...ligne('tombe', -66, -23, -57, -21.4, 5, 0.15), ...ligne('tombe', -69, -28.4, -64.6, -27.4, 3, 0.2), ...ligne('tombe', -58, -36.4, -53.6, -34.6, 3, 0.4),
+      ...ligne('tombe', -65.4, -37.6, -61.4, -38, 3, -0.1), pose('arche', -67.6, -33.6, 0.9, 0.62), pose('statue', -70.4, -36, 0.8),
+      pose('lanterne', -58.6, -26), pose('banniere', -64, -34.6, 0.6), ...arc('palissade', -62, -30, 13.6, 4, 4.9, 5),
+      // ───── L'Arbre aux rubans
+      pose('banniere', -45.2, -1.4, 0.4, 0.8), pose('banniere', -41.2, -5.8, 1.4, 0.8), pose('banniere', -47, -5.4, 2.4, 0.8),
+      pose('champignon_geant', -36.6, 8.4, 0, 0.9), pose('champignon_geant', -42.4, 9, 1, 1.15), pose('champignon_geant', -32.8, 6, 2, 0.7), pose('tombe', -48, 0.4, 1.2, 0.8),
+      // ───── L'Abbaye basse
+      ...ligne('colonne', -66, 36, -54.8, 34.4, 4, 0), ...ligne('colonne_brisee', -65, 48.6, -55, 48.4, 4, 0.4),
+      ...ligne('mur_ruine', -70.4, 38.4, -70, 45.8, 3, E), pose('mur_ruine', -63.6, 52.4, 0.1), pose('mur_ruine', -57, 52.6, -0.1), pose('statue', -67.4, 42.4, E, 1.15),
+      pose('arche', -61.4, 32.6, 0.15), pose('os', -60, 45), pose('tombe', -53.4, 38, 0.8),
+      // ───── L'épave de L'Adèle
+      pose('barque', 58.6, 50.4, 1, 2), pose('caisse', 53.4, 51.8, 0.5), pose('caisse', 52.4, 50.8, 1.1, 0.8), pose('tonneau', 60.6, 45), pose('tonneau', 50.6, 43.6), pose('os', 57, 44.6, 0.4),
+      pose('lanterne', 51.4, 48.8), pose('tronc_mort', 62.4, 46.6, 0.7),
+      // ───── Le Rond des Vesses
+      ...arc('champignon_geant', 3, 70, 10.4, 0.4, 2.2, 5, 1.2), ...arc('champignon_geant', 3, 70, 10.4, 3.9, 5.9, 5, 1.1), pose('champignon_geant', 12, 73.6, 0, 0.7),
+      pose('os', 5, 73.4), pose('os', -1.6, 71.6, 1.4), pose('tronc_mort', 28.4, 66.6, 0.3), pose('champignon_geant', 20, 66, 0, 0.9), pose('champignon_geant', 27.4, 59.4, 0, 0.8),
+      pose('champignon_geant', 43.6, 24.6, 0, 1), pose('champignon_geant', 50.6, 16.6, 1, 0.8), pose('tronc_mort', 52, 26, 1.2),
+      // ───── La clairière du Sonneur, la porte des cols
+      pose('pierre_levee', 78, -13, 0.6, 0.9), pose('pierre_levee', 78.6, -7, 1.4, 0.8), pose('tombe', 76.6, -5, 1.2), pose('os', 73, -13.4),
+      pose('arche', 77.8, 15.4, E), pose('lanterne', 73.4, 10.6), pose('panneau', 72.6, 17.4, O + 0.4), pose('charrette', 68, 4.4, 0.5),
+      pose('barque', -26, -18.6, 0.6), pose('barque', 24.6, 24, 2.2), pose('tronc_mort', 12.4, -6, 0.4), pose('tronc_mort', -47, -16, 0.8),
+    ],
+    arbresPoses: [
+      { x: -45.6, z: -3.4, type: 'saule', s: 1.9 },          // l'Arbre aux rubans
+      { x: 32.4, z: -24.6, type: 'mort', s: 1.4 }, { x: -18.6, z: -23.6, type: 'mort', s: 1.2 }, { x: 74.4, z: 34.4, type: 'mort', s: 1.2 },
+      { x: -28, z: 25, type: 'saule', s: 1.2 }, { x: 66, z: 49, type: 'mort', s: 1.5 },
+    ],
+  },
+
+  // ═════════════════════════ Les cols, niveaux 10 à 15 ═════════════════════════
+  cols: {
+    id: 'cols',
+    nom: 'Cols de Givrelune',
+    sousTitre: 'La neige garde les traces de ceux qui montent',
+    theme: 'cols',
+    niveaux: [10, 15],
+    rayon: 85, rayonDecor: 100,
+    arbres: 190, arbresBordure: 90, ecartArbres: 3.4, rochers: 95, souches: 8,
+    ondes: 0.75,
+    depart: { x: -75, z: 12, yaw: E, r: 6 },
+    refuge: { nom: 'Le Relais du Grelot', x: -56, z: 14, r: 13 },
+    tableau: { id: 'tableau_cols', x: -49.4, z: 8.8, yaw: O - 0.2 },
+    pnj: [
+      { id: 'barnabe', x: -58.6, z: 20, yaw: N + 0.3 },
+      { id: 'eloi', x: -63, z: 9.4, yaw: E - 0.2 },
+      { id: 'lise', x: -27.6, z: -40.4, yaw: O - 0.3, jusqua: 'c1' },        // on la retrouve avant les tombes…
+      { id: 'lise', x: -52, z: 19.4, yaw: O - 0.4, des: 'c1', jusqua: 'c7' }, // …elle descend au relais…
+      { id: 'lise', x: 60.4, z: 6.8, yaw: O + 0.3, des: 'c7' },            // …puis elle monte à la Veilleuse
+      { id: 'vaur', x: 67.8, z: 6.6, yaw: O - 0.3, des: 'c8' },
+    ],
+    meutes: [
+      { x: -53, z: -14, r: 6.5, n: 3, espece: 'loup_blanc', niveaux: [10, 10] },
+      { x: -30, z: 9, r: 6, n: 2, espece: 'cerf_givre', niveaux: [10, 11] },
+      { x: -43, z: 40, r: 6.5, n: 3, espece: 'loup_blanc', niveaux: [10, 11] },
+      { x: -44, z: -34, r: 7, n: 2, espece: 'cerf_givre', niveaux: [11, 11] },
+      { x: -4, z: 37, r: 6, n: 2, espece: 'cerf_givre', niveaux: [11, 12] },
+      { x: -9, z: 2, r: 6.5, n: 3, espece: 'loup_blanc', niveaux: [11, 12] },
+      { x: -20, z: 58, r: 7.5, n: 2, espece: 'yeti', niveaux: [11, 12] },
+      { x: 4, z: 61, r: 7, n: 2, espece: 'yeti', niveaux: [12, 13] },
+      { x: -18, z: -49, r: 6.5, n: 3, espece: 'squelette_guerrier', niveaux: [12, 13] },
+      { x: 12, z: -7, r: 6, n: 2, espece: 'garde_dechu', niveaux: [12, 13], groupe: 'route' },
+      { x: 17, z: -12, r: 4, n: 1, espece: 'tireur_dechu', niveaux: [12, 13], groupe: 'route' },
+      { x: 8, z: -58, r: 6, n: 2, espece: 'garde_dechu', niveaux: [12, 13], groupe: 'veille' },
+      { x: 14, z: -55, r: 5, n: 1, espece: 'tireur_dechu', niveaux: [13, 13], groupe: 'veille' },
+      { x: 32, z: -53, r: 6.5, n: 3, espece: 'crane_errant', niveaux: [13, 14] },
+      { x: 29, z: 63, r: 6.5, n: 3, espece: 'squelette_guerrier', niveaux: [13, 14] },
+      { x: -34, z: -69, r: 6, n: 1, espece: 'yeti', niveaux: [13, 13], rang: 'elite', nom: 'Vieux-Blanc' },
+      { x: 55, z: 43, r: 8, n: 1, espece: 'vouivre', niveaux: [14, 14], rang: 'chef' },
+      { x: 62, z: 24, r: 5, n: 2, espece: 'crane_errant', niveaux: [14, 14] },
+      { x: 33, z: -24, r: 4.5, n: 2, espece: 'garde_dechu', niveaux: [13, 14], groupe: 'porte' },
+      { x: 49, z: -29, r: 7, n: 1, espece: 'capitaine', niveaux: [15, 15], rang: 'chef' },
+    ],
+    largeurSentier: 1.6,
+    sentiers: [
+      [[-81, 12], [-68, 13], [-56, 14], [-44, 11], [-30, 8], [-10, 1], [10, -7], [24, -16], [36, -24], [48, -28]],  // la vieille route
+      [[-56, 14], [-55, -2], [-53, -15], [-44, -34], [-18, -48], [8, -56], [32, -52], [44, -40], [48, -28]],         // la vallée du nord
+      [[-56, 14], [-52, 28], [-42, 40], [-20, 56], [4, 60], [30, 62], [46, 54], [55, 42]],                          // la vallée du sud
+      [[48, -28], [57, -14], [59.2, -1], [58.6, 9], [62, 22], [55, 42]],                                                          // la crête
+    ],
+    coulees: [
+      [[-44, -34], [-48, -50], [-34, -68]],                  // la Combe oubliée
+      [[-14, 58], [-8, 40], [-6, 24], [-9, 4]],              // le Pas du Chamois : du lac gelé à la vieille route
+      [[-6, -48], [0, -32], [6, -20], [10, -8]],             // la Faille
+    ],
+    eaux: [{ x: -26, z: 64, r: 7.5 }, { x: -17, z: 67, r: 6.5 }],
+    gel: true,                                               // l'eau est prise : on marche dessus, sans ralentir
+    iles: [],
+    bord: 'falaise',
+    relief: {
+      // hauteur du sol le long des vallées ; entre deux, la pente est douce
+      niveaux: [
+        [-81, 12, 0], [-68, 13, 0], [-56, 14, 0.4], [-44, 11, 1], [-30, 8, 2.2], [-10, 1, 4], [10, -7, 6], [24, -16, 8], [36, -24, 10], [48, -28, 11.5],
+        [-55, -2, 0.8], [-53, -15, 1.4], [-44, -34, 2.4], [-18, -48, 4], [8, -56, 6], [32, -52, 8.4], [44, -40, 10.4], [-48, -50, 2], [-34, -68, 1.4],
+        [-52, 28, 0.8], [-42, 40, 1.6], [-20, 58, 3], [4, 60, 4.6], [30, 62, 7.4], [46, 54, 10.4], [55, 42, 12.5], [62, 22, 13.6], [64, 4, 14.4], [58, -14, 13],
+        [-8, 40, 3.6], [-6, 24, 4], [0, -32, 5],
+      ],
+      bosses: [
+        { x: 64, z: -1, r: 9, h: 0.8 },
+        { x: 32, z: 20, r: 20, h: 11 },                                                      // le Mont Grelot
+        { x: -80, z: -30, r: 24, h: 8 }, { x: -68, z: 56, r: 24, h: 8 }, { x: 58, z: 76, r: 26, h: 9 }, { x: 86, z: -10, r: 20, h: 7 }, { x: 52, z: -74, r: 28, h: 9 }, { x: 76, z: -46, r: 20, h: 8 },
+      ],
+    },
+    falaises: [
+      [[-45, -4], [-34, -12], [-22, -16], [-10, -22], [-4, -26]],                           // entre la vallée du nord et la vieille route…
+      [[5, -31], [16, -35], [27, -38], [34, -38]],                                          // …ouverte par la Faille
+      [[-42, 24], [-32, 25], [-22, 23], [-12, 25]],                                         // entre la vieille route et la vallée du sud…
+      [[0, 24], [12, 20], [24, 12], [33, 0], [42, -10], [48, -14]],                         // …ouverte par le Pas du Chamois
+      [[0, 24], [14, 38], [30, 44], [42, 36], [50, 20], [52, 4], [48, -14]],                // le Mont Grelot, au milieu : on en fait le tour
+      [[-30, -52], [-22, -60], [-14, -72], [-10, -84]],                                     // la Combe oubliée, bien cachée
+      [[-87, -1], [-76, -2], [-68, 0], [-65, -14], [-62, -30], [-60, -46], [-55, -58], [-60, -66]],
+      [[-83, 28], [-68, 26], [-62, 36], [-54, 48], [-42, 56], [-37, 66], [-41, 78]],
+      [[17, 86], [20, 74], [40, 68], [56, 58], [66, 50], [72, 38], [75, 28], [74, 18], [75, 2], [70, -14], [62, -28], [62, -38], [54, -52], [40, -62], [22, -65], [19, -76], [21, -86]],
+    ],
+    lieux: [
+      { id: 'arche_vent', nom: 'L’Arche du vent', x: -9, z: 1.4, r: 8, genre: 'arche' },
+      { id: 'tombes_guet', nom: 'Les tombes du premier Guet', x: -14, z: -52, r: 10, genre: 'cimetiere' },
+      { id: 'lac_gele', nom: 'Le Lac dormant', x: -21, z: 62, r: 10, genre: 'eau' },
+      { id: 'combe', nom: 'La Combe oubliée', x: -35, z: -69, r: 9, genre: 'cache' },
+      { id: 'nid', nom: 'Le nid de la Vouivre', x: 56, z: 43, r: 10, genre: 'nid' },
+      { id: 'fort', nom: 'Le fort du Guet', x: 49, z: -30, r: 11, genre: 'fort' },
+      { id: 'tour_givrelune', nom: 'La Veilleuse de Givrelune', x: 64, z: 1, r: 9, genre: 'veilleuse' },
+    ],
+    passages: [
+      { vers: 'marais', x: -80.5, z: 12, yaw: E, r: 3.5, niveau: 5, nom: 'Marais de Tristelande' },
+    ],
+    veilleuse: { x: 64.5, z: -0.5, nom: 'La Veilleuse de Givrelune' },
+    points: [
+      { id: 'feu_froid_1', nom: 'Un feu éteint', action: 'Examiner', x: -57.4, z: -21 },
+      { id: 'feu_froid_2', nom: 'Un feu encore tiède', action: 'Examiner', x: -36.4, z: -46.2 },
+      { id: 'grotte_cerise', nom: 'L’abri sous la roche', action: 'Appeler Cerise', x: -50.6, z: 45 },
+      { id: 'lanterne_1', nom: 'La lanterne du Relais', action: 'Allumer', x: -33.4, z: 11.6 },
+      { id: 'lanterne_2', nom: 'La lanterne de l’Arche', action: 'Allumer', x: -4.6, z: -3.4 },
+      { id: 'lanterne_3', nom: 'La lanterne du Tournant', action: 'Allumer', x: 14.6, z: -2.8 },
+      { id: 'lanterne_4', nom: 'La lanterne du Fort', action: 'Allumer', x: 27.4, z: -22 },
+    ],
+    objets: [
+      { objet: 'meule', x: -25.4, z: 53 }, { objet: 'meule', x: -14, z: 61.4 }, { objet: 'meule', x: 1, z: 66 }, { objet: 'meule', x: 9.4, z: 56.4 }, { objet: 'meule', x: -28.4, z: 57.6 },
+      { objet: 'braise_nid', x: 60.6, z: 46.4 },
+      { objet: 'page_8', x: -11, z: -56 }, { objet: 'page_9', x: 53.4, z: -35.4 },
+    ],
+    coffres: [
+      { id: 'cols_1', x: -36.4, z: 17.6 }, { id: 'cols_2', x: -19.4, z: -28 }, { id: 'cols_3', x: 3.4, z: 78.6 },
+      { id: 'cols_4', x: 9, z: -76 }, { id: 'cols_5', x: 66.4, z: 15.4 },
+    ],
+    caches: [
+      { id: 'cols_combe', x: -39.6, z: -72 },                // au fond de la Combe oubliée
+      { id: 'cols_glace', x: -30.6, z: 67.6 },               // de l'autre côté du lac dormant
+      { id: 'cols_chamois', x: -3.6, z: 34 },                // dans le Pas du Chamois
+      { id: 'cols_faille', x: 1.6, z: -25.4 },               // dans la Faille
+      { id: 'cols_caserne', x: 56, z: -38 },                 // la caserne effondrée du fort
+      { id: 'cols_oeufs', x: 63.4, z: 40 },                  // derrière le nid
+      { id: 'cols_tombe', x: -22.4, z: -56.4 },              // la tombe sans nom
+      { id: 'cols_veilleuse', x: 69.4, z: -5.4 },            // au pied de la dernière tour
+    ],
+    accessoires: [
+      // ───── Le Relais du Grelot
+      pose('hutte', -61.6, 24, N + 0.2, 1.1), pose('hutte', -66.4, 19, E - 0.3, 0.95), pose('tente', -50.6, 23.6, N - 0.6), pose('tente', -62.4, 4.8, S + 0.3),
+      pose('feu_camp', -55.6, 17.8, 0, 1.2), pose('tronc_mort', -57.8, 16.8, 1.2, 0.7), pose('charrette', -51, 14.6, 0.6), pose('etal', -56.8, 23.8, N, 0.9),
+      pose('tonneau', -64.4, 20.4), pose('tonneau', -63.6, 21.2, 0, 0.9), pose('caisse', -49.6, 17.4, 0.5), pose('banniere', -64.4, 7, E), pose('lanterne', -58.8, 9.6), pose('lanterne', -47, 13.8),
+      pose('panneau', -49.4, 8.8, O - 0.2), pose('puits', -51.8, 5.6, 0, 0.9),
+      ...arc('palissade', -56, 14, 14.4, 2.05, 2.85, 5), ...arc('palissade', -56, 14, 14.4, -2.75, -1.95, 5), ...arc('palissade', -56, 14, 14.4, 0.75, 1.45, 4),
+      pose('arche', -77.6, 12, E), pose('panneau', -73.4, 15.4, O - 0.3), pose('lanterne', -72.6, 9.6),
+      // ───── La vieille route : quatre lanternes éteintes
+      pose('lanterne', -33.4, 12.6), pose('lanterne', -4.6, -4.4), pose('lanterne', 14.6, -1.8), pose('lanterne', 27.4, -23),
+      pose('arche', -10.4, 1.2, E + 0.35, 1.5), pose('pierre_levee', -14.4, 6.6, 0.4, 0.9), pose('pierre_levee', -5.6, -7, 1, 0.8), pose('cristal', -16.6, -4.4, 0, 0.9),
+      pose('charrette', 5.6, -10.4, 0.8), pose('caisse', 7.6, -12, 0.3), pose('banniere', 18.6, -8.4, O), pose('os', 13, -10),
+      // ───── Les tombes du premier Guet
+      ...ligne('tombe', -20.4, -53.4, -8.8, -56.4, 6, 0.25), ...ligne('tombe', -21, -57.4, -14.6, -59.4, 3, 0.25), pose('statue', -14.8, -56.2, 0.2, 1.2),
+      pose('banniere', -19, -51.4, 0.4), pose('banniere', -10.4, -52.4, 0.2), pose('cristal', -24.6, -53.4), pose('feu_camp', -57.4, -22.2, 0, 0.8), pose('feu_camp', -36.4, -47.4, 0, 0.8), pose('tente', -39.6, -48.6, 0.8, 0.8), pose('feu_camp', -26, -38.4, 0, 0.8),
+      // ───── La veille morte, au nord
+      pose('tente', 6, -62.4, 0.2), pose('tente', 12, -61.6, -0.3), pose('feu_camp', 9.4, -59), pose('banniere', 2.6, -59.6, 0.5), pose('caisse', 16.6, -59.4, 0.6),
+      pose('cristal', 34.6, -57.4, 0, 1.1), pose('cristal', 29, -57, 0.6, 0.8), pose('colonne_brisee', 38.4, -50.6), pose('colonne_brisee', 26.6, -49.4, 0.7),
+      // ───── La Combe oubliée
+      pose('os', -33, -66), pose('os', -37, -65.4, 1, 1.2), pose('cristal', -41.6, -66.8, 0, 1.3), pose('cristal', -30.4, -73.4, 0.4), pose('tronc_mort', -43, -60, 1.2),
+      // ───── Le Lac dormant et ses yétis
+      pose('barque', -29.4, 60.2, 2.6), pose('cristal', -13, 69, 0.4, 1.1), pose('cristal', -31.4, 64.4, 1, 0.9), pose('tronc_mort', -14, 53.6, 0.3), pose('os', -18, 57), pose('os', 3, 63.4, 0.7), pose('cage', 8.6, 65, 0.4),
+      pose('cristal', -50.4, 47.4, 0.3, 0.8), pose('tombe', -9.4, 34.6, 0.5, 0.8), pose('pierre_levee', -9.6, 29.4, 0.5, 0.8), pose('pierre_levee', -3.4, 27.4, 1.3, 0.75),
+      // ───── La montée du sud et le nid
+      pose('colonne', 26.6, 67, 0), pose('colonne_brisee', 33.4, 67, 0.5), pose('statue', 24, 60, 0.6), pose('os', 50.6, 47, 0.5, 1.5), pose('os', 59, 38.6, 1.4, 1.4), pose('os', 60.4, 48.6, 2.4, 1.3),
+      pose('tronc_mort', 62, 44.6, 0.9, 1.1), pose('tronc_mort', 58.2, 49, -0.4, 1.1), pose('tronc_mort', 53, 50.4, 0.6, 1), pose('cristal', 64.6, 44, 0, 1.2), pose('cristal', 49, 40.6, 0.6, 0.9),
+      // ───── Le fort du Guet
+      pose('arche', 40.6, -25.6, -1.12, 1.1), pose('arche', 47, -39.8, 0.35, 1), pose('arche', 55, -19.4, 0.62, 1),
+      ...arc('mur_ruine', 49, -30, 12.4, 1.15, 2.2, 4), ...arc('mur_ruine', 49, -30, 12.4, -2.6, -1.8, 4), ...arc('mur_ruine', 49, -30, 12.4, -0.85, 0.1, 4),
+      pose('banniere', 43.6, -28.8, O), pose('banniere', 44.6, -22.8, O + 0.3), pose('tente', 55.4, -33.6, O - 0.4), pose('feu_camp', 51.4, -33.4), pose('tonneau', 56.6, -30, 0.5), pose('tonneau', 57.4, -29), pose('caisse', 46.4, -36.6, 0.5),
+      pose('colonne_brisee', 42.8, -33.4), pose('colonne', 53.6, -24.2),
+      // ───── La dernière Veilleuse
+      pose('veilleuse', 64.5, -0.5, 0, 1.1), pose('statue', 58.6, 1.4, 1.2), pose('banniere', 60.6, -6.4, 0.4), pose('lanterne', 60.8, 11), pose('lanterne', 67.6, 11.4), pose('mur_ruine', 70.4, 0.6, E),
+    ],
+    arbresPoses: [
+      { x: -47.6, z: 24, type: 'sapin', s: 1.5 }, { x: -66, z: 20.8, type: 'sapin', s: 1.4 }, { x: 0.8, z: 5.6, type: 'sapin', s: 1.4 }, { x: 58, z: 12.4, type: 'mort', s: 1.2 },
+    ],
+  },
+};
+
+/** L'ordre de l'histoire. */
+export const ORDRE_ZONES = ['foret', 'marais', 'cols'];

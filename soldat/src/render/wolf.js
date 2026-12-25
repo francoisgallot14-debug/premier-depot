@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { buildRig } from './rig.js';
 import { LOUP } from '../core/data.js';
+import { envolDe, prochainCoup } from './betes/temps.js';
 
 const { sin, cos, abs, min, max, sign, PI, hypot, atan2, acos, exp, floor } = Math;
 const clamp = (v, a, b) => max(a, min(b, v));
@@ -24,8 +25,18 @@ const PELAGES = [
     dos: 0x191c25, flanc: 0x353b49, ventre: 0x7f8896, tete: 0x2c313d, masque: 0x1a1d26, museau: 0x8d96a3,
     pattes: 0x4b5261, bout: 0x12141a, oreille: 0x1a1d26, dedans: 0x73606a, collier: 0x4c5464, poitrail: 0xc3cad4,
   },
+  { // loup des neiges : givre sur le dos, presque blanc
+    dos: 0x8297b0, flanc: 0xb9c7d5, ventre: 0xe6edf1, tete: 0xa9b9ca, masque: 0x667a94, museau: 0xe9eff2,
+    pattes: 0xdce6ec, bout: 0x55687f, oreille: 0x667a94, dedans: 0x9c8a98, collier: 0xd3dfe8, poitrail: 0xf2f6f8,
+  },
+  { // Croc-Gris : cendre et fer, les pattes et la gueule vidées de leur couleur
+    dos: 0x1b1d24, flanc: 0x3f434c, ventre: 0x7d868d, tete: 0x3a3e46, masque: 0x16181e, museau: 0xa9b6bd,
+    pattes: 0xa3b0b8, bout: 0x101116, oreille: 0x191b21, dedans: 0x5f535a, collier: 0x5d636c, poitrail: 0x98a4ab,
+  },
 ];
-const AMBRE = new THREE.Color().setRGB(2.0, 0.52, 0.02, THREE.LinearSRGBColorSpace); // au-delà de 1 : semble luire dans l'ombre
+export const NEIGES = 3, CROC_GRIS = 4;    // numéros des deux derniers pelages : ils ne se tirent pas au hasard
+const LUEUR = new THREE.Color().setRGB(0.22, 0.80, 1.60, THREE.LinearSRGBColorSpace);  // yeux creux des bêtes blêmies ; au-delà de 1 : luit dans l'ombre
+const COEUR = new THREE.Color().setRGB(0.95, 1.75, 2.30, THREE.LinearSRGBColorSpace);
 const NOIR = new THREE.Color(0x14131a);
 const TRUFFE = new THREE.Color(0x1d1b22);
 const CROC = new THREE.Color(0xfff6e2).multiplyScalar(1.15);
@@ -276,8 +287,12 @@ function ellipsoid(x, y, z, sx, sy, sz, a = 8, b = 6, rx = 0, ry = 0, rz = 0) {
   return new THREE.SphereGeometry(1, a, b).scale(sx, sy, sz).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z);
 }
 
-function buildParts(C) {
-  const parts = [];
+/** Croc-Gris a son corps à lui : poitrail et garrot énormes, pattes épaisses. */
+const large = (rings, f) => rings.map((r) => { const k = f(r), q = [...r]; for (const i of [3, 4, 5]) q[i] *= k; return q; });
+const CORPS_CROC = large(CORPS, (r) => 1.04 + 0.26 * smooth(-0.15, 0.2, r[0]) * smooth(0.62, 0.42, r[0])), AV_CROC = large(PATTE_AV, () => 1.26), AR_CROC = large(PATTE_AR, () => 1.16);
+
+function buildParts(C, croc = false) {
+  const parts = [], CORPS_ = croc ? CORPS_CROC : CORPS;
   // hachage stable pour varier les mèches
   let seed = 5;
   const rnd = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * (seed / 2147483647); };
@@ -290,9 +305,9 @@ function buildParts(C) {
     return c.lerp(light, smooth(-0.35, -0.8, h));
   };
   const body = ['pelvis', 'core', 'chest', 'neck', 'head'];
-  loft(parts, body, CORPS, 14, paintBody);
+  loft(parts, body, CORPS_, 14, paintBody);
   const onBody = (k, a, len, wid, o = {}) => {
-    const s = surface(CORPS, k, a);
+    const s = surface(CORPS_, k, a);
     const back = s.d.clone().multiplyScalar(-1).addScaledVector(DOWN, o.down ?? 0.3);
     if (o.side) back.x += o.side * sign(cos(a));
     const base = o.root || paintBody(s.p, a);
@@ -303,7 +318,7 @@ function buildParts(C) {
   };
 
   // ── collier : deux rangs de grosses mèches, plus longues vers le poitrail
-  const rows = [[9.7, 7, 0.34, 0.25, 0.5], [11.6, 7, 0.30, 0.22, 0]];
+  const rows = croc ? [[7.4, 11, 0.36, 0.17, 0], [8.4, 13, 0.42, 0.17, 0.5], [9.4, 13, 0.46, 0.17, 0], [10.4, 13, 0.46, 0.16, 0.5], [11.4, 11, 0.40, 0.15, 0], [12.4, 9, 0.30, 0.14, 0.5]] : [[9.7, 7, 0.34, 0.25, 0.5], [11.6, 7, 0.30, 0.22, 0]];
   for (const [k, n, len, wid, shift] of rows) {
     for (let i = 0; i < n; i++) {
       const a = (i + shift) / n * PI * 2 + PI / 2;
@@ -312,7 +327,7 @@ function buildParts(C) {
       const bord = h < -0.55;  // le trait sombre ne garde que les mèches qui dépassent du corps
       const tip = mix(mix(C.collier, C.dos, smooth(0.2, 0.9, h)), C.poitrail, smooth(0.05, -0.6, h));
       const root = mix(C.flanc, C.collier, 0.2).lerp(mix(C.poitrail, C.collier, 0.55), smooth(-0.2, -0.8, h)).lerp(C.dos, smooth(0.4, 0.95, h));
-      onBody(k + rnd(-0.1, 0.1), a, len * (0.9 + low * 0.35) * rnd(0.92, 1.1), wid * rnd(0.95, 1.1), { down: 0.55 + low * 0.5, lift: 0.045, thk: 0.032, root, tip: mix(tip, root, 0.35), outline: bord });
+      onBody(k + rnd(-0.1, 0.1), a, len * (0.9 + low * 0.35) * rnd(0.92, 1.1), wid * rnd(0.95, 1.1), { down: 0.55 + low * 0.5, lift: croc ? 0.075 : 0.045, thk: 0.032, root: croc ? mix(root, C.dos, 0.45) : root, tip: mix(tip, root, 0.35), outline: bord });
     }
   }
   // ── échine : mèches qui se dressent quand il grogne
@@ -321,7 +336,7 @@ function buildParts(C) {
     [10.6, 0.23, 0.14, 9, 'crinG'], [9.7, 0.23, 0.14, -10, 'crinG'],
     [8.7, 0.23, 0.135, 9, 'crinD'], [7.8, 0.22, 0.13, -9, 'crinD'],
   ]) {
-    onBody(k, (90 - deg) * PI / 180, len * rnd(0.92, 1.08), wid, { bone, down: 0.05, lift: 0.035, thk: 0.026, doux: 0.3, root: C.dos, tip: C.bout });
+    onBody(k, (90 - deg) * PI / 180, len * rnd(0.92, 1.08) * (croc ? 1.65 : 1), wid * (croc ? 1.15 : 1), { bone, down: 0.05, lift: croc ? 0.12 : 0.035, thk: 0.026, doux: 0.3, root: C.dos, tip: C.bout });
   }
   // ── quelques mèches sur les flancs, le ventre, la croupe
   for (const s of [1, -1]) {
@@ -349,15 +364,15 @@ function buildParts(C) {
   solid(parts, 'head', ellipsoid(0, HY + 0.008, HZ + 0.400, 0.042, 0.032, 0.028, 8, 6), (x, y, z) => (y > HY + 0.021 && z > HZ + 0.40 ? new THREE.Color(0x5b5966) : TRUFFE));
 
   for (const s of [1, -1]) {
-    // yeux : creux sombre, iris ambre, pupille ; posés sur le crâne
+    // yeux : creux sombre, lueur pâle sans pupille ; posés sur le crâne
     const q = surface(CRANE, 3.70, s > 0 ? 0.66 : PI - 0.66);
     const n = q.n.clone().lerp(new THREE.Vector3(0.22 * s, 0.05, 1), 0.42).normalize();
     const turn = new THREE.Matrix4().lookAt(n, new THREE.Vector3(), new THREE.Vector3(-0.44 * s, 1, 0));
     const eye = (bone, out, sx, sy, sz, a, b, dx, color) => solid(parts, bone, new THREE.SphereGeometry(1, a, b).scale(sx, sy, sz)
       .translate(dx, 0, 0).applyMatrix4(turn).translate(q.p.x + n.x * out, q.p.y + n.y * out, q.p.z + n.z * out), color, { outline: false });
-    eye('head', -0.006, 0.047, 0.029, 0.015, 8, 4, 0, NOIR);
-    eye('eyes', 0.0055, 0.034, 0.0175, 0.0110, 8, 5, 0, AMBRE);
-    eye('eyes', 0.0135, 0.0100, 0.0125, 0.0060, 6, 4, -0.005 * s, NOIR);
+    eye('head', -0.006, 0.054, 0.035, 0.015, 8, 4, 0, NOIR);
+    eye('eyes', 0.0055, 0.035, 0.0180, 0.0110, 8, 5, 0, LUEUR);
+    eye('eyes', 0.0125, 0.0165, 0.0095, 0.0060, 6, 4, -0.004 * s, COEUR);
     // arcade froncée
     const brow = tuft(new THREE.Vector3(0.026 * s, q.p.y + 0.004, q.p.z + 0.036), new THREE.Vector3(0.35 * s, 0.70, 0.75).normalize(), new THREE.Vector3(s, 0.50, -0.42).normalize(), 0.135, 0.058, 0.030, 0.014, C.masque, C.dos);
     solid(parts, 'head', brow.g, brow.color, { flat: true, outline: false });
@@ -372,7 +387,7 @@ function buildParts(C) {
       const t = tuft(new THREE.Vector3(x * s * 0.95, HY + y, HZ + z), m, new THREE.Vector3(dx * s, dy, dz), len, wid, 0.032, 0.050, C[root], C[tip]);
       solid(parts, 'head', t.g, t.color, { meche: true });
     }
-    ear(parts, s, C);
+    ear(parts, s, C, croc && s < 0);
     // babines : cachent les dents, se retroussent (os « lip »)
     const lip = [[0.155, 0.090, -0.030, -0.058], [0.215, 0.087, -0.008, -0.070], [0.285, 0.079, -0.012, -0.070], [0.348, 0.072, -0.016, -0.066], [0.390, 0.056, -0.018, -0.058]];
     const v = [], f = [];
@@ -388,12 +403,12 @@ function buildParts(C) {
     solid(parts, 'lip', g, (x, y) => (y < HY - 0.052 ? NOIR : C.museau), { outline: false });
     // crocs
     const fang = (bone, x, y, z, h, r, up) => solid(parts, bone, new THREE.ConeGeometry(r, h, 4, 1, true).rotateX(up ? 0 : PI).translate(x * s, y + (up ? h / 2 : -h / 2), z), CROC, { flat: true, outline: false });
-    fang('head', 0.048, HY - 0.050, HZ + 0.350, 0.050, 0.0145);
+    fang('head', 0.048, HY - 0.050, HZ + 0.350, croc ? 0.105 : 0.050, croc ? 0.021 : 0.0145);
     fang('head', 0.022, HY - 0.052, HZ + 0.376, 0.026, 0.010);
     fang('head', 0.057, HY - 0.050, HZ + 0.300, 0.030, 0.013);
     fang('head', 0.062, HY - 0.050, HZ + 0.252, 0.032, 0.015);
     fang('head', 0.067, HY - 0.050, HZ + 0.205, 0.028, 0.015);
-    fang('jaw', 0.039, HY - 0.062, HZ + 0.325, 0.042, 0.013, true);
+    fang('jaw', croc ? 0.062 : 0.039, HY - 0.062, HZ + 0.325, croc ? 0.085 : 0.042, croc ? 0.019 : 0.013, true);
     fang('jaw', 0.047, HY - 0.062, HZ + 0.270, 0.024, 0.012, true);
     fang('jaw', 0.053, HY - 0.062, HZ + 0.220, 0.025, 0.013, true);
   }
@@ -423,12 +438,12 @@ function buildParts(C) {
       const r = up.lerp(C.ventre, smooth(0.2, 0.8, inner) * 0.85);
       return front ? r.lerp(C.flanc, smooth(0.6, 0.95, sin(a)) * smooth(0.16, 0.3, y) * 0.5) : r.lerp(C.flanc, smooth(-0.5, -0.95, sin(a)) * smooth(0.2, 0.34, y) * 0.5);
     };
-    const AV = PATTE_AV.map(mir), AR = PATTE_AR.map(mir);
+    const AV = (croc ? AV_CROC : PATTE_AV).map(mir), AR = (croc ? AR_CROC : PATTE_AR).map(mir);
     const av = PATTES.avant.map(([n]) => n + c), ar = PATTES.arriere.map(([n]) => n + c);
     loft(parts, av, AV, 8, paintLeg(true), { capA: 0.6, capB: false });
     loft(parts, ar, AR, 8, paintLeg(false), { capA: 0.6, capB: false });
-    paw(parts, 'fpaw' + c, 0.12 * s, 0.225, 1.12, C);
-    paw(parts, 'hpaw' + c, 0.115 * s, -0.515, 1.03, C);
+    paw(parts, 'fpaw' + c, 0.12 * s, 0.225, croc ? 1.4 : 1.12, C);
+    paw(parts, 'hpaw' + c, 0.115 * s, -0.515, croc ? 1.22 : 1.03, C);
     const onLeg = (rings, chain, k, a, len, wid, dir, root, tip, lift = 0.03) => {
       const q = surface(rings, k, a), t = tuft(q.p, q.n, dir, len, wid, 0.026, lift, root, tip);
       const b = floor(q.j + 1e-6), w = q.j - b;
@@ -442,11 +457,28 @@ function buildParts(C) {
     onLeg(AR, ar, 2.9, -PI / 2, 0.15, 0.08, V(0, -1, -0.6), C.flanc, C.ventre, 0.03);
     onLeg(AR, ar, 2.0, s > 0 ? -0.35 : PI + 0.35, 0.18, 0.11, V(0, -1, -0.6), C.flanc, C.collier, 0.02);
   }
+  if (croc) vecu(parts, onBody, C);
   return parts;
+}
+/** Ce que Croc-Gris a traversé : deux flèches brisées dans l'épaule, une entaille sur l'œil, du lichen sur le garrot. */
+function vecu(parts, onBody, C) {
+  const bois = new THREE.Color(0x5a4632), plume = new THREE.Color(0xb9b2a2), chair = new THREE.Color(0x8fb4c6), lichen = [new THREE.Color(0x46543f), new THREE.Color(0x93a487)];
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), droit = V(0, 1, 0);
+  const baton = (bone, a, b, r, c) => { const d = V().subVectors(b, a), l = d.length(); solid(parts, bone, new THREE.CylinderGeometry(r * 0.9, r, l, 5).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(droit, d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), c, { flat: true }); return d; };
+  for (const [k, deg, dx, dy, dz, l, empenne] of [[8.3, 48, 0.75, 0.6, -0.55, 0.42, 1], [7.4, 30, 0.9, 0.35, -0.15, 0.26, 0], [8.8, 128, -0.7, 0.75, -0.3, 0.3, 0]]) {
+    const s = surface(CORPS_CROC, k, deg * PI / 180), a = s.p.clone().addScaledVector(s.n, -0.05), b = a.clone().add(V(dx, dy, dz).normalize().multiplyScalar(l + 0.05)), d = baton('chest', a, b, 0.011, bois);
+    if (empenne) for (let i = 0; i < 3; i++) { const g = new THREE.PlaneGeometry(0.05, 0.13).translate(0.026, 0, 0).rotateY(i * 2.09).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(droit, d)).translate(b.x - d.x * 0.075, b.y - d.y * 0.075, b.z - d.z * 0.075), dos = g.clone(); dos.setIndex([...dos.index.array].reverse()); solid(parts, 'chest', g, plume, { flat: true, outline: false }); solid(parts, 'chest', dos, plume, { flat: true, outline: false }); }
+  }
+  // l'entaille : deux traits pâles, du front à la joue
+  for (const [x, dx] of [[0.052, 0.018], [0.078, 0.026]]) for (let i = 0; i < 4; i++) {
+    const at = (t) => { const a = lerp(1.25, 0.12, t), q = surface(CRANE, 3.35 + 0.35 * t, a); return q.p.addScaledVector(q.n, 0.004).add(V((x - 0.06) * 0.8, 0, dx - 0.02)); };
+    baton('head', at(i / 4), at((i + 1) / 4), 0.0055, chair);
+  }
+  for (const [k, deg, l] of [[10.2, 100, 0.2], [9.2, 78, 0.24], [8.2, 104, 0.2], [7.2, 82, 0.18], [9.7, 60, 0.18]]) onBody(k, deg * PI / 180, l, 0.075, { down: 0.9, lift: 0.05, thk: 0.014, root: lichen[0], tip: lichen[1], outline: false });
 }
 const DOWN = new THREE.Vector3(0, -1, 0);
 
-function ear(parts, s, C) {
+function ear(parts, s, C, dechire = false) {
   const bone = s > 0 ? 'earL' : 'earR';
   // profil [hauteur, demi-largeur, épaisseur arrière, creux avant, dévers x, recul z]
   const L = [[-0.03, 0.058, 0.038, 0.006, 0, 0], [0.05, 0.059, 0.036, 0.022, 0.012, -0.004], [0.115, 0.036, 0.022, 0.016, 0.024, -0.010]];
@@ -456,7 +488,7 @@ function ear(parts, s, C) {
   for (const [h, w, b, cr, ox, oz] of L) {
     put(ox * s + w, h, oz); put(ox * s + w * 0.55, h, oz - b); put(ox * s - w * 0.55, h, oz - b); put(ox * s - w, h, oz); put(ox * s, h, oz - cr + 0.004);
   }
-  put(0.036 * s, 0.19, -0.018);
+  if (dechire) put(-0.02 * s, 0.128, 0.004); else put(0.036 * s, 0.19, -0.018);
   for (let k = 0; k < 2; k++) for (let i = 0; i < 5; i++) {
     const a = k * 5 + i, b = k * 5 + (i + 1) % 5;
     f.push(a, b, b + 5, a, b + 5, a + 5);
@@ -480,38 +512,40 @@ function paw(parts, bone, x, z, k, C) {
 
 const TRAIT_MECHES = 0.5; // épaisseur du trait sur les mèches, par rapport au contour
 const cache = [];
-/** Construit les trois pelages d'un coup : une seule géométrie, seules les couleurs changent. */
-function buildCoats(bones, opts) {
-  const parts = buildParts(palettes[0]), base = buildRig(bones, parts, opts).mesh.geometry;
-  weldOutline(base, parts);
-  cache[0] = base;
-  for (let coat = 1; coat < palettes.length; coat++) {
-    const col = new Float32Array(base.attributes.position.count * 3), c = new THREE.Color();
-    let o = 0;
-    for (const { geo, color } of buildParts(palettes[coat])) {
-      const P = geo.attributes.position, idx = geo.index;
-      for (let i = 0, n = (idx || P).count; i < n; i++, o += 3) {
-        const j = idx ? idx.getX(i) : i;
-        c.set(typeof color === 'function' ? color(P.getX(j), P.getY(j), P.getZ(j)) : color).toArray(col, o);
-      }
-    }
-    const g = cache[coat] = new THREE.BufferGeometry();
-    for (const n in base.attributes) g.setAttribute(n, n === 'color' ? new THREE.BufferAttribute(col, 3) : base.attributes[n]);
-    g.boundingSphere = base.boundingSphere;
+/** Un pelage : la même géométrie que les autres, seules les couleurs changent (sauf Croc-Gris, qui a son corps à lui). Construit la première fois qu'on le demande. */
+function pelage(coat, bones, opts) {
+  if (cache[coat]) return cache[coat];
+  if (coat === CROC_GRIS || !coat) {
+    const parts = buildParts(palettes[coat], coat === CROC_GRIS), g = buildRig(bones, parts, opts).mesh.geometry;
+    weldOutline(g, parts);
+    return (cache[coat] = g);
   }
+  const base = pelage(0, bones, opts), col = new Float32Array(base.attributes.position.count * 3), c = new THREE.Color();
+  let o = 0;
+  for (const { geo, color } of buildParts(palettes[coat])) {
+    const P = geo.attributes.position, idx = geo.index;
+    for (let i = 0, n = (idx || P).count; i < n; i++, o += 3) {
+      const j = idx ? idx.getX(i) : i;
+      c.set(typeof color === 'function' ? color(P.getX(j), P.getY(j), P.getZ(j)) : color).toArray(col, o);
+    }
+  }
+  const g = cache[coat] = new THREE.BufferGeometry();
+  for (const n in base.attributes) g.setAttribute(n, n === 'color' ? new THREE.BufferAttribute(col, 3) : base.attributes[n]);
+  g.boundingSphere = base.boundingSphere;
+  return g;
 }
+const MATIERE = { outline: 0.013, outlineColor: 0x15161d, material: { rim: 0.4 } };
+const squelette = () => OS.map(([name, parent, x, y, z]) => {
+  const p = parent ? REPOS[parent] : null;
+  return { name, parent: parent || undefined, pos: p ? [x - p.x, y - p.y, z - p.z] : [x, y, z] };
+});
 function wolfRig(coat) {
-  const bones = OS.map(([name, parent, x, y, z]) => {
-    const p = parent ? REPOS[parent] : null;
-    return { name, parent: parent || undefined, pos: p ? [x - p.x, y - p.y, z - p.z] : [x, y, z] };
-  });
-  const opts = { outline: 0.013, outlineColor: 0x15161d, material: { rim: 0.4 } };
-  if (!cache.length) buildCoats(bones, opts);
-  const rig = buildRig(bones, [], opts); // squelette et matières propres, géométrie partagée
+  const rig = buildRig(squelette(), [], MATIERE); // squelette et matières propres, géométrie partagée
+  for (let i = 0; i < 3; i++) pelage(i, squelette(), MATIERE);
   setCoat(rig, coat);
   return rig;
 }
-function setCoat(rig, coat) { rig.mesh.geometry = cache[coat]; rig.outline.geometry = cache[coat]; }
+function setCoat(rig, coat) { rig.mesh.geometry = rig.outline.geometry = pelage(coat, squelette(), MATIERE); }
 
 /** Le contour suit les volumes coupés entre deux os sans marche ni trou ; il est plus fin sur les mèches (facettes). */
 function weldOutline(geo, parts) {
@@ -558,8 +592,8 @@ const ALLURES = [
 ];
 
 // ce que l'humeur du loup règle en continu (chaque valeur glisse vers sa cible)
-const CH = ['y', 'z', 'pitch', 'pelvis', 'chest', 'neck', 'head', 'look', 'tilt', 'jaw', 'lip', 'ear', 'hackle', 'tail', 'curl', 'eye', 'sit', 'wide', 'limp'];
-const NEUTRE = { y: 0, z: 0, pitch: 0, pelvis: 0, chest: 0, neck: 0.12, head: 0.12, look: 0, tilt: 0, jaw: 0, lip: 0, ear: 0, hackle: 0, tail: 1.05, curl: -0.13, eye: 1, sit: 0, wide: 0, limp: 0 };
+const CH = ['y', 'z', 'pitch', 'pelvis', 'chest', 'neck', 'head', 'look', 'tilt', 'jaw', 'lip', 'ear', 'hackle', 'tail', 'curl', 'eye', 'sit', 'wide', 'limp', 'cabre', 'abat', 'sonne'];
+const NEUTRE = { y: 0, z: 0, pitch: 0, pelvis: 0, chest: 0, neck: 0.12, head: 0.12, look: 0, tilt: 0, jaw: 0, lip: 0, ear: 0, hackle: 0, tail: 1.05, curl: -0.13, eye: 1, sit: 0, wide: 0, limp: 0, cabre: 0, abat: 0, sonne: 0 };
 
 /** Courbe par points [t, valeur, t, valeur…] ; `raide` = indices de segments qui accélèrent jusqu'au bout. */
 function curve(keys, t, raide = -1) {
@@ -608,11 +642,12 @@ const DEBUT_DISPARITION = LOUP.cadavre - 1.5;
 
 /**
  * Un loup animé.
- * @param {{coat?: 0|1|2, size?: number, id?: number}} [o]
+ * @param {{coat?: number, size?: number, id?: number, pelage?: number|null}} [o] coat : 0 à 4 (voir PELAGES) ; pelage : le même, mais il passe avant celui du monstre
  * `group` appartient à l'appelant pour la visibilité (loup lointain : group.visible = false) ;
  * le loup cache lui-même son corps (rig.group) quand il a disparu.
  */
-export function createWolf({ coat = 0, size = 1, id = null } = {}) {
+export function createWolf({ coat = 0, size = 1, id = null, pelage: force = null } = {}) {
+  coat = force ?? coat;
   const rig = wolfRig(coat), B = rig.bones;
   const group = new THREE.Group();
   group.add(rig.group);
@@ -627,7 +662,7 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
     phase: 0, moving: false, mv: 0, g: [1, 0, 0], lean: 0, bend: 0, tailYaw: 0, tailV: 0, still: 0,
     act: 0, actT: 0, actDur: 0, actN: 0, stomp: 9, biteSide: 1, lunge: 0.4, wasBite: false,
     flT: 9, flK: 0, flX: 0, flZ: 0, flNew: false, flash: 0, flashShown: 0, dissolve: 0, nait: 1, fixe: 0, side: 1,
-    shake: 0, crumple: 0, hx: 0, hy: 1.4, hz: 0, headReady: false,
+    shake: 0, crumple: 0, haut: 0, vole: 0, saut: 0, hx: 0, hy: 1.4, hz: 0, headReady: false,
   };
 
   function reset(w, map) { // apparition : tout est remis d'aplomb d'un coup
@@ -635,7 +670,7 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
       lean: 0, bend: 0, tailYaw: 0, tailV: 0, flT: 9, flash: 0, stomp: 9, headReady: false, fresh: false, mode: w.mode, modeT: 0, act: 0, actT: 0, actDur: 0 });
     Object.assign(cur, NEUTRE);
     for (const k in bite) bite[k] = 0;
-    st.y = map ? map.height(w.x, w.z) : 0;
+    st.y = map ? map.height(w.x, w.z) : 0; st.haut = w.haut || 0; st.vole = 0;
     const c = cos(w.yaw), s = sin(w.yaw);
     for (const f of feet) {
       f.x = w.x + (f.homeX * c + f.homeZ * s) * st.size;
@@ -701,6 +736,22 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
       want.tail = lerp(0.45, 0.10, run); want.curl = lerp(-0.02, 0.06, run); want.tilt = 0.07 * sin(t * 1.9 + me) * low;
     } else if (m === 'return') {
       want.neck = 0.30; want.head = 0.10; want.look = noise(me + 5, t * 0.5) * 0.2; want.tail = 0.75; want.curl = -0.05; want.ear = 0.3; want.jaw = 0.16; k = 8;
+    }
+    const q = w.technique;
+    if (q && m === 'chase') { // il prépare un grand coup : le corps entier l'annonce
+      const c = prochainCoup(q), vol = envolDe(q.def), arme = c.avant && c.reste > (vol || 0.17);
+      k = 13; want.wide = 1; want.hackle = 1; want.ear = 1; want.lip = 1; want.eye = 1.15;
+      if (q.def.forme === 'appel') { // le hurlement : la gorge vers le ciel
+        want.neck = -0.55; want.head = -0.95; want.jaw = 0.42 + 0.06 * sin(t * 23); want.chest = -0.12; want.pitch = -0.10; want.look = 0; want.lip = 0.2; want.tail = 0.35; k = 7;
+      } else if (vol && arme) { // ramassé, le poids en arrière, il tremble
+        want.y = -0.25; want.z = -0.17; want.pitch = 0.07; want.neck = 0.85; want.head = -0.02; want.jaw = 0.32; want.tail = 0.95; want.curl = 0.10; want.look = toHero * 0.6;
+      } else if (vol) { want.neck = 0.30; want.head = 0.05; want.jaw = 0.75; want.tail = 0.2; k = 22; }
+      else if (arme) { // dressé, les pattes avant levées
+        want.cabre = 1; want.neck = 0.55; want.head = 0.30; want.jaw = 0.55; want.tail = 0.9; want.look = toHero * 0.5; k = 9;
+      } else { want.abat = 1; want.neck = 0.9; want.head = 0.2; want.jaw = 0.8; want.y = -0.10; k = 30; }
+    } else if (m === 'chase' && (w.effets?.etourdi || w.recup > 0)) { // sonné, ou essoufflé d'avoir manqué
+      const e = w.effets?.etourdi || w.desequilibre > 0 ? 1 : 0.4;
+      want.sonne = e; want.neck = 0.95; want.head = 0.55; want.y = -0.06 - 0.04 * e; want.look = 0.35 * e * sin(t * 2.3); want.jaw = 0.30 + 0.08 * sin(t * 9); want.lip = 0; want.ear = 0.7; want.hackle = 0; want.tail = 1.1; want.eye = 0.6; want.wide = 1; k = 7;
     }
     if (w.bleed) { want.limp = 1; want.neck += 0.10; want.y -= 0.02; }
     const f = ease(k, dt);
@@ -840,7 +891,8 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
     const map = state?.map;
     st.id = w.id ?? st.id;
     // réapparition avec un autre pelage ou une autre taille
-    if ((w.coat ?? st.coat) !== st.coat) { st.coat = w.coat; setCoat(rig, st.coat); }
+    const robe = force ?? w.coat ?? st.coat;
+    if (robe !== st.coat) { st.coat = robe; setCoat(rig, robe); }
     if ((w.size ?? st.size) !== st.size || st.fresh) { st.size = w.size ?? st.size; rig.group.scale.setScalar(st.size); }
     if (!group.visible) { // loup hors de vue : on ne calcule rien, il se remettra en place en revenant
       st.fresh = true;
@@ -884,7 +936,12 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
       const f = map.height(st.x + s, st.z + c), d = map.height(st.x - s, st.z - c), l = map.height(st.x + c, st.z - s), q = map.height(st.x - c, st.z + s);
       st.slope = atan2(d - f, 1); st.bank = atan2(l - q, 1);
     }
-    group.position.set(st.x, st.y, st.z);
+    // bond : la hauteur vient du jeu ; tué en l'air, il retombe
+    st.haut += ((w.mode === 'dead' ? 0 : w.haut || 0) - st.haut) * ease(w.mode === 'dead' ? 9 : 34, dt);
+    if (st.haut < 0.004) st.haut = 0;
+    st.vole += ((st.haut > 0.12 ? 1 : 0) - st.vole) * ease(st.haut > 0.12 ? 30 : 16, dt);
+    st.saut = w.saut && w.saut.t > 0 ? min(1, w.saut.t / w.saut.dur) : st.haut > 0.02 ? st.saut : 0;
+    group.position.set(st.x, st.y + st.haut, st.z);
     group.rotation.y = st.yaw;
 
     // éclair et choc
@@ -905,6 +962,7 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
       rig.mesh.castShadow = st.nait > 0.55;
     }
 
+    if (w.effets?.etourdi?.glace && !dead) { headPoint(w, dt, dead); return; } // pris dans un bloc de glace : plus un poil ne bouge
     mood(w, state, dt);
     stepFeet(w, map, dt);
 
@@ -970,6 +1028,12 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
       y -= limp * mv * 0.03 * max(0, sin(P + 1)); pitch += limp * mv * 0.05 * max(0, sin(P + 1));
       x += limp * calm * 0.004 * sin(t * 47); roll += limp * 0.03 * sin(t * 1.3 + me);
     }
+    const sonne = cur.sonne, cabre = cur.cabre, abat = cur.abat, vole = st.vole;
+    if (sonne > 0.01) { roll += 0.09 * sonne * sin(t * 2.3 + me); x += 0.03 * sonne * sin(t * 2.3 + me + 0.6); chest += 0.03 * sonne * sin(t * 8); }
+    if (cabre > 0.001) { pitch -= 0.62 * cabre; y += 0.10 * cabre; z -= 0.10 * cabre; roll += 0.02 * cabre * sin(t * 52); }
+    if (abat > 0.001) { pitch += 0.16 * abat; z += 0.20 * abat; }
+    if (vole > 0.001) { pitch = lerp(pitch, lerp(-0.50, 0.42, st.saut), vole); y = lerp(y, 0.04, vole); chest += lerp(-0.10, 0.18, st.saut) * vole; pelvis += lerp(0.35, -0.35, st.saut) * vole; }
+    if (w.technique && cur.y < -0.18) x += 0.006 * sin(t * 74);     // ramassé avant le bond : il vibre
     if (w.mode === 'alert' || fight > 0.3) x += 0.0035 * sin(t * 88) * cur.lip;           // grondement
     if (w.mode === 'idle' && st.act === 4) roll += 0.22 * sin(st.actT * 46) * sin(PI * clamp(st.actT / 0.9, 0, 1)); // s'ébroue
 
@@ -1050,6 +1114,11 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
         f.ly += 0.20 * bump(u, 0.62, 1.04) + 0.06 * bump(u, 1.32, 1.82) * (f.i ? 1 : 0.6);
       } else if (f.front) f.lz += pawZ;
       if (st.stomp < 0.34 && f.front && f.side === st.biteSide) f.ly += 0.13 * sin(PI * clamp(st.stomp / 0.28, 0, 1));
+      if (f.front && (cabre > 0.001 || abat > 0.001)) { const a = f.side === st.biteSide ? 1 : 0.72; f.ly += (0.62 * a + 0.04 * sin(t * 6 + f.i)) * cabre; f.lz += 0.14 * cabre * a + 0.34 * abat * a; }
+      if (vole > 0.001) { // en l'air : étiré au départ, ramassé, puis les pattes avant cherchent le sol
+        const u = st.saut, h = f.front ? 0.34 * sin(PI * min(1, u * 1.15)) + 0.12 : lerp(0.02, 0.34, sin(PI * min(1, u * 0.8 + 0.1))), zz = f.front ? lerp(0.10, 0.46, u) : lerp(-0.46, 0.20, u);
+        f.lx = lerp(f.lx, f.homeX, vole); f.lz = lerp(f.lz, f.homeZ + zz, vole); f.ly = lerp(f.ly, h, vole);
+      }
       leg(f, f.front ? _cheI : _pelI, f.front ? trunk : pitch + pelvis, roll * bp, mou);
       f.lx = lx; f.ly = ly; f.lz = lz;
     }
@@ -1068,7 +1137,7 @@ export function createWolf({ coat = 0, size = 1, id = null } = {}) {
   function headPoint(w, dt, dead) {
     B.head.updateWorldMatrix(true, false);
     _v.set(0, 0.10, 0.08).applyMatrix4(B.head.matrixWorld);
-    const dx = _v.x - st.x, dz = _v.z - st.z, dy = max(_v.y - st.y + 0.20 * st.size, dead ? 0.55 : 0.95 * st.size);
+    const dx = _v.x - st.x, dz = _v.z - st.z, dy = max(_v.y - st.y + (st.coat === CROC_GRIS ? 0.32 : 0.20) * st.size, dead ? 0.55 : 0.95 * st.size);
     const k = st.headReady ? ease(9, dt) : 1;
     st.hx += (dx * 0.75 - st.hx) * k; st.hz += (dz * 0.75 - st.hz) * k; st.hy += (dy - st.hy) * k;
     st.headReady = true;

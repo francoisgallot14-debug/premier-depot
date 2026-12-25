@@ -1,8 +1,10 @@
-// Toucher un loup : quel loup est sous le doigt ? Tout se calcule en pixels, avec une marge large.
+// Toucher un ennemi (bête ou humain) : lequel est sous le doigt ? Tout se calcule en pixels, avec une marge large.
+// La place que prend chaque espèce vient de betes/especes.js (rayon, hauteur).
 import { Vector3 } from 'three';
+import { gabarit } from './betes/especes.js';
 
 const MARGE_PX = 58;       // un doigt vise mal, surtout quand l'image tourne : on accepte jusqu'à 58 px à côté
-const MARGE_CORPS = 1.3;   // ou 1,3 fois la taille du loup à l'écran
+const MARGE_CORPS = 1.3;   // ou 1,3 fois sa demi-largeur à l'écran
 const LOIN = 45;           // au-delà, on ne peut pas le choisir (mètres depuis la caméra)
 const _a = new Vector3(), _b = new Vector3();
 
@@ -11,23 +13,23 @@ const _a = new Vector3(), _b = new Vector3();
  * @param {import('three').PerspectiveCamera} camera (matrices à jour)
  * @param {number} xPx @param {number} yPx doigt, en pixels depuis le coin haut gauche du canvas
  * @param {number} wPx @param {number} hPx taille du canvas dans la même unité
- * @param {number|null} [cible] loup déjà visé : le toucher ne sert à rien, un autre loup sous le doigt passe avant
- * @returns {number|null} id du loup, ou null
+ * @param {number|null} [cible] ennemi déjà visé : le toucher ne sert à rien, un autre sous le doigt passe avant
+ * @returns {number|null} id du monstre, ou null
  */
 export function pickWolf(state, camera, xPx, yPx, wPx, hPx, cible = null) {
   const inv = camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   // pixels par mètre à 1 m devant la caméra
   const focal = (hPx / 2) * camera.projectionMatrix.elements[5];
   let best = null, bestScore = Infinity, autre = null, autreScore = Infinity;
-  for (const w of state.wolves) {
+  for (const w of state.mobs || state.wolves) {
     if (w.mode === 'dead') continue;
-    const size = w.size || 1, y = state.map.height(w.x, w.z);
+    const size = w.size || 1, { rayon, hauteur } = gabarit(w.espece), y = state.map.height(w.x, w.z) + (w.haut || 0);
     _a.set(w.x, y + 0.1, w.z).applyMatrix4(inv);
     const depth = -_a.z;
     if (depth < 0.4 || _a.length() > LOIN) continue;
-    _b.set(w.x, y + 1.05 * size, w.z).applyMatrix4(inv);
+    _b.set(w.x, y + hauteur * size, w.z).applyMatrix4(inv);
     if (_b.z > -0.4) continue;
-    const r = (0.8 * size * focal) / depth;             // demi-longueur du loup à l'écran
+    const r = (rayon * size * focal) / depth;           // demi-largeur à l'écran
     toPx(_a, camera, wPx, hPx);
     toPx(_b, camera, wPx, hPx);
     const d = segment(xPx, yPx, _a.x, _a.y, _b.x, _b.y);

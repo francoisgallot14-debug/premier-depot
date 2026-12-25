@@ -6,7 +6,7 @@ import { shared } from '../src/render/materials.js';
 import { createStage } from '../src/render/scene.js';
 import { createForest } from '../src/render/forest.js';
 
-const canvas = document.getElementById('c'), map = createMap(7);
+const canvas = document.getElementById('c'), map = createMap('foret');
 const stage = createStage(canvas, { quality: globalThis.__qualite || 'belle', renderer: { preserveDrawingBuffer: true } });
 const t0 = performance.now();
 const foret = createForest(map, { quality: stage.quality });
@@ -62,8 +62,8 @@ export const VUES = {
   'bois-2': { x: 30, z: 25, yaw: 40 },
   'loups-1': { x: 13, z: 36, yaw: 14, loupA: [15, 43] },
   'loups-2': { x: -33, z: -11, yaw: -70, loupA: [-39, -9] },
-  'bord': { x: 38, z: 40, yaw: 44 },
-  'bord-ouest': { x: -55, z: 3, yaw: -88 },
+  'bord': { x: 63, z: 52, yaw: 50 },
+  'bord-ouest': { x: -80, z: 3, yaw: -88 },
   'arbre-devant': null,
   'vers-le-haut': { x: 6, z: -8, yaw: 60, pitch: 4, dist: 5.5 },
   'vers-le-bas': { x: -20, z: 8.5, yaw: -65, pitch: 60 },

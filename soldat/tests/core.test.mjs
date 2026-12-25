@@ -2,8 +2,8 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, createMap, update, selectTarget, cycleTarget, faitFace, commandes, castSpell, spellStatus, revive, getTarget,
-  SOLDAT, SORTS, LOUP, FORET, collide, steer, createRng, ORDRE_SORTS,
+  createGame, createMap, update, selectTarget, cycleTarget, faitFace, commandes, castSpell, spellStatus, revive, getTarget, poseMob, creeMobs,
+  SOLDAT, SORTS, LOUP, ZONES, collide, steer, createRng, ORDRE_SORTS,
 } from '../src/core/index.js';
 
 const MAP = createMap(7);
@@ -16,16 +16,18 @@ const vers = (h, yaw, avance = 1) => {
 };
 const DT = 1 / 60;
 
-/** Partie avec un nombre choisi de loups placés à la main, sans arbres autour. */
+/** Un soldat au milieu d'un pré sans arbre ni refuge, qui connaît déjà ses cinq sorts, et des loups posés à la main. */
 function arena(wolves = [], { passive = true } = {}) {
-  const map = { ...MAP, forNear: () => {} };
+  const map = { ...MAP, forNear: () => {}, estRefuge: () => false, profondeur: () => 0 };
   const s = createGame({ seed: 3, map });
-  s.wolves = s.wolves.slice(0, wolves.length);
-  s.wolves.forEach((w, i) => {
-    Object.assign(w, { x: wolves[i].x, z: wolves[i].z, homeX: wolves[i].x, homeZ: wolves[i].z, camp: 0, mode: 'idle', modeT: 1e9 });
-    w.maxHp = w.hp = wolves[i].hp ?? 1000;
+  s.mobs = []; s.pnj = []; s.prochainMob = 1;
+  Object.assign(s.hero, { x: 0, z: 0, yaw: 0, sorts: [...ORDRE_SORTS] });
+  for (const l of wolves) {
+    const w = poseMob(s, 'loup', l.x, l.z, { camp: 0 });
+    Object.assign(w, { mode: 'idle', modeT: 1e9 });
+    w.maxHp = w.hp = l.hp ?? 1000;
     if (passive) w.biteCd = 1e9; // ne mord pas
-  });
+  }
   return s;
 }
 /** Avance de `sec` secondes et renvoie tous les événements. */
@@ -44,7 +46,7 @@ describe('forêt', () => {
   test('les clairières et les sentiers sont dégagés', () => {
     for (const o of [...MAP.trees, ...MAP.stumps]) {
       assert.ok(MAP.gladeDistance(o.x, o.z) >= 0, 'arbre dans une clairière');
-      assert.ok(MAP.trailDistance(o.x, o.z) >= FORET.largeurSentier, 'arbre sur un sentier');
+      assert.ok(MAP.trailDistance(o.x, o.z) >= ZONES.foret.largeurSentier, 'arbre sur un sentier');
     }
   });
   test('on ne traverse ni les arbres ni la limite', () => {
@@ -419,6 +421,7 @@ describe('Charge', () => {
       run(s, 0.1);
       assert.deepEqual(castSpell(s, id), { ok: true, queued: true });
       const ev = run(s, 1);
+      ev.splice(ev.findIndex((e) => e.type === 'sort'), 1);
       const fin = ev.findIndex((e) => e.type === 'charge_end');
       const sort = ev.findIndex((e) => (id === 'entaille' ? e.type === 'swing' && e.kind === 'entaille' : e.type === 'whirl_start'));
       assert.ok(fin >= 0 && sort === fin + 1, `${id} : juste après l’arrivée (${fin}, ${sort})`);
@@ -435,15 +438,16 @@ describe('Charge', () => {
     const rng = createRng(11);
     let n = 0, ok = 0;
     while (n < 300) {
-      const s = createGame({ seed: 7 });
+      const s = createGame({ seed: 7, niveau: 3 });
       const a = rng.range(0, 6.28), r = rng.range(0, 45), b = rng.range(0, 6.28), d = rng.range(6.5, 19);
       const p = collide(s.map, { x: Math.cos(a) * r, z: Math.sin(a) * r }, 0.5);
       const q = collide(s.map, { x: p.x + Math.cos(b) * d, z: p.z + Math.sin(b) * d }, 0.5);
-      const w = s.wolves[0];
-      s.wolves = [w];
+      s.mobs = [];
+      const w = poseMob(s, 'loup', q.x, q.z);
       Object.assign(w, { x: q.x, z: q.z, homeX: q.x, homeZ: q.z, modeT: 1e9 });
       Object.assign(s.hero, p);
       selectTarget(s, w.id);
+      if (Math.hypot(p.x, p.z) < 22 || s.map.estRefuge(q.x, q.z)) continue;   // la palissade du refuge, elle, arrête bien une charge
       if (!castSpell(s, 'charge').ok) continue;
       n++;
       if (run(s, 2).find((e) => e.type === 'charge_end')?.reached) ok++;

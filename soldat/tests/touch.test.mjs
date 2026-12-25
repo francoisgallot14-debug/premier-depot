@@ -298,7 +298,7 @@ test('un toucher ne traverse jamais l’écran qui se ferme', { skip }, async ()
     assert.equal((await lis()).ecran, 'jeu');
     assert.deepEqual(await sorts(), [], `à ${dx} px du centre`);
   }
-  await page.evaluate(() => __ui.openMenu()); await page.waitForTimeout(450);
+  await page.evaluate(() => { __partie(12); __avance(0.1); __ui.openMenu(); }); await page.waitForTimeout(450);
   await pose(1, ...(await centre('.sort[data-sort="bouclier"]'))); await leve(1); await page.waitForTimeout(60);   // la barre, sous le voile du menu
   assert.equal((await lis()).ecran, 'jeu');
   assert.deepEqual(await sorts(), []);
@@ -311,12 +311,13 @@ test('boutons : taille, écart, tout tient à l’écran, dans les 8 formats', {
     await page.waitForTimeout(400);
     const g = await page.evaluate(() => {
       const r = (s) => [...document.querySelectorAll(s)].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; });
-      return { sorts: r('.sort'), ronds: r('.rond'), cadres: r('.cadre'), manches: r('.manche'), echange: r('.echange')[0] };
+      return { sorts: r('.sort'), ronds: r('.jeu .rond'), cadres: r('.cadre'), manches: r('.manche'), echange: r('.echange')[0] };
     });
     const nom = `${w}x${h}`;
     for (const [l, t, r, b] of [...g.sorts, ...g.ronds, ...g.cadres, ...g.manches, g.echange]) assert.ok(l >= 0 && t >= 0 && r <= w && b <= h, `${nom} dépasse ${[l, t, r, b]}`);
-    for (const [l, t, r, b] of g.sorts) assert.ok(r - l >= 54 && b - t >= 54, `${nom} sort trop petit ${r - l}`);
-    for (let i = 1; i < 5; i++) assert.ok(g.sorts[i][0] - g.sorts[i - 1][2] >= 8, `${nom} écart ${g.sorts[i][0] - g.sorts[i - 1][2]}`);
+    assert.equal(g.sorts.length, 6);
+    for (const [l, t, r, b] of g.sorts) assert.ok(r - l >= 48 && b - t >= 48, `${nom} sort trop petit ${r - l}`);
+    for (let i = 1; i < 6; i++) assert.ok(g.sorts[i][0] - g.sorts[i - 1][2] >= 5.5, `${nom} écart ${g.sorts[i][0] - g.sorts[i - 1][2]}`);
     for (const [l, t, r, b] of g.ronds) assert.ok(r - l >= 44 && b - t >= 44, `${nom} petit bouton`);
     const croise = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     assert.ok(!croise(g.cadres[0], g.cadres[1]), `${nom} cadres superposés`);
@@ -343,6 +344,9 @@ test('écrans : Jouer, menu pendant la course, Recommencer en deux fois, Se rele
   assert.ok((await lis()).move.y > 0.8);
   await touche('.btn-menu');
   let s = await lis();
+  assert.deepEqual([s.ecran, s.move.y > 0.8], ['jeu', true], 'le tiroir se déplie sans rien arrêter');
+  await touche('.tiroir [data-id="pause"]');
+  s = await lis();
   assert.deepEqual([s.ecran, s.move.y], ['menu', 0]);
   await leve(1);
   await touche('.petit:last-child');
@@ -357,7 +361,7 @@ test('écrans : Jouer, menu pendant la course, Recommencer en deux fois, Se rele
   assert.ok(await page.evaluate(() => __etat().hero.alive));
 });
 
-test('clavier : ZQSD pour bouger, flèches pour regarder, 1 à 5, Tab, Échap, Entrée', { skip }, async () => {
+test('clavier : ZQSD pour bouger, flèches pour regarder, 1 à 6, Tab, Échap, Entrée, J M T', { skip }, async () => {
   await page.keyboard.down('KeyW'); await page.keyboard.down('KeyD'); await page.keyboard.down('ArrowLeft');
   let s = await lis();
   assert.ok(s.move.x > 0.7 && s.move.y > 0.7 && Math.hypot(s.move.x, s.move.y) < 1.001);
@@ -372,6 +376,10 @@ test('clavier : ZQSD pour bouger, flèches pour regarder, 1 à 5, Tab, Échap, E
   await page.waitForTimeout(450);
   await page.keyboard.press('Enter');
   assert.equal((await lis()).ecran, 'jeu');
+  await page.keyboard.press('m');
+  assert.equal((await lis()).ecran, 'carnet');
+  await page.keyboard.press('m');
+  assert.equal((await lis()).ecran, 'jeu', 'la même touche ouvre et referme');
 });
 
 test('au calme, aucune écriture dans la page', { skip }, async () => {

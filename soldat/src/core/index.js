@@ -1,14 +1,24 @@
 // Point d'entrée des règles du jeu.
 export * from './data.js';
 export { createRng } from './rng.js';
+export * from './zones.js';
 export { createMap, groundHeight, collide, steer } from './map.js';
 export {
-  createGame, update, selectTarget, castSpell, spellStatus, revive,
-  getWolf, getTarget, targetDistance, faitFace, cycleTarget, commandes, angleDiff,
+  createGame, update, selectTarget, castSpell, spellStatus, detailsSort, porteeSort, porteeAuto, revive, soigne,
+  getWolf, getTarget, targetDistance, faitFace, cycleTarget, commandes, angleDiff, creeMobs, poseMob,
 } from './game.js';
+export { CLASSES, SPECIALISATIONS, SORTS_RODEUR, SORTS_MAGE } from './classes.js';
 export {
-  EMPLACEMENTS, NOMS_EMPLACEMENTS, ENSEMBLES, OBJETS, baseDe, avecArticle, scoreGlobal, rangeEquipement,
-  equiper, retirer, jeter, comparer, butinProche, ramasser,
+  TALENTS, ETAGES, talentsDe, etatTalent, prendTalent, rendTalents, choisisSpe, pointsDepenses, pointsRequis, auRefuge,
+} from './talents.js';
+export { BESTIAIRE, especesDe } from './bestiaire.js';
+export {
+  XP_NIVEAUX, XP_MONSTRE, MONSTRES, xpQuete, xpMonstre, scoreNormal, couleurNiveau, gagneXp, recalcule, barreSorts, sortsConnus,
+} from './niveaux.js';
+export {
+  EMPLACEMENTS, NOMS_EMPLACEMENTS, ENSEMBLES, OBJETS, baseDe, nomObjet, avecArticle, peutPorter, puissanceDe, scoreGlobal, rangeEquipement,
+  equiper, retirer, jeter, comparer, butinProche, ramasser, tireObjet, donneObjet, nouvelObjet,
 } from './objets.js';
 export { RACES, RUBRIQUES, personnageParDefaut, hasard, valide, nettoieNom, trouveChoix } from './perso.js';
+export * from './monde.js';
 export { VERSION_SAUVEGARDE, sauve, charge } from './sauvegarde.js';

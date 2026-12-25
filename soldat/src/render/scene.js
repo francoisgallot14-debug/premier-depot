@@ -1,6 +1,8 @@
-// La scène : moteur de rendu, lumière de fin d'après-midi, brume, ciel, ombres et qualité.
+// La scène : moteur de rendu, lumière, brume, ciel, ombres et qualité. Chaque monde a son ambiance (decor/themes.js).
 import * as THREE from 'three';
 import { shared } from './materials.js';
+import { THEMES } from './decor/themes.js';
+import { peindreHorizon } from './decor/horizon.js';
 
 /** Réglages par qualité. La forêt lit les mêmes chiffres. */
 export const QUALITES = {
@@ -24,10 +26,8 @@ export const QUALITES = {
   },
 };
 
-/** Direction VERS le soleil (doré, assez bas, de côté au départ). */
-export const SOLEIL = new THREE.Vector3(0.74, 0.86, 0.3).normalize();
-/** Couleur de la brume, identique au fond. */
-export const BRUME = 0x78aaa0;
+/** Direction VERS le soleil. Elle change avec le monde : lire ce vecteur au moment de s'en servir. */
+export const SOLEIL = new THREE.Vector3(...THEMES.foret.soleil).normalize();
 /** Calque dessiné seulement dans la carte d'ombres (silhouettes simplifiées des arbres). */
 export const CALQUE_OMBRE = 1;
 
@@ -36,17 +36,55 @@ export const AVANCE_OMBRE = 5;
 const COTE_OMBRE = 16;    // demi-taille de la zone d'ombres, en mètres
 const TAILLE_OMBRE = 1024;
 
-const f3 = (v) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}, ${v.z.toFixed(4)})`;
+/**
+ * L'air du monde, partagé par TOUTES les matières (un seul tableau, envoyé tel quel à la carte graphique).
+ * Chaque ligne : quatre nombres.
+ */
+export const AIR = new Float32Array(4 * 16);
+const L = { soleil: 0, versSoleil: 1, versHaut: 2, versBas: 3, nappe: 4, bord: 5, veille: 6, veilleCouleur: 7, bleme: 8, feux: 9, teinte: 15 };
+export const NB_FEUX = 3;
+AIR.set([0, 0, 1, 0], 4 * L.veille); AIR.set([1, 1, 1, 0], 4 * L.teinte);
 
-/** Couleur de la brume selon la direction du regard (fondu doré vers le soleil). Sert aussi au ciel. */
+/** La toile de l'horizon du monde affiché (le ciel et les reflets de l'eau lisent la même). */
+export const HORIZON = { value: null };
+
+/** Rayon où l'on peut marcher : au-delà, la brume se referme. */
+export function bordDuMonde(rayon) { AIR[4 * L.bord] = rayon + 6; AIR[4 * L.bord + 1] = rayon + 34; }
+
+/** Allume la lumière n° i (0 à 2) : tout ce qui est à moins de `rayon` m est éclairé, personnages compris. force 0 = éteinte. */
+export function poserFeu(i, x, y, z, rayon, c, force) {
+  const k = 4 * (L.feux + i * 2);
+  AIR[k] = x; AIR[k + 1] = y; AIR[k + 2] = z; AIR[k + 3] = rayon;
+  AIR[k + 4] = c[0]; AIR[k + 5] = c[1]; AIR[k + 6] = c[2]; AIR[k + 7] = force;
+}
+/** La Veilleuse vue à travers la brume : une lueur dans sa direction. bleme : brume blanche à son pied (0 à 1). */
+export function poserVeille(x, y, z, c, force, rayon, bleme) {
+  AIR[4 * L.veille + 2] = y;
+  const k = 4 * L.veilleCouleur, b = 4 * L.bleme;
+  AIR[k] = c[0]; AIR[k + 1] = c[1]; AIR[k + 2] = c[2]; AIR[k + 3] = force;
+  AIR[b] = x; AIR[b + 1] = z; AIR[b + 2] = rayon; AIR[b + 3] = bleme;
+}
+
+/** Vague de lumière au ras de tout, à `rayon` m de la Veilleuse. force 0 = aucune. */
+export function poserVague(rayon, force) { AIR[4 * L.veille + 3] = rayon; AIR[4 * L.teinte + 3] = force; }
+
+/** Couleur de l'air selon la direction du regard. Sert à la brume, au ciel et aux reflets sur l'eau. */
 export const BRUME_GLSL = /* glsl */`
+  #ifndef AIR
+  #define AIR
+  uniform vec4 uAir[16];
   vec3 teinteBrume(vec3 base, vec3 dir) {
-    float s = max(dot(dir, ${f3(SOLEIL)}), 0.0);
-    float plat = max(dot(normalize(dir.xz + 1e-4), normalize(${f3(SOLEIL)}.xz)), 0.0);
-    vec3 c = mix(base, vec3(0.93, 0.83, 0.56), 0.5 * plat * plat * plat + 0.35 * s * s * s * s);
-    c = mix(c, vec3(0.80, 0.88, 0.72), 0.55 * smoothstep(0.12, 0.8, dir.y));
-    return mix(c, c * vec3(0.72, 0.80, 0.82), smoothstep(0.02, -0.5, dir.y));
-  }`;
+    vec3 S = uAir[0].xyz;
+    vec2 plat2 = normalize(dir.xz + 1e-4);
+    float s = max(dot(dir, S), 0.0), plat = max(dot(plat2, normalize(S.xz)), 0.0);
+    vec3 c = mix(base, uAir[1].rgb, uAir[1].w * plat * plat * plat + uAir[0].w * s * s * s * s);
+    c = mix(c, uAir[2].rgb, uAir[2].w * smoothstep(uAir[5].z, uAir[5].w, dir.y));
+    c = mix(c, c * uAir[3].rgb, smoothstep(0.02, -0.5, dir.y));
+    // la Veilleuse : sa lueur traverse la brume et montre où elle est
+    float v = max(dot(plat2, uAir[6].xy), 0.0); v *= v; v *= v; v *= v; v *= v;
+    return mix(c, uAir[7].rgb, uAir[7].w * v * (0.45 + 0.55 * v) * smoothstep(0.75, 0.0, abs(dir.y - 0.12)));
+  }
+  #endif`;
 
 let patched = false;
 /** Remplace la brume et le rendu des couleurs de three.js par les nôtres, pour TOUTES les matières. */
@@ -76,23 +114,50 @@ function patchShaders() {
   #endif
   ${BRUME_GLSL}
   // part de brume (0 à 1) : distance + nappe au ras du sol + bord du monde
+  #ifndef PEU_DE_BRUME
+    #define PEU_DE_BRUME 1.0
+  #endif
   float partBrume(vec3 rel) {
     float d = length(rel);
     #ifdef FOG_EXP2
-      float k = d * fogDensity;
+      float k = d * fogDensity * PEU_DE_BRUME;
     #else
       float k = 1.65 * d / fogFar;
     #endif
     float f = 1.0 - exp(-k * k * sqrt(k));
     vec3 w = cameraPosition + rel;
-    f += (1.0 - f) * 0.34 * exp(-max(w.y + 0.4, 0.0) * 0.55) * smoothstep(9.0, 34.0, d);
-    return max(f, smoothstep(62.0, 90.0, length(w.xz)) * smoothstep(4.0, 26.0, d));
+    f += (1.0 - f) * uAir[4].x * exp(-max(w.y + 0.4, 0.0) * uAir[4].y) * smoothstep(uAir[4].z, uAir[4].w, d);
+    return max(f, smoothstep(uAir[5].x, uAir[5].y, length(w.xz)) * smoothstep(4.0, 26.0, d) * PEU_DE_BRUME);
+  }
+  // la lumière des feux tout proches réchauffe ce qu'elle touche (sol, arbres, personnages)
+  vec3 lueurFeux(vec3 c, vec3 w) {
+    vec3 chaud = vec3(0.0);
+    for (int i = 0; i < ${NB_FEUX}; i++) {
+      vec4 f = uAir[9 + i * 2], k = uAir[10 + i * 2];
+      vec3 v = w - f.xyz; float a = max(0.0, 1.0 - dot(v, v) / (f.w * f.w));
+      chaud += k.rgb * (a * a * k.w);
+    }
+    float clair = max(c.r, c.g);                       // en plein soleil, un feu se voit a peine
+    return c + (c * (1.0 - c) * 1.9 + 0.05) * chaud * (1.0 - 0.72 * smoothstep(0.35, 0.85, clair));
   }
 #endif`;
   C.fog_fragment = `
 #ifdef USE_FOG
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, teinteBrume(fogColor, vFogPos / max(vFogDepth, 0.001)), partBrume(vFogPos));
+  vec3 mondeP = cameraPosition + vFogPos;
+  gl_FragColor.rgb = lueurFeux(gl_FragColor.rgb, mondeP) * uAir[15].rgb;
+  float brumeK = partBrume(vFogPos);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, teinteBrume(fogColor, vFogPos / max(vFogDepth, 0.001)), brumeK);
+  // la Bleme : une brume blanche et froide au pied d'une Veilleuse eteinte
+  vec2 bl = mondeP.xz - uAir[8].xy;
+  float blK = uAir[8].w * smoothstep(uAir[8].z, uAir[8].z * 0.35, length(bl)) * smoothstep(9.0, -0.5, mondeP.y - uAir[6].z) * smoothstep(3.0, 16.0, vFogDepth);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.86, 0.92, 0.95), blK);
+  // la vague de lumiere qui part d'une Veilleuse quand on la rallume
+  if (uAir[15].w > 0.001) { float o = length(bl) - uAir[6].w; gl_FragColor.rgb += vec3(1.0, 0.70, 0.30) * uAir[15].w * (o > 0.0 ? exp(-o * o * 0.12) : exp(o * 0.16)); }
 #endif`;
+  // le tableau de l'air est partagé par référence : le changer une fois change toutes les matières
+  const air = { value: AIR };
+  THREE.UniformsLib.fog.uAir = air;
+  for (const s of Object.values(THREE.ShaderLib)) if (s.uniforms?.fogColor) s.uniforms.uAir = air;
   // courbe douce (proche d'ACES) qui garde des couleurs franches ; ombres un peu bleutées, lumières un peu chaudes
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(
     'vec3 CustomToneMapping( vec3 color ) { return color; }', `
@@ -142,84 +207,64 @@ vec3 CustomToneMapping( vec3 color ) {
 /** Lumière restante à l'ombre (part du soleil, bleutée). */
 export const OMBRE_GLSL = 'vec3(0.075, 0.115, 0.135)';
 
-/** Silhouettes de troncs et de feuillages dans la brume, peintes une fois, pour l'horizon. */
-function toileHorizon() {
-  const w = 1024, h = 128, cv = document.createElement('canvas');
-  cv.width = w; cv.height = h;
-  const g = cv.getContext('2d');
-  g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
-  let a = 9;
-  const rnd = () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
-  const wrap = (x, r, f) => { f(x); if (x < r) f(x + w); if (x > w - r) f(x - w); };
-  for (let layer = 0; layer < 3; layer++) {
-    const v = [46, 84, 130][layer];
-    g.fillStyle = `rgb(${v},${v},${v})`;
-    for (let i = 0; i < [60, 44, 26][layer]; i++) {
-      const x = rnd() * w, l = (1.6 + layer * 1.3) * (0.6 + rnd()), lean = (rnd() - 0.5) * 8;
-      wrap(x, 40, (X) => {
-        g.beginPath(); g.moveTo(X - l, h); g.lineTo(X + l, h); g.lineTo(X + lean + l * 0.5, 0); g.lineTo(X + lean - l * 0.5, 0); g.fill();
-      });
-    }
-    for (let i = 0; i < 90; i++) {
-      const x = rnd() * w, y = h * (0.05 + 0.33 * rnd() - layer * 0.05), r = 9 + rnd() * 15;
-      wrap(x, 40, (X) => { g.beginPath(); g.ellipse(X, y, r * 1.3, r * 0.8, 0, 0, 7); g.fill(); });
-    }
-  }
-  const t = new THREE.CanvasTexture(cv);
-  t.wrapS = THREE.RepeatWrapping;
-  t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
-  return t;
-}
-
 function creerCiel() {
-  const toile = toileHorizon();
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
-    uniforms: { uBase: { value: new THREE.Color() }, uToile: { value: toile } },
+    uniforms: { uBase: { value: new THREE.Color() }, uToile: HORIZON, uSombre: { value: new THREE.Vector3() }, uClair: { value: new THREE.Vector3() }, uAir: { value: AIR } },
     vertexShader: `varying vec3 vDir;
       void main() { vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }`,
-    fragmentShader: `varying vec3 vDir; uniform vec3 uBase; uniform sampler2D uToile;
+    fragmentShader: `varying vec3 vDir; uniform vec3 uBase, uSombre, uClair; uniform sampler2D uToile;
       ${BRUME_GLSL}
       void main() {
         vec3 d = normalize(vDir);
         vec3 c = teinteBrume(uBase, d);
-        float t = texture2D(uToile, vec2(atan(d.z, d.x) / 6.28318 * 3.0, clamp((d.y + 0.08) / 0.62, 0.0, 1.0)), -8.0).r;
+        // toile de l'horizon : rouge = silhouettes sombres, vert = lumiere (neige, nuages)
+        vec2 t = texture2D(uToile, vec2(atan(d.z, d.x) / 6.28318 * 3.0, clamp((d.y + 0.08) / 0.62, 0.0, 1.0)), -8.0).rg;
         t *= smoothstep(-0.09, 0.14, d.y) * smoothstep(0.62, 0.25, d.y);
-        c = mix(c, c * vec3(0.50, 0.66, 0.66), t * 0.8);
-        gl_FragColor = vec4(c, 1.0);
+        c = mix(c, c * uSombre, t.r * 0.8);
+        c = mix(c, uClair, t.g * 0.8);
+        // le disque du soleil, noye dans l'air
+        float s = max(dot(d, uAir[0].xyz), 0.0);
+        c += uAir[1].rgb * uAir[0].w * (0.35 * pow(s, 90.0) + 0.6 * smoothstep(0.9975, 0.9990, s));
+        gl_FragColor = vec4(c * uAir[15].rgb, 1.0);
       }`,
   });
   const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), m);
   dome.name = 'ciel';
   dome.frustumCulled = false;
   dome.renderOrder = 9; // en dernier : seulement là où rien d'autre n'est dessiné
-  dome.userData.toile = toile;
   return dome;
+}
+
+const _a = new THREE.Color(), _b = new THREE.Color();
+/** Couleur entre deux couleurs hexadécimales, écrite dans `out` (telle qu'à l'écran si `ecran`). */
+function melange(out, a, b, k, ecran) {
+  _a.set(a); _b.set(b); _a.lerp(_b, k);
+  if (ecran) _a.getRGB(out, THREE.SRGBColorSpace); else out.copy(_a);
+  return out;
 }
 
 /**
  * @param {HTMLCanvasElement} canvas
- * @param {{quality?: 'belle'|'economie', renderer?: object}} [o] renderer : options en plus pour WebGLRenderer
+ * @param {{quality?: 'belle'|'economie', theme?: string, renderer?: object}} [o] renderer : options en plus pour WebGLRenderer
  */
-export function createStage(canvas, { quality = 'belle', renderer: options = {} } = {}) {
+export function createStage(canvas, { quality = 'belle', theme = 'foret', renderer: options = {} } = {}) {
   patchShaders();
   const renderer = new THREE.WebGLRenderer({
     canvas, antialias: true, alpha: false, stencil: false, powerPreference: 'high-performance', ...options,
   });
   renderer.toneMapping = THREE.CustomToneMapping;
-  renderer.toneMappingExposure = 0.9;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.info.autoReset = false; // render() remet à zéro : les chiffres comptent aussi les ombres
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(BRUME);
-  scene.fog = new THREE.FogExp2(BRUME, 0.027);
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.2, 140);
+  scene.background = new THREE.Color();
+  scene.fog = new THREE.FogExp2(0, 0.027);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.2, 170);
   camera.position.set(0, 4, -8);
 
-  // ciel bleu-vert au-dessus, sol moussu dessous
-  const hemi = new THREE.HemisphereLight(0xb2dfe2, 0x55694a, 2.2);
-  const sun = new THREE.DirectionalLight(0xffd092, 4.0);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 2);   // lumière douce : ciel au-dessus, renvoi du sol dessous
+  const sun = new THREE.DirectionalLight(0xffffff, 4);
   sun.shadow.mapSize.set(TAILLE_OMBRE, TAILLE_OMBRE);
   Object.assign(sun.shadow.camera, { left: -COTE_OMBRE, right: COTE_OMBRE, top: COTE_OMBRE, bottom: -COTE_OMBRE, near: 1, far: 70 });
   sun.shadow.bias = -0.0012;
@@ -227,7 +272,6 @@ export function createStage(canvas, { quality = 'belle', renderer: options = {} 
   scene.add(hemi, sun, sun.target);
 
   const ciel = creerCiel();
-  scene.background.getRGB(ciel.material.uniforms.uBase.value, THREE.SRGBColorSpace);
   scene.add(ciel);
 
   // les silhouettes d'ombre ne sont visibles que pendant le dessin de la carte d'ombres
@@ -238,8 +282,8 @@ export function createStage(canvas, { quality = 'belle', renderer: options = {} 
   };
   scene.onAfterRender = () => camera.layers.disable(CALQUE_OMBRE);
 
-  const stage = { renderer, scene, camera, sun, hemi, quality };
-  let scale = 1, w = 0, h = 0;
+  const stage = { renderer, scene, camera, sun, hemi, quality, theme: null, chaleur: 0 };
+  let scale = 1, w = 0, h = 0, vue = 1;
 
   function applySize() {
     const q = QUALITES[stage.quality];
@@ -269,13 +313,50 @@ export function createStage(canvas, { quality = 'belle', renderer: options = {} 
     const Q = QUALITES[stage.quality];
     renderer.shadowMap.enabled = Q.ombres;
     sun.castShadow = Q.ombres;
-    scene.fog.density = 1.78 / Q.vue;
+    scene.fog.density = 1.78 / (Q.vue * vue);
     if (w) applySize();
   };
 
   // repère du soleil, pour déplacer les ombres par pas d'un pixel (sinon elles tremblent)
-  const axeX = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SOLEIL).normalize();
-  const axeY = new THREE.Vector3().crossVectors(SOLEIL, axeX);
+  const axeX = new THREE.Vector3(), axeY = new THREE.Vector3(), haut = new THREE.Vector3(0, 1, 0);
+  const u3 = new THREE.Vector3();
+
+  /** Change de monde : soleil, ciel, brume, horizon. rayon : là où l'on peut marcher (la brume cache la suite). */
+  stage.setTheme = (id, { rayon = 56 } = {}) => {
+    const T = THEMES[id] || THEMES.foret;
+    stage.theme = THEMES[id] ? id : 'foret';
+    SOLEIL.set(...T.soleil).normalize();
+    axeX.crossVectors(haut, SOLEIL).normalize(); axeY.crossVectors(SOLEIL, axeX);
+    const u = ciel.material.uniforms;
+    HORIZON.value?.dispose();
+    HORIZON.value = peindreHorizon(T.horizon.dessin);
+    u.uSombre.value.set(...T.horizon.sombre);
+    melange(_b, T.horizon.clair, T.horizon.clair, 0, true); u.uClair.value.set(_b.r, _b.g, _b.b);
+    bordDuMonde(rayon);
+    AIR.fill(0, 4 * L.feux, 4 * (L.feux + 2 * NB_FEUX)); AIR[4 * L.veilleCouleur + 3] = 0; AIR[4 * L.bleme + 3] = 0;
+    stage.setChaleur(0);
+  };
+
+  /** 0 : la Veilleuse de la zone est éteinte (air froid) ; 1 : elle brûle (plus clair, plus chaud, on voit plus loin). */
+  stage.setChaleur = (k) => {
+    const T = THEMES[stage.theme], A = T.lumiere, B = { ...A, ...T.allumee }, l = (a, b) => a + (b - a) * k;
+    stage.chaleur = k; vue = l(A.vue, B.vue);
+    scene.fog.density = 1.78 / (QUALITES[stage.quality].vue * vue);
+    // le fond est rangé en couleurs linéaires ; l'air, lui, se mélange en couleurs d'écran
+    melange(scene.fog.color, A.brume, B.brume, k); scene.background.copy(scene.fog.color);
+    scene.background.getRGB(ciel.material.uniforms.uBase.value, THREE.SRGBColorSpace);
+    melange(hemi.color, A.ciel, B.ciel, k); melange(hemi.groundColor, A.solRenvoi, B.solRenvoi, k); hemi.intensity = l(A.douce, B.douce);
+    melange(sun.color, A.couleurSoleil, B.couleurSoleil, k); sun.intensity = l(A.forceSoleil, B.forceSoleil);
+    renderer.toneMappingExposure = l(A.exposition, B.exposition);
+    const c = {}, range = (ligne, x, y, z, w4) => AIR.set([x, y, z, w4], 4 * ligne);
+    range(L.soleil, SOLEIL.x, SOLEIL.y, SOLEIL.z, l(A.versSoleil.fin, B.versSoleil.fin));
+    melange(c, A.versSoleil.c, B.versSoleil.c, k, true); range(L.versSoleil, c.r, c.g, c.b, l(A.versSoleil.large, B.versSoleil.large));
+    melange(c, A.versHaut.c, B.versHaut.c, k, true); range(L.versHaut, c.r, c.g, c.b, l(A.versHaut.force, B.versHaut.force));
+    range(L.versBas, ...A.versBas, 0);
+    range(L.nappe, l(A.nappe.force, B.nappe.force), l(A.nappe.chute, B.nappe.chute), l(A.nappe.debut, B.nappe.debut), l(A.nappe.fin, B.nappe.fin));
+    AIR[4 * L.bord + 2] = A.versHaut.debut; AIR[4 * L.bord + 3] = A.versHaut.fin;
+    range(L.teinte, ...A.teinte.map((v, i) => l(v, B.teinte[i])), AIR[4 * L.teinte + 3]);
+  };
   const c = new THREE.Vector3(), dir = new THREE.Vector3();
   const pas = (COTE_OMBRE * 2) / TAILLE_OMBRE;
 
@@ -293,15 +374,19 @@ export function createStage(canvas, { quality = 'belle', renderer: options = {} 
   stage.render = () => {
     camera.updateMatrixWorld();
     shared.uEye.value.setFromMatrixPosition(camera.matrixWorld);
+    // direction de la Veilleuse vue d'ici (sa lueur dans la brume)
+    u3.set(AIR[4 * L.bleme] - shared.uEye.value.x, 0, AIR[4 * L.bleme + 1] - shared.uEye.value.z).normalize();
+    AIR[4 * L.veille] = u3.x; AIR[4 * L.veille + 1] = u3.z;
     renderer.info.reset();
     renderer.render(scene, camera);
   };
 
   stage.dispose = () => {
-    ciel.geometry.dispose(); ciel.material.dispose(); ciel.userData.toile.dispose();
+    ciel.geometry.dispose(); ciel.material.dispose(); HORIZON.value?.dispose(); HORIZON.value = null;
     sun.dispose(); renderer.dispose();
   };
 
+  stage.setTheme(theme);
   stage.setQuality(quality);
   stage.resize();
   stage.follow(0, 0, 0);

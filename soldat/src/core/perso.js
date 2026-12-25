@@ -60,7 +60,7 @@ export const RACES = {
       cheveux: [
         choix('rase', 'Crâne rasé'), choix('courts', 'Courts'), choix('ebouriffes', 'Ébouriffés'), choix('raie', 'Raie sur le côté'),
         choix('boucles', 'Bouclés'), choix('mi_longs', 'Mi-longs'), choix('longs', 'Longs'), choix('queue', 'Queue de cheval'),
-        choix('tresse', 'Tresse'), choix('chignon', 'Chignon'),
+        choix('tresse', 'Tresse'), choix('chignon', 'Chignon'), choix('macarons', 'Macarons'),
       ],
       couleurCheveux: [
         choix('noir', 'Noir', '#231d20'),

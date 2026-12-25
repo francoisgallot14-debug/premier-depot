@@ -3,7 +3,8 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, createMap, createRng, update, selectTarget, castSpell, revive, spellStatus, getTarget, targetDistance,
-  SOLDAT, LOUP, BUTIN, SAC, EQUIPEMENT_DEPART, RAISONS,
+  poseMob, creeMobs, recalcule, tireObjet, donneObjet, nouvelObjet, puissanceDe, peutPorter, nomObjet, scoreNormal,
+  SOLDAT, LOUP, BUTIN, SAC, EQUIPEMENT_DEPART, RAISONS, RARETES, RANGS, CLASSES, PROGRESSION, ZONES,
   EMPLACEMENTS, NOMS_EMPLACEMENTS, ENSEMBLES, OBJETS, baseDe, avecArticle, scoreGlobal, rangeEquipement,
   equiper, retirer, jeter, comparer, butinProche, ramasser,
   RACES, RUBRIQUES, personnageParDefaut, hasard, valide, nettoieNom, trouveChoix,
@@ -12,7 +13,7 @@ import {
 
 const MAP = createMap(7), NO = { avance: 0, tourne: 0 }, DT = 1 / 60;
 const catalogue = Object.values(OBJETS);
-const objet = (base, score = 8, uid) => ({ uid, base, score });
+const objet = (base, score = 8, uid) => ({ uid, base, score, rarete: 'commun' });
 
 /** Une partie sans loups. */
 function calme(opts = {}) {
@@ -23,9 +24,9 @@ function calme(opts = {}) {
 /** Une partie avec un seul loup, posé où l'on veut, qu'un rien suffit à tuer. */
 function unLoup(seed, x = 0, z = 2, map = MAP) {
   const s = createGame({ seed, map });
-  s.wolves = s.wolves.slice(0, 1);
-  const w = s.wolves[0];
-  Object.assign(w, { x, z, homeX: x, homeZ: z, mode: 'idle', modeT: 1e9, hp: 1, biteCd: 1e9, bleed: { t: 5, nextTick: 0 } });
+  s.mobs = [];
+  const w = poseMob(s, 'loup', x, z, { niveau: 1 });
+  Object.assign(w, { mode: 'idle', modeT: 1e9, hp: 1, biteCd: 1e9, bleed: { t: 5, nextTick: 0 } });
   return s;
 }
 /** Change la table de butin des loups le temps d'une vérification. */
@@ -43,20 +44,29 @@ const poseButin = (s, x, z, ...objets) => {
 const types = (ev) => ev.map((e) => e.type);
 
 describe('catalogue', () => {
-  test('11 emplacements dans l’ordre, chacun avec au moins 3 objets', () => {
+  test('11 emplacements dans l’ordre ; chaque classe a ses trois ensembles, et son arme', () => {
     assert.deepEqual(EMPLACEMENTS, ['tete', 'cou', 'epaules', 'dos', 'torse', 'mains', 'taille', 'jambes', 'pieds', 'arme', 'bouclier']);
     for (const e of EMPLACEMENTS) {
       assert.ok(NOMS_EMPLACEMENTS[e], e);
-      for (const ens of ['cuir', 'mailles', 'plaques']) {
-        assert.equal(catalogue.filter((o) => o.emplacement === e && o.ensemble === ens).length, 1, `${e} / ${ens}`);
+      for (const c of Object.values(CLASSES)) for (const ens of c.armures) {
+        const pour = catalogue.filter((o) => o.emplacement === e && o.ensemble === ens && peutPorter(c.id, o));
+        assert.equal(pour.length, e === 'bouclier' && !c.bouclier ? 0 : 1, `${c.id} / ${e} / ${ens}`);
       }
     }
+    for (const c of Object.values(CLASSES)) {
+      const armes = catalogue.filter((o) => o.emplacement === 'arme' && peutPorter(c.id, o));
+      assert.ok(armes.every((o) => o.famille === c.arme) && armes.length >= 5, c.id);
+      assert.ok(c.depart.every((id) => peutPorter(c.id, id)), `${c.id} : départ`);
+      assert.ok(catalogue.filter((o) => o.ensemble === 'legende' && peutPorter(c.id, o)).length >= 4, `${c.id} : légendes`);
+    }
+    assert.ok(!catalogue.some((o) => o.classes && !o.classes.length), 'tout objet peut être porté par quelqu’un');
   });
-  test('chaque objet a un nom unique, un genre, une phrase, et aucune statistique', () => {
+  test('chaque objet a un nom unique, un genre, une phrase, un rang de niveaux ; une légendaire ressemble à une pièce dessinée', () => {
     assert.equal(new Set(catalogue.map((o) => o.nom)).size, catalogue.length);
     for (const [id, o] of Object.entries(OBJETS)) {
       assert.equal(o.id, id);
-      assert.deepEqual(Object.keys(o), ['id', 'nom', 'emplacement', 'ensemble', 'article', 'genre', 'pluriel', 'texte']);
+      for (const cle of ['id', 'nom', 'emplacement', 'ensemble', 'famille', 'classes', 'niveaux', 'comme', 'article', 'genre', 'pluriel', 'texte']) assert.ok(cle in o, `${id}.${cle}`);
+      if (o.ensemble === 'legende') assert.ok(OBJETS[o.comme] && OBJETS[o.comme].emplacement === o.emplacement && OBJETS[o.comme].famille === o.famille, id);
       assert.match(id, /^[a-z_]+$/);
       assert.ok(EMPLACEMENTS.includes(o.emplacement) && ENSEMBLES[o.ensemble], id);
       assert.ok(o.nom.length <= 24, `${o.nom} : trop long pour un petit écran`);
@@ -112,11 +122,13 @@ describe('équipement de départ et score', () => {
 describe('butin des loups', () => {
   test('mêmes graines, mêmes combats : le butin ne change rien au déroulement', () => {
     const partie = (seed, chance) => avecTable({ chance }, () => {
-      const s = createGame({ seed, map: MAP }), h = s.hero, camp = s.wolves.filter((w) => w.camp === 6);
+      const s = createGame({ seed, map: MAP, niveau: 5 }), h = s.hero;
+      s.mobs = [];
+      for (let i = 0; i < 3; i++) poseMob(s, 'loup', 14 + i, 43, { niveau: 3, camp: 1 });
       h.x = 15; h.z = 34;
       const ev = [];
       for (let t = 0; t < 60; t += DT) {
-        if (!getTarget(s)) selectTarget(s, camp.find((w) => w.mode !== 'dead')?.id ?? null);
+        if (!getTarget(s)) selectTarget(s, s.mobs.find((w) => w.mode !== 'dead')?.id ?? null);
         for (const id of ['bouclier', 'charge', 'tourbillon', 'entaille']) if (spellStatus(s, id).usable && t > 1) castSpell(s, id);
         const w = getTarget(s);
         if (w && !h.charge) h.yaw = Math.atan2(w.x - h.x, w.z - h.z);
@@ -136,10 +148,10 @@ describe('butin des loups', () => {
     }
     assert.ok(morts >= 6, `pas assez de combats : ${morts}`);
   });
-  test('environ 45 % des loups laissent un objet, score de 4 à 12 plutôt au milieu, jamais de plaques', () => {
-    assert.deepEqual([LOUP.butin.chance, LOUP.butin.score, LOUP.butin.niveau], [0.45, [4, 12], 1]);
-    const scores = {}, bases = new Set(), N = 4000;
-    let n = 0, cuir = 0;
+  test('45 % des loups laissent un objet : utile à ta classe 3 fois sur 4, score autour de 8, une fois sur cinq mieux que commun', () => {
+    assert.equal(LOUP.butin.chance, 0.45);
+    const scores = {}, raretes = {}, places = new Set(), N = 4000;
+    let n = 0, pourMoi = 0;
     for (let seed = 1; seed <= N; seed++) {
       const s = unLoup(seed), ev = update(s, NO, DT);
       assert.equal(s.kills, 1);
@@ -147,29 +159,66 @@ describe('butin des loups', () => {
       if (!s.butins.length) continue;
       const [o, ...reste] = s.butins[0].objets;
       assert.equal(reste.length, 0);
-      assert.deepEqual(Object.keys(o), ['uid', 'base', 'score']);
+      assert.deepEqual(Object.keys(o), ['uid', 'base', 'score', 'rarete']);
       n++;
-      bases.add(o.base);
-      if (OBJETS[o.base].ensemble === 'cuir') cuir++;
-      scores[o.score] = (scores[o.score] || 0) + 1;
+      places.add(OBJETS[o.base].emplacement);
+      if (peutPorter('soldat', o)) pourMoi++;
+      raretes[o.rarete] = (raretes[o.rarete] || 0) + 1;
+      if (o.rarete === 'commun') scores[o.score] = (scores[o.score] || 0) + 1;
+      assert.ok(['cuir', 'laine'].includes(OBJETS[o.base].ensemble), `${o.base} au niveau 1`);
     }
     assert.ok(Math.abs(n / N - 0.45) < 0.03, `${n} sur ${N}`);
-    assert.ok(Math.abs(cuir / n - 0.75) < 0.05, `cuir : ${cuir / n}`);
+    assert.ok(pourMoi / n > 0.74 && pourMoi / n < 0.9, `utiles : ${pourMoi / n}`);
+    assert.ok(raretes.commun / n > 0.7 && raretes.soigne / n > 0.13 && raretes.rare > 10 && !raretes.legendaire, JSON.stringify(raretes));
     assert.deepEqual(Object.keys(scores).map(Number), [4, 5, 6, 7, 8, 9, 10, 11, 12]);
     assert.ok(scores[8] > scores[6] && scores[6] > scores[4] && scores[8] > scores[10] && scores[10] > scores[12], JSON.stringify(scores));
-    // tout ce qui peut tomber tombe : 11 pièces de cuir, 11 de mailles, rien d'autre
-    assert.equal(bases.size, 22);
-    assert.ok([...bases].every((b) => ['cuir', 'mailles'].includes(OBJETS[b].ensemble)));
+    assert.equal(places.size, 11);
   });
-  test('graineButin : même forêt et mêmes loups, autres objets ; sans elle, toujours les mêmes', () => avecTable({ chance: 1 }, () => {
+  test('le score suit le niveau et la rareté ; un élite laisse toujours quelque chose de soigné, un chef deux objets rares ou mieux', () => {
+    const s = calme(), moyenne = (o) => { let t = 0; for (let i = 0; i < 300; i++) t += tireObjet(s, o).score; return t / 300; };
+    assert.ok(moyenne({ niveau: 5 }) > moyenne({ niveau: 1 }) + 10);
+    for (const [r, { bonus }] of Object.entries(RARETES)) assert.ok(Math.abs(moyenne({ niveau: 8, rarete: r }) - scoreNormal(8) - bonus) < 0.8, r);
+    for (const [espece, n, permis] of [['chef_brigand', 1, ['soigne', 'rare', 'legendaire']], ['croc_gris', 2, ['rare', 'legendaire']]]) {
+      for (let seed = 1; seed < 40; seed++) {
+        const g = createGame({ seed, map: MAP });
+        g.mobs = [];
+        const m = poseMob(g, espece, 0, 3);
+        m.hp = 1; m.bleed = { t: 5, nextTick: 0 };
+        update(g, NO, DT);
+        assert.equal(g.butins[0].objets.length, n, espece);
+        assert.ok(g.butins[0].objets.every((o) => permis.includes(o.rarete)), espece);
+      }
+    }
+  });
+  test('tireObjet : l’emplacement et la classe demandés ; rien d’impossible', () => {
+    const s = calme();
+    for (const classe of Object.keys(CLASSES)) for (const emplacement of EMPLACEMENTS) for (const rarete of Object.keys(RARETES)) for (const niveau of [1, 7, 15]) {
+      const o = tireObjet(s, { niveau, rarete, emplacement, classe });
+      if (emplacement === 'bouclier' && !CLASSES[classe].bouclier) { assert.equal(o, null); continue; }
+      assert.ok(peutPorter(classe, o) && OBJETS[o.base].emplacement === emplacement && o.rarete === rarete && nomObjet(o), JSON.stringify([classe, emplacement, rarete, o]));
+    }
+  });
+  test('un objet offert va dans le sac ; sac plein, il est posé aux pieds', () => {
+    const s = calme({ sac: sacPlein().slice(1) }), a = tireObjet(s, { niveau: 3 }), b = tireObjet(s, { niveau: 3 });
+    assert.equal(donneObjet(s, a).auSol, false);
+    assert.equal(donneObjet(s, b).auSol, true);
+    assert.deepEqual([s.sac.length, s.butins[0].objets], [30, [b]]);
+    assert.equal(donneObjet(s, null).ok, false);
+  });
+  test('graineButin : même forêt et mêmes monstres, autres objets ; sans elle, toujours les mêmes', () => avecTable({ chance: 1 }, () => {
     const essai = (graineButin) => {
-      const s = createGame({ seed: 7, map: MAP, graineButin }), loups = structuredClone(s.wolves);
-      for (const w of s.wolves) Object.assign(w, { hp: 1, bleed: { t: 5, nextTick: 0 } });
+      const s = createGame({ seed: 7, map: MAP, graineButin });
+      s.mobs = s.mobs.filter((w) => w.espece === 'loup' && w.rang === 'normal');
+      const loups = structuredClone(s.mobs.map((w) => [w.x, w.z, w.maxHp]));
+      for (const w of s.mobs) Object.assign(w, { hp: 1, bleed: { t: 5, nextTick: 0 } });
+      s.hero.x = s.mobs[0].x; s.hero.z = s.mobs[0].z;
+      for (const w of s.mobs) Object.assign(w, { mode: 'chase', homeX: w.x, homeZ: w.z });
       update(s, NO, DT);
       return { loups, objets: s.butins.map((b) => [b.objets[0].base, b.objets[0].score].join()), suite: s.rng.next() };
     };
     const [a, b, c, d] = [essai(), essai(), essai(1766600000000), essai(1766600000001)];
-    assert.equal(a.objets.length, 15);
+    assert.equal(a.objets.length, a.loups.length);
+    assert.ok(a.objets.length > 6);
     assert.deepEqual(a, b);
     assert.notDeepEqual(c.objets, a.objets);
     assert.notDeepEqual(c.objets, d.objets);
@@ -192,10 +241,11 @@ describe('butin des loups', () => {
     const lieux = [
       ...Array.from({ length: 700 }, () => ({ x: r.range(-39, 39), z: r.range(-39, 39) })),
       ...[...MAP.rocks, ...MAP.trees.slice(0, 300)].map((o) => ({ x: o.x + o.r, z: o.z })),
-      ...Array.from({ length: 200 }, (_, i) => ({ x: Math.cos(i) * 55.5, z: Math.sin(i) * 55.5 })),
+      ...Array.from({ length: 200 }, (_, i) => ({ x: Math.cos(i) * (MAP.radius - 0.5), z: Math.sin(i) * (MAP.radius - 0.5) })),
     ];
     for (const l of lieux) {
-      Object.assign(s.wolves[0], { x: l.x, z: l.z, mode: 'idle', modeT: 1e9, hp: 1, bleed: { t: 5, nextTick: 0 } });
+      Object.assign(s.hero, { x: l.x + 3, z: l.z });              // les monstres loin du personnage dorment
+      Object.assign(s.wolves[0], { x: l.x, z: l.z, homeX: l.x, homeZ: l.z, mode: 'idle', modeT: 1e9, hp: 1, bleed: { t: 5, nextTick: 0 } });
       update(s, NO, DT);
       const b = s.butins.at(-1);
       assert.ok(Math.hypot(b.x, b.z) <= MAP.radius);
@@ -301,7 +351,7 @@ describe('équiper, retirer, jeter, comparer', () => {
   });
   test('interdit pendant la Charge, le Tourbillon et à terre ; permis en combat', () => {
     const essai = (prepare) => {
-      const s = calme({ sac: [objet('casque_cuir')] });
+      const s = calme({ sac: [objet('casque_cuir')], niveau: 4 });
       prepare(s);
       const a = equiper(s, s.sac[0].uid), b = retirer(s, 'torse');
       if (!a.ok) {
@@ -331,27 +381,35 @@ describe('équiper, retirer, jeter, comparer', () => {
     assert.equal(comparer(s, s.equipement.torse.uid), 0);
     assert.equal(comparer(s, 9999), null);
   });
-  test('le score ne change RIEN au combat', () => {
-    const combat = (score) => {
-      const pieces = catalogue.filter((o) => o.ensemble === 'plaques');
-      const equipement = score ? Object.fromEntries(pieces.map((o) => [o.emplacement, objet(o.id, score)])) : {};
-      const s = createGame({ seed: 4, map: MAP, equipement });
+  test('la puissance donne de la vie et des dégâts : 1 % par point au-delà de la tenue de départ', () => {
+    const neuf = calme();
+    assert.deepEqual([neuf.hero.maxHp, neuf.hero.force], [SOLDAT.pv, 1]);
+    for (const score of [3, 13, 53]) {
+      const pieces = catalogue.filter((o) => o.ensemble === 'plaques' && peutPorter('soldat', o));
+      const s = calme({ equipement: Object.fromEntries(pieces.map((o) => [o.emplacement, objet(o.id, score)])) });
       assert.equal(scoreGlobal(s.equipement), score);
-      s.hero.x = 3; s.hero.z = 17;
-      const ev = [];
-      for (let t = 0; t < 25; t += DT) {
-        const w = getTarget(s);
-        if (w) s.hero.yaw = Math.atan2(w.x - s.hero.x, w.z - s.hero.z);
-        ev.push(...update(s, NO, DT));
-      }
-      // les objets trouvés sont les mêmes, à leur numéro près : le soldat équipé en a déjà utilisé 11
-      for (const e of ev) if (e.objets) e.objets = e.objets.map((o) => [o.base, o.score]);
-      return { ev, hero: s.hero, kills: s.kills };
-    };
-    const nu = combat(0), arme = combat(900);
-    assert.ok(nu.ev.filter((e) => e.type === 'hit').length > 10);
-    assert.deepEqual(arme, nu);
-    assert.equal(arme.hero.maxHp, SOLDAT.pv);
+      assert.ok(Math.abs(s.hero.force - (1 + (score - 3) / 100)) < 1e-9);
+      assert.equal(s.hero.maxHp, Math.round(SOLDAT.pv * s.hero.force));
+    }
+    // changer d'arme se sent tout de suite, et la part de vie qui reste ne bouge pas
+    const s = calme({ sac: [objet('epee_guet', 49)] });
+    s.hero.hp = s.hero.maxHp / 2;
+    equiper(s, s.sac[0].uid);
+    assert.ok(s.hero.force > 1.03 && Math.abs(s.hero.hp / s.hero.maxHp - 0.5) < 0.01);
+  });
+  test('un arc et un bâton se tiennent à deux mains : ils comptent pour deux', () => {
+    const tenue = (classe) => Object.fromEntries(catalogue.filter((o) => o.ensemble === CLASSES[classe].armures[1] && peutPorter(classe, o)).map((o) => [o.emplacement, objet(o.id, 20)]));
+    for (const classe of Object.keys(CLASSES)) assert.equal(puissanceDe(tenue(classe)), 20, classe);
+  });
+  test('on ne porte que ce qui est fait pour sa classe', () => {
+    const s = calme({ classe: 'mage', sac: [objet('epee_guet'), objet('bonnet_laine'), objet('casque_cuir')] });
+    assert.equal(s.equipement.arme.base, 'baton_marche');
+    assert.deepEqual(equiper(s, s.sac[0].uid), { ok: false, code: 'pas_ta_classe', reason: RAISONS.pas_ta_classe });
+    assert.equal(equiper(s, s.sac[2].uid).ok, false);
+    assert.equal(equiper(s, s.sac[1].uid).ok, true);
+    // une sauvegarde bricolée remet dans le sac ce qu'elle ne peut pas porter
+    const m = calme({ classe: 'mage', equipement: { arme: objet('epee_guet', 9) } });
+    assert.deepEqual([m.equipement.arme, m.sac[0].base], [null, 'epee_guet']);
   });
 });
 
@@ -440,7 +498,7 @@ describe('sauvegarde', () => {
   };
   test('aller et retour : rien ne se perd', () => {
     const s = partie(), lu = charge(sauve(s));
-    assert.deepEqual(lu, { perso: s.perso, equipement: s.equipement, sac: s.sac, prochainUid: s.prochainUid });
+    for (const cle of ['perso', 'equipement', 'sac', 'prochainUid', 'zone']) assert.deepEqual(lu[cle], s[cle], cle);
     const s2 = createGame({ seed: 9, map: MAP, ...lu });
     assert.equal(sauve(s2), sauve(s));
     assert.equal(JSON.parse(sauve(s)).version, VERSION_SAUVEGARDE);
@@ -474,7 +532,7 @@ describe('sauvegarde', () => {
     const tous = [...Object.values(lu.equipement), ...lu.sac].filter(Boolean);
     assert.equal(lu.equipement.tete, null);
     assert.equal(lu.equipement.dos, null);
-    assert.deepEqual(lu.equipement.cou, objet('col_cuir', 7, 5));
+    assert.deepEqual(lu.equipement.cou, { uid: 5, base: 'col_cuir', score: 7, rarete: 'commun' });
     assert.deepEqual([lu.equipement.arme.base, lu.equipement.arme.score], ['epee_guet', 1]);
     assert.deepEqual(lu.sac.map((o) => [o.base, o.score]), [['gants_cuir', 6], ['cape_laine', 8], ['bottes_cuir', 1], ['bottes_cuir', 8], ['braies_toile', 9999], ['col_cuir', 3]]);
     assert.equal(new Set(tous.map((o) => o.uid)).size, tous.length);
@@ -489,11 +547,31 @@ describe('sauvegarde', () => {
   });
   test('version future : on garde ce qu’on comprend', () => {
     const d = JSON.parse(sauve(partie()));
-    d.version = 99; d.niveau = 12; d.sac.push({ uid: 77, base: 'lance_du_futur', score: 80, stats: { force: 3 } }); d.perso.race = 'elfe'; d.equipement.anneau = objet('anneau', 3, 78);
+    d.version = 99; d.niveau = 12; d.titre = 'duc'; d.sac.push({ uid: 77, base: 'lance_du_futur', score: 80, stats: { force: 3 } }); d.perso.race = 'elfe'; d.equipement.anneau = objet('anneau', 3, 78);
     const lu = charge(JSON.stringify(d));
     assert.deepEqual([lu.perso.nom, lu.perso.race, lu.equipement.tete.score, lu.sac.length], ['Maëlle', 'humain', 9, 1]);
-    assert.deepEqual(Object.keys(lu), ['perso', 'equipement', 'sac', 'prochainUid']);
+    assert.deepEqual([lu.niveau, lu.classe, lu.titre], [12, 'soldat', undefined]);
     assert.deepEqual(Object.keys(lu.equipement), EMPLACEMENTS);
+  });
+  test('version 1 : un soldat de niveau 1, avec son visage, sa tenue et son sac', () => {
+    const v1 = JSON.stringify({ jeu: 'petit-soldat', version: 1, perso: { ...personnageParDefaut(), nom: 'Vétéran' }, prochainUid: 9,
+      equipement: { arme: { uid: 1, base: 'epee_guet', score: 11 }, torse: { uid: 2, base: 'cotte_mailles', score: 10 } }, sac: [{ uid: 3, base: 'cape_laine', score: 6 }] });
+    const s = createGame({ seed: 7, map: MAP, ...charge(v1) }), h = s.hero;
+    assert.deepEqual([s.perso.nom, h.classe, h.spe, h.niveau, h.xp, h.talents, s.zone], ['Vétéran', 'soldat', null, 1, 0, {}, 'foret']);
+    assert.deepEqual([s.equipement.arme, s.equipement.torse.base, s.sac[0].base], [{ uid: 1, base: 'epee_guet', score: 11, rarete: 'commun' }, 'cotte_mailles', 'cape_laine']);
+    assert.equal(JSON.parse(sauve(s)).version, 2);
+  });
+  test('niveau, classe, talents, zone, quêtes : tout revient ; ce qui est impossible est retiré', () => {
+    const s = createGame({ seed: 7, zone: 'marais', classe: 'rodeur', spe: 'traqueur', niveau: 9, xp: 300, talents: { oeil_vif: 2, pointe_lourde: 3, fleche_traversante: 1 } });
+    s.decouvertes.push(ZONES.marais.lieux[0].id);
+    const s2 = createGame({ seed: 7, ...charge(sauve(s)) }), h = s2.hero;
+    assert.deepEqual([h.classe, h.spe, h.niveau, h.xp, h.talents, h.points, s2.zone], ['rodeur', 'traqueur', 9, 300, { oeil_vif: 2, pointe_lourde: 3, fleche_traversante: 1 }, 2, 'marais']);
+    assert.equal(sauve(s2), sauve(s));
+    const d = JSON.parse(sauve(s));
+    Object.assign(d, { niveau: 4, xp: 1e9, zone: 'lune', talents: { oeil_vif: 9, pointe_lourde: 3, constructor: 1, brasier: 1 } });
+    const lu = charge(JSON.stringify(d));
+    assert.deepEqual([lu.niveau, lu.spe, lu.xp, lu.zone, lu.talents], [4, null, 999, 'foret', { oeil_vif: 2 }]);
+    for (const n of [-3, 0, 99, 'dix', null]) assert.ok(charge(JSON.stringify({ ...d, niveau: n })).niveau >= 1 && charge(JSON.stringify({ ...d, niveau: n })).niveau <= 15);
   });
   test('un sac trop rempli est ramené à 30', () => {
     assert.equal(charge(JSON.stringify({ sac: Array.from({ length: 80 }, (_, i) => objet('col_cuir', 5, i)) })).sac.length, 30);
