@@ -13,9 +13,18 @@ const foret = createForest(map, { quality: 'belle' });
 stage.scene.add(foret.group);
 const hero = createHero();
 stage.scene.add(hero.group);
+state.mobs = state.mobs.filter((m) => m.espece === 'loup').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, 4);   // les loups seuls, les plus proches (les autres bêtes : demo/betes-jeu.js)
 const loups = state.wolves.map((w) => { const l = createWolf(w); stage.scene.add(l.group); return l; });
-const camp = { x: 25, z: 5 }, regard = new THREE.Vector3();
-let camYaw = Math.atan2(camp.x, camp.z);
+const camp = { x: state.mobs[0].x, z: state.mobs[0].z };
+// le soldat part à 8 m, du côté où rien ne barre la route
+let depart = null, large = -9;
+for (let a = 0; a < 6.28; a += 0.2) {
+  let libre = 9; for (const t of [...map.trees, ...map.rocks, ...map.stumps, ...map.props]) for (let d = 3; d <= 15; d += 2) libre = Math.min(libre, Math.hypot(t.x - camp.x - Math.sin(a) * d, t.z - camp.z - Math.cos(a) * d) - (t.r || 0.5));
+  if (libre > large) { large = libre; depart = { x: camp.x + Math.sin(a) * 8, z: camp.z + Math.cos(a) * 8 }; }
+}
+Object.assign(state.hero, depart, { yaw: Math.atan2(camp.x - depart.x, camp.z - depart.z) });
+const regard = new THREE.Vector3();
+let camYaw = state.hero.yaw;
 
 function pas(input) {
   const ev = update(state, input, DT);
@@ -47,7 +56,7 @@ window.__shots = [
   shot('jeu-calme', () => jusque(() => Math.hypot(state.hero.x - camp.x, state.hero.z - camp.z) < 11, () => vers(camp))),
   shot('jeu-alerte', () => { jusque((ev) => ev.some((e) => e.type === 'aggro'), () => vers(camp)); for (let i = 0; i < 20; i++) pas(STOP); }),
   shot('jeu-assaut', () => { jusque((ev) => ev.some((e) => e.type === 'chase')); for (let i = 0; i < 12; i++) pas(STOP); }),
-  shot('jeu-combat', () => { camYaw -= 1.0; selectTarget(state, state.wolves.find((w) => w.mode === 'chase').id); jusque(bite(0.05)); }),
+  shot('jeu-combat', () => { camYaw -= 1.0; selectTarget(state, (state.wolves.find((w) => w.mode === 'chase') || state.wolves[0]).id); jusque(bite(0.05)); }),
   shot('jeu-recul', () => jusque(bite(0.24))),
   shot('jeu-morsure', () => jusque(bite(0.35))),
   shot('jeu-touche', () => { jusque((ev) => ev.some((e) => e.type === 'hit' && e.target !== 'hero')); pas(STOP); pas(STOP); }),

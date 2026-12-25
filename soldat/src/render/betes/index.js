@@ -1,5 +1,6 @@
 // Les bêtes à l'écran. Un monstre du jeu entre (state.mobs), une bête animée sort.
 //   await chargeBetes();                    une fois, avant le premier createBete
+//   prepareBetes(['loup', 'cerf']);         pendant l'écran de chargement d'une zone (les loups demandent un vrai calcul la première fois)
 //   const b = createBete(mob);              scene.add(b.group)
 //   b.update(dt, mob, state)                à chaque image ; b.onEvent(e) pour chaque événement du jeu
 // Tout ce qui est réglable est dans especes.js.
@@ -14,6 +15,9 @@ export { chargeBetes, betesPretes, gabarit, ESPECES, LOUPS };
 /** Toutes les espèces que createBete sait dessiner (les humains n'en font pas partie). */
 export const ESPECES_DESSINEES = [...Object.keys(LOUPS), ...Object.keys(ESPECES)];
 export const estBete = (espece) => espece in ESPECES || espece in LOUPS;
+
+/** Construit d'avance ce que ces espèces partagent (géométrie, poses) : aucune saccade quand la première apparaît. Les humains sont ignorés. */
+export function prepareBetes(especes) { for (const espece of new Set(especes)) if (estBete(espece)) createBete({ espece }).dispose(); }
 
 const { sin, cos, abs, min, max, PI, hypot, atan2, exp } = Math;
 const clamp = (v, a, b) => max(a, min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
@@ -349,10 +353,18 @@ const VIES = {
 /** Notre loup (src/render/wolf.js), avec la même prise que les autres bêtes. */
 function loup(mob) {
   const { pelage, rayon, hauteur } = LOUPS[mob.espece], size = mob.size || 1, w = createWolf({ coat: pelage ?? mob.coat ?? 0, size, id: mob.id, pelage });
-  let ombre = true;
+  const couleur = w.rig.mesh.material.color, but = new THREE.Color();
+  let ombre = true, teint = 0;
+  /** Gelé, brûlé, empoisonné : son poil prend la couleur. */
+  function teinte(dt, fx) {
+    const gel = fx?.etourdi?.glace ? 2 : GIVRE.has(fx?.racine?.sort) || GIVRE.has(fx?.ralenti?.sort) ? 1 : 0;
+    if (gel) but.setRGB(gel > 1 ? 0.35 : 0.6, gel > 1 ? 0.75 : 0.88, gel > 1 ? 1.35 : 1.2); else if (fx?.brule) but.setRGB(1.35, 0.72, 0.5); else if (fx?.poison) but.setRGB(0.62, 1.1, 0.5); else but.setRGB(1, 1, 1);
+    if (gel || fx?.brule || fx?.poison) teint = 1; else if (!teint) return; else teint = max(0, teint - dt);
+    couleur.lerp(but, teint ? ease(9, dt) : 1);
+  }
   return {
     group: w.group, rig: w.rig, espece: mob.espece, rayon: rayon * size, hauteur: hauteur * size,
-    update(dt, m, state) { w.update(dt, m, state); if (!ombre) w.rig.mesh.castShadow = false; },
+    update(dt, m, state) { w.update(dt, m, state); teinte(dt, m.effets); if (!ombre) w.rig.mesh.castShadow = false; },
     onEvent: w.onEvent, headPosition: w.headPosition, bodyPosition: w.bodyPosition, dispose: w.dispose,
     setOmbre(b) { ombre = b; w.rig.mesh.castShadow = b; },
     setContour(b) { if (w.rig.outline) w.rig.outline.visible = b; },

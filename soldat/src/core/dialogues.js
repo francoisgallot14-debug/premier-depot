@@ -41,7 +41,7 @@ export const PNJS = typo({
     perso: tete('femme', 'large', 'hale', 'carre', 'amande', 'noisette', 'droits', 'droit', 'fine', 'tresse', 'brun_fonce', 'aucune', 'cicatrice_joue'),
     ensemble: 'mailles', sans: ['tete', 'bouclier'],
     bavarde: [
-      { t: ['Je suis assise. Je déteste être assise.', 'Tu veux un conseil ? Regarde ce que tu frappes. Tu serais étonné du nombre de gens qui oublient.', 'Sept dorment encore sous les tentes. J’ai vérifié qu’ils respirent. Deux fois. Bon, neuf fois.'] },
+      { t: ['Je suis assise. Je déteste être assise.', 'Tu veux un conseil ? Regarde ce que tu frappes. Tu n’imagines pas le nombre de gens qui oublient.', 'Sept dorment encore sous les tentes. J’ai vérifié qu’ils respirent. Deux fois. Bon, neuf fois.'] },
       { apres: 'f8', t: ['Aubin m’a appris à tenir une épée. Je n’arrive pas à le détester. J’essaie.', 'Un capitaine qui éteint son propre feu. Il y a forcément une raison. Il a intérêt.'] },
       { apres: 'f9', t: ['Les autres se réveillent. Ils ont faim, ils râlent, ils cherchent leurs bottes. Je n’ai jamais rien entendu d’aussi beau.', 'Le médecin dit trois semaines. J’ai dit une. On négocie.'] },
       { apres: 'c9', t: ['Aubin est vivant. Le reste, on verra. … J’ai quelque chose dans l’œil, circule.'] },
@@ -54,7 +54,7 @@ export const PNJS = typo({
     ensemble: 'depart', plus: ['gants_cuir'], sans: ['arme', 'bouclier'],
     bavarde: [
       { t: ['Tu es maigre. Ce n’est pas un reproche, c’est un projet.', 'La soupe est prête. Elle est prête depuis hier. Elle n’en est que plus prête.', 'On ne sauve rien le ventre vide. J’ai essayé une fois, je me suis évanouie dans les navets.'] },
-      { apres: 'f3', t: ['Trente-sept saucisses toujours dans la nature. Je ne dors pas bien.'] },
+      { apres: 'f3', t: ['Trente-six saucisses toujours dans la nature. Je ne dors pas bien.'] },
       { apres: 'f9', t: ['Sept réveillés d’un coup, et pas un qui ait dit merci pour la soupe. Tout est redevenu normal !', 'Je porte son bol à Tancrède tous les soirs. Tous les soirs il me demande mon nom. Tous les soirs j’en invente un nouveau, ça le fait rire.'] },
     ],
   },
@@ -106,7 +106,7 @@ export const PNJS = typo({
     ensemble: 'cuir', sans: ['tete', 'arme', 'bouclier'],
     bavarde: [
       { t: ['Fermez la porte ! Ah, il n’y a pas de porte. Fermez votre manteau, alors.', 'Le col se passe en trois jours. Quatre si on parle à la mule. Je mets toujours cinq.', 'Ici, la neige a onze noms. Le plus poli, c’est “encore”.'] },
-      { apres: 'c2', t: ['Cerise vous aime bien. Elle vous a regardé manger sans rien voler, c’est presque une déclaration.', 'Elle a mangé l’autre botte. J’ai une paire, maintenant. Une paire de rien.'] },
+      { apres: 'c2', t: ['Cerise vous aime bien. Elle a regardé votre assiette sans rien voler, c’est presque une déclaration.', 'Elle a mangé l’autre botte. J’ai une paire, maintenant. Une paire de rien.'] },
       { apres: 'c9', t: ['Toute la montagne est dorée le soir. Cerise s’assied pour regarder. Une mule assise ! On vient de loin.'] },
     ],
   },
@@ -195,7 +195,7 @@ export const LECTURES = typo({
 /** Le début et la fin du chapitre. */
 export const INTRO = typo([
   'Cinq grands feux, les Veilleuses, tiennent la Blême à distance : une brume froide qui vide ce qu’elle touche.',
-  'Tu t’es engagé au Guet il y a deux jours. On t’a donné une arme, une gamelle, et la dernière tente.',
+  'Tu as rejoint le Guet il y a deux jours. On t’a donné une arme, une gamelle, et la dernière tente.',
   'Cette nuit, la Veilleuse de Chênebrume s’est éteinte.',
 ]);
 export const FIN_CHAPITRE = typo({

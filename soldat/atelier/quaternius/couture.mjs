@@ -7,7 +7,7 @@ export function couture(genre, S, H, nomOs) {
   const homme = genre === 'homme', R = {}, surf = (...n) => new Surface(n.map((q) => S[q]), nomOs), P = (n) => H(n);
   const yCou = P('neck_01')[1], yEpaule = P('upperarm_l')[1], xEpaule = P('upperarm_l')[0], yHanche = P('thigh_l')[1], yGenou = P('calf_l')[1], xMain = P('hand_l')[0], xCoude = P('lowerarm_l')[0], xJambe = P('thigh_l')[0], zBras = P('upperarm_l')[2];
   const yOeil = homme ? 1.699 : 1.6565, kTete = homme ? 1 : 0.97, crane = [0, yOeil + 0.012, homme ? -0.012 : -0.008];
-  const buste = surf('torse/paysan', 'gorge/paysan', 'manches/paysan'), busteR = surf('torse/rodeur', 'gorge/rodeur', 'manches/rodeur'), tout = surf('torse/paysan', 'torse/rodeur', 'manches/rodeur', 'manches/paysan', 'gorge/paysan', 'gorge/rodeur');
+  const buste = surf('torse/paysan', 'gorge/paysan', 'manches/paysan'), tout = surf('torse/paysan', 'torse/rodeur', 'manches/rodeur', 'manches/paysan', 'gorge/paysan', 'gorge/rodeur');
   const tete = surf('tete', 'cheveux/ras'), jambes = surf('jambes/paysan', 'jambes/rodeur'), bras = surf('manches/rodeur', 'manches/paysan', 'poignets'), jambe = new Surface(['jambes/paysan', 'jambes/rodeur'].map((n) => S[n]), nomOs, (q) => q[0][0] > 0.004 && q[1][0] > 0.004 && q[2][0] > 0.004), botte = new Surface(['pieds/paysan', 'pieds/rodeur', 'jambes/paysan', 'jambes/rodeur'].map((n) => S[n]), nomOs, (q) => q[0][0] > 0.004 && q[1][0] > 0.004 && q[2][0] > 0.004), brassard = surf('manches/rodeur', 'manches/paysan', 'poignets', 'brassards'), main = surf('mains', 'mitaines');
   const seul = (os) => ({ [os]: 1 });
 
@@ -125,18 +125,18 @@ export function couture(genre, S, H, nomOs) {
   });
 
   // ═════════ Cou ═════════
-  const centreCou = [0, yCou - 0.005, homme ? -0.045 : -0.044], rCou = homme ? 0.078 : 0.066;
+  const centreCou = [0, yCou - 0.005, homme ? -0.045 : -0.044], rCou = homme ? 0.078 : 0.066, radial = (u) => { const a = mele(-PI, PI, u); return [sin(a), 0, cos(a)]; };
   neuf('gorgerin', (F) => {
     const f = drape(tout, 26, 4, { rho: rCou + 0.012, longueur: () => 0.085, marge: 0.013, centre: centreCou, monte: 0.012 });
     F.grille(26, 4, f, { image: 'plaque', uv: (u, v) => [(u * 2) % 1.0001, 0.4 + 0.6 * v], boucle: true, envers: 'bord', ep: 0.008, retourne: true });
-    F.grille(26, 2, (u, v) => { const a = mele(-PI, PI, u), b = f(u, 0)[0], y = mele(b[1], yCou + 0.052 - 0.028 * max(0, cos(a)), v); return [[sin(a) * (rCou + 0.013 + 0.004 * v), y, centreCou[2] + cos(a) * (rCou + 0.014 + 0.004 * v) + 0.012 * v], { neck_01: 0.35 + 0.3 * v, spine_03: 0.65 - 0.3 * v }]; }, { image: 'plaque', uv: (u, v) => [(u * 2) % 1.0001, 0.4 - 0.4 * v], boucle: true, envers: 'bord', ep: 0.006, groupe: 1 });
+    F.grille(26, 2, Object.assign((u, v) => { const a = mele(-PI, PI, u), b = f(u, 0)[0], y = mele(b[1], yCou + 0.052 - 0.028 * max(0, cos(a)), v); return [[sin(a) * (rCou + 0.013 + 0.004 * v), y, centreCou[2] + cos(a) * (rCou + 0.014 + 0.004 * v) + 0.012 * v], { neck_01: 0.35 + 0.3 * v, spine_03: 0.65 - 0.3 * v }]; }, { dehors: radial }), { image: 'plaque', uv: (u, v) => [(u * 2) % 1.0001, 0.4 - 0.4 * v], boucle: true, envers: 'bord', ep: 0.006, groupe: 1 });
   });
   neuf('col', (F) => {
-    F.grille(24, 3, (u, v) => { const a = mele(-PI, PI, u), ouvre = max(0, cos(a)) ** 6, r = rCou + 0.012 + 0.018 * (1 - v) ** 2 + 0.006 * v, y = yCou + mele(-0.026 - 0.03 * max(0, cos(a)), 0.05 - 0.05 * ouvre, v); return [[sin(a) * r, y, centreCou[2] + cos(a) * r * 1.02 + 0.014 * v], { neck_01: 0.3 + 0.3 * v, spine_03: 0.7 - 0.3 * v }]; }, { image: 'cuir', uv: (u, v) => [(u * 2) % 1.0001, 1 - v], boucle: true, envers: 'bord', ep: 0.008 });
+    F.grille(24, 3, Object.assign((u, v) => { const a = mele(-PI, PI, u), ouvre = max(0, cos(a)) ** 6, r = rCou + 0.012 + 0.018 * (1 - v) ** 2 + 0.006 * v, y = yCou + mele(-0.026 - 0.03 * max(0, cos(a)), 0.05 - 0.05 * ouvre, v); return [[sin(a) * r, y, centreCou[2] + cos(a) * r * 1.02 + 0.014 * v], { neck_01: 0.3 + 0.3 * v, spine_03: 0.7 - 0.3 * v }]; }, { dehors: radial }), { image: 'cuir', uv: (u, v) => [(u * 2) % 1.0001, 1 - v], boucle: true, envers: 'bord', ep: 0.008 });
     const B = new Forme(); B.boite(0.026, 0.03, 0.009, { image: 'aplats:3', poids: { neck_01: 0.3, spine_03: 0.7 }, biseau: 0.003, place: (p) => [p[0], p[1] + yCou - 0.028, p[2] + centreCou[2] + rCou + 0.03] }); F.ajoute(B);
   });
   /** Tour de cou en étoffe : un boudin froissé. */
-  const boudin = (F, gros, image, dy = 0) => F.grille(28, 9, (u, v) => { const a = mele(-PI, PI, u), b = v * 2 * PI, pli = 0.12 * sin(a * 5 + b) + 0.1 * sin(a * 3 - b * 2 + 1), r = gros * (1 + pli), R0 = rCou + gros * 0.72, y = yCou + 0.012 + dy - 0.034 * max(0, cos(a)) + 0.014 * max(0, -cos(a)); return [[sin(a) * (R0 + cos(b) * r * 0.85), y + sin(b) * r * 1.25, centreCou[2] + 0.006 + cos(a) * (R0 + cos(b) * r * 0.85)], { neck_01: 0.45, spine_03: 0.55 }]; }, { image, uv: (u, v) => [(u * 2) % 1.0001, abs(v * 2 - 1) * 0.6], boucle: true, retourne: true });
+  const boudin = (F, gros, image, dy = 0) => F.grille(28, 9, Object.assign((u, v) => { const a = mele(-PI, PI, u), b = v * 2 * PI, pli = 0.12 * sin(a * 5 + b) + 0.1 * sin(a * 3 - b * 2 + 1), r = gros * (1 + pli), R0 = rCou + gros * 0.72, y = yCou + 0.012 + dy - 0.034 * max(0, cos(a)) + 0.014 * max(0, -cos(a)); return [[sin(a) * (R0 + cos(b) * r * 0.85), y + sin(b) * r * 1.25, centreCou[2] + 0.006 + cos(a) * (R0 + cos(b) * r * 0.85)], { neck_01: 0.45, spine_03: 0.55 }]; }, { dehors: (u, v) => { const [x, , z] = radial(u), b = v * 2 * PI; return [x * cos(b), sin(b), z * cos(b)]; } }), { image, uv: (u, v) => [(u * 2) % 1.0001, abs(v * 2 - 1) * 0.6], boucle: true });
   neuf('foulard', (F) => {
     boudin(F, homme ? 0.031 : 0.027, 'robe', 0.008);
     // la pointe qui tombe sur la poitrine
@@ -144,8 +144,8 @@ export function couture(genre, S, H, nomOs) {
     F.grille(6, 5, f, { image: 'robe', uv: (u, v) => [u, 0.4 + v * 0.6], envers: 'bord', ep: 0.006, retourne: true, groupe: 1 });
   });
   neuf('echarpe', (F) => {
-    boudin(F, homme ? 0.034 : 0.029, 'fourrure', 0.004);
-    for (const [x, L] of [[0.032, 0.36], [-0.03, 0.25]]) { const f = tendu(tout, 3, 9, (u, v) => [x + mele(-0.036, 0.036, u) + x * 0.5 * v, yCou - 0.045 - v * L, 0], () => [0, 0, 1], { marge: 0.017 + (x > 0 ? 0.007 : 0), tours: 5, plus: (u) => 0.005 * sin(u * PI) }); F.grille(3, 9, f, { image: 'robe', uv: (u, v) => [u * 0.3, 0.2 + 0.8 * v], envers: 'bord', ep: 0.008, retourne: true, groupe: 1 }); }
+    boudin(F, homme ? 0.035 : 0.03, 'fourrure', 0.026);
+    for (const [x, L] of [[0.032, 0.36], [-0.03, 0.25]]) { const f = tendu(tout, 3, 9, (u, v) => [x + mele(-0.036, 0.036, u) + x * 0.5 * v, yCou - 0.045 - v * L, 0], () => [0, 0, 1], { marge: 0.036 + (x > 0 ? 0.007 : 0), tours: 5, plus: (u) => 0.005 * sin(u * PI) }); F.grille(3, 9, f, { image: 'robe', uv: (u, v) => [u * 0.3, 0.2 + 0.8 * v], envers: 'bord', ep: 0.008, retourne: true, groupe: 1 }); }
   });
   /** Touffes couchées en rangs : fourrure ou plumes. */
   const touffes = (F, f, nu, rangs, L, l, image, dehors = 0.35) => {
@@ -153,8 +153,8 @@ export function couture(genre, S, H, nomOs) {
       const u = ((i + (j % 2) * 0.5) / nu) % 1, v = (j + 0.2) / (rangs + 0.3), [p, w] = f(u, v), q = f(u, min(1, v + 0.18))[0], c = V.uni([p[0], 0, p[2] - centreCou[2]]), bas = V.uni(V.plus(V.moins(q, p), [0, -1e-4, 0])), n = V.uni(V.plus(c, [0, 0.8, 0])), x = V.uni(V.croix(bas, n)), k = 0.85 + 0.3 * (((i * 37 + j * 17) % 10) / 10);
       const A = [0, 0.4, 0.78, 1].map((s) => V.plus(V.plus(p, bas, L * k * s), n, L * dehors * (s - 0.75 * s * s) + 0.004)), G = A.map((a, s) => [V.plus(a, x, -l * [0.7, 1, 0.62, 0][s] * k), V.plus(a, n, l * [0.35, 0.42, 0.24, 0][s]), V.plus(a, x, l * [0.7, 1, 0.62, 0][s] * k)]);
       const id = G.map((g, s) => (s < 3 ? g.map((a) => F.point(a, w)) : [F.point(g[1], w)])), s0 = (i * 0.37 + j * 0.2) % 0.7, T = (a, s) => (image.startsWith('plumes') ? [a / 2, s / 3] : [s0 + a * 0.15, s / 3]);
-      for (let s = 0; s < 2; s++) for (let a = 0; a < 2; a++) F.quad(id[s][a], id[s + 1][a], id[s + 1][a + 1], id[s][a + 1], image, T(a, s), T(a, s + 1), T(a + 1, s + 1), T(a + 1, s), i + j * 50);
-      for (let a = 0; a < 2; a++) F.tri(id[2][a], id[3][0], id[2][a + 1], image, T(a, 2), T(1, 3), T(a + 1, 2), i + j * 50);
+      const m = F.faces.length; for (let s = 0; s < 2; s++) for (let a = 0; a < 2; a++) F.quad(id[s][a], id[s + 1][a], id[s + 1][a + 1], id[s][a + 1], image, T(a, s), T(a, s + 1), T(a + 1, s + 1), T(a + 1, s), i + j * 50);
+      for (let a = 0; a < 2; a++) F.tri(id[2][a], id[3][0], id[2][a + 1], image, T(a, 2), T(1, 3), T(a + 1, 2), i + j * 50); F.versDehors(m, n);
     }
   };
   neuf('fourrure', (F) => { const f = drape(tout, 26, 6, { rho: rCou + 0.012, longueur: (u) => 0.13 + 0.03 * cos((u - 0.5) * 2 * PI), marge: 0.03, centre: centreCou, monte: 0.01 }); boudin(F, homme ? 0.026 : 0.022, 'fourrure'); touffes(F, f, 20, 3, 0.085, 0.021, 'fourrure~', 0.5); });
@@ -182,7 +182,11 @@ export function couture(genre, S, H, nomOs) {
     F.grille(10, 1, Object.assign((u, v) => { const [p, w] = g(u, 0), k = 1 - (u * 2 - 1) ** 2; return [[p[0] - 0.012 * v, p[1] + 0.02 * k * v + 0.003, p[2]], w]; }, { dehors: () => [-1, 0.3, 0] }), { image: 'aplats:1', uv: (u, v) => [u, v], envers: 'double', ep: 0.006, groupe: 4 });
     F.miroir();
   });
-  neuf('mantelet', (F) => F.grille(34, 7, drape(tout, 34, 7, { rho: rCou + 0.012, longueur: (u) => { const a = abs(u - 0.5) * 2; return 0.225 + 0.055 * sin(a * PI) ** 2; }, marge: 0.026, centre: centreCou, vague: 0.0035, sx: 1.12, ouvre: 0.3 }), { image: 'robe', uv: (u, v) => [(u * 2) % 1.0001, 0.3 + 0.7 * v], boucle: true, envers: 'bord', ep: 0.008, retourne: true }));
+  neuf('mantelet', (F) => { const f = drape(tout, 34, 7, { rho: rCou + 0.012, longueur: (u) => { const a = abs(u - 0.5) * 2; return 0.225 + 0.055 * sin(a * PI) ** 2; }, marge: 0.026, centre: centreCou, vague: 0.0035, sx: 1.12, ouvre: 0.3 });
+    F.grille(34, 7, f, { image: 'robe', uv: (u, v) => [(u * 2) % 1.0001, 0.3 + 0.7 * v], boucle: true, envers: 'bord', ep: 0.008, retourne: true });
+    // l'encolure rentre jusqu'au cou : jamais de vide dessous
+    F.grille(34, 1, Object.assign((u, v) => { const a = mele(-PI, PI, u), [p, w] = f(u, 0), r = rCou - 0.024; return v ? [p, w] : [[sin(a) * r, p[1] + 0.004, centreCou[2] + 0.006 + cos(a) * r], w]; }, { dehors: () => [0, 1, 0] }), { image: 'robe:0', uv: (u, v) => [(u * 2) % 1.0001, 0.1 + 0.2 * v], boucle: true });
+  });
   neuf('epaules/cristaux', (F) => {
     for (const [dx, a, h, r, inc] of [[-0.02, -0.35, 0.115, 0.017, -0.3], [0.012, 0.25, 0.15, 0.02, 0.05], [0.045, -0.15, 0.1, 0.016, 0.35], [0.03, 0.75, 0.08, 0.013, 0.2], [-0.012, -0.95, 0.075, 0.012, 0.0]]) {
       const d = [0, cos(a), sin(a)], o = bras.lance([xEpaule + dx, yEpaule - 0.012, zBras], d), b = V.plus([xEpaule + dx, yEpaule - 0.012, zBras], d, (o ? o.l : 0.07) + 0.03), axe = V.uni([inc, d[1], d[2] * 0.7]), x = V.uni(V.croix(axe, [0, 0, 1])), z = V.croix(x, axe);
@@ -215,7 +219,7 @@ export function couture(genre, S, H, nomOs) {
   });
   neuf('jupe', (F) => {
     const y0 = yHanche + 0.045, y1 = 0.13, nu = 30, nv = 9, c = [0, 0, -0.035], a0 = 0.2;
-    const f = tendu(surf('jambes/paysan', 'jambes/rodeur', 'torse/paysan'), nu, 2, (u, v) => [0, y0 - v * 0.1, c[2]], (u) => { const a = mele(a0, 2 * PI - a0, u); return [sin(a), 0, cos(a)]; }, { marge: 0.011, tours: 6 });
+    const f = tendu(surf('jambes/paysan', 'jambes/rodeur', 'torse/paysan', 'torse/rodeur'), nu, 2, (u, v) => [0, y0 - v * 0.1, c[2]], (u) => { const a = mele(a0, 2 * PI - a0, u); return [sin(a), 0, cos(a)]; }, { marge: 0.013, tours: 6 });
     F.grille(nu, nv, (u, v) => {
       const a = mele(a0, 2 * PI - a0, u), y = mele(y0, y1, v), t = f(u, min(1, (y0 - y) / 0.1 > 1 ? 1 : round((y0 - y) / 0.1 * 2) / 2))[0], r = hypot(t[0], t[2] - c[2]) + max(0, y0 - 0.1 - y) * (0.17 + 0.05 * abs(cos(a))), w = r + 0.011 * sin(a * 9) * doux(v, 0.15, 0.8), x = sin(a) * w, z = c[2] + cos(a) * w;
       const g = doux(x, -0.085, 0.085), b = doux(y0 - y, 0.02, 0.2), k = 0.42 * doux(yGenou + 0.05 - y, 0, 0.35), W = { pelvis: 1 - b * 0.92 };
@@ -233,7 +237,7 @@ export function couture(genre, S, H, nomOs) {
 
   // ═════════ Mains ═════════
   neuf('gantelets', (F) => {
-    const c = (x) => [x, yEpaule - 0.008, zBras + 0.004], f = tendu(brassard, 16, 4, (u, v) => c(mele(xMain - 0.03, xCoude + 0.055, v)), (u) => { const a = (u - 0.5) * 2 * PI; return [0, cos(a), sin(a)]; }, { marge: 0.007, tours: 4, boucle: true, plus: (u, v) => 0.02 * doux(v, 0.55, 1), poids: (u, v) => (v < 0.2 ? { lowerarm_l: 0.7, hand_l: 0.3 } : seul('lowerarm_l')) });
+    const c = (x) => [x, yEpaule - 0.008, zBras + 0.004], f = tendu(brassard, 16, 4, (u, v) => c(mele(xMain - 0.03, xCoude + 0.055, v)), (u) => { const a = (u - 0.5) * 2 * PI; return [0, cos(a), sin(a)]; }, { marge: 0.009, tours: 4, boucle: true, plus: (u, v) => 0.022 * doux(v, 0.5, 1), poids: (u, v) => (v < 0.2 ? { lowerarm_l: 0.7, hand_l: 0.3 } : seul('lowerarm_l')) });
     F.grille(16, 4, f, { image: 'plaque', uv: (u, v) => [abs(u * 2 - 1), v], boucle: true, envers: 'bord', ep: 0.007, retourne: true });
     // plaque du dos de la main, en deux lames
     const zM = P('middle_01_l')[2], xM = P('middle_01_l')[0];
@@ -282,7 +286,7 @@ export function couture(genre, S, H, nomOs) {
   });
   neuf('revers', (F) => {
     const y = homme ? 0.385 : 0.39, f = tendu(botte, 16, 4, (u, v) => [xJambe + 0.002, y + 0.04 - v * 0.085 - (v > 0.9 ? 0.018 * (round(u * 16) % 2) : 0), -0.055], (u) => { const a = (u - 0.5) * 2 * PI; return [sin(a), 0, cos(a)]; }, { marge: 0.011, tours: 4, boucle: true, plus: (u, v) => 0.021 * sin(min(1, v * 1.15) * PI) + 0.005 * (round(u * 16 + v * 4) % 2), poids: () => seul('calf_l') });
-    F.grille(16, 4, f, { image: 'fourrure', uv: (u, v) => [(u * 3) % 1.0001, v], boucle: true, envers: 'bord', ep: 0.014 });
+    F.grille(16, 4, f, { image: 'fourrure:3', uv: (u, v) => [(u * 3) % 1.0001, v], boucle: true, envers: 'bord', ep: 0.014 });
     F.miroir();
   });
 
@@ -306,7 +310,7 @@ export function couture(genre, S, H, nomOs) {
       const y = yHaut - 0.012 - (d - 0.12); return [pointCape(u, y), poidsCape(u, y)];
     }, { image: 'cape', uv, envers: 'double', ep: 0.008 });
     // le col roulé et l'agrafe, devant
-    F.grille(22, 6, (s, v) => { const a = mele(-2.62, 2.62, s) + PI, b = v * 2 * PI, r = 0.0165 * (0.7 + 0.45 * cos((s - 0.5) * PI)); const R0 = rCou + 0.02, av = max(0, -cos(a - PI)) * 0; void av; const y = yCou + 0.018 - 0.055 * max(0, cos(a)); return [[sin(a) * (R0 + cos(b) * r), y + sin(b) * r, centreCou[2] + cos(a) * (R0 + cos(b) * r) + 0.004], { spine_03: 0.75, neck_01: 0.25 }]; }, { image: 'aplats:0', uv: carre(3), retourne: true, groupe: 2 });
+    F.grille(22, 6, Object.assign((s, v) => { const a = mele(-2.62, 2.62, s) + PI, b = v * 2 * PI, r = 0.0165 * (0.7 + 0.45 * cos((s - 0.5) * PI)); const R0 = rCou + 0.02, av = max(0, -cos(a - PI)) * 0; void av; const y = yCou + 0.018 - 0.055 * max(0, cos(a)); return [[sin(a) * (R0 + cos(b) * r), y + sin(b) * r, centreCou[2] + cos(a) * (R0 + cos(b) * r) + 0.004], { spine_03: 0.75, neck_01: 0.25 }]; }, { dehors: (s, v) => { const a = mele(-2.62, 2.62, s) + PI, b = v * 2 * PI; return [sin(a) * cos(b), sin(b), cos(a) * cos(b)]; } }), { image: 'aplats:0', uv: carre(3), groupe: 2 });
     for (const k of [-1, 1]) { const x = k * (rCou + 0.02) * 0.52, y = yCou - 0.052, h = tout.lance([x, y, -0.02], [0, 0, 1]), z = max(h ? h.p[2] : 0, centreCou[2] + rCou * 0.8) + 0.007; F.tour([[0, 0.009], [0.011, 0.007], [0.0165, 0.001], [0.0165, -0.006]], 10, { image: 'aplats:2', poids: seul('spine_03'), place: (p) => [x + p[0], y - p[2], z + p[1]], groupe: 3 }); }
     const y = yCou - 0.056, C = Array.from({ length: 7 }, (_, i) => { const x = mele(-1, 1, i / 6) * (rCou + 0.02) * 0.5, h = tout.lance([x, y - 0.012 * (1 - (i / 3 - 1) ** 2), -0.02], [0, 0, 1]); return [x, y - 0.012 * (1 - (i / 3 - 1) ** 2), (h ? h.p[2] : 0.05) + 0.007]; }); F.tube(C, 5, { rayon: () => 0.0042, image: 'aplats:2', poids: seul('spine_03'), haut: [0, 1, 0], bouts: false, groupe: 4 });
   };

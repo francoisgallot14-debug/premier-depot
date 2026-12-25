@@ -20,7 +20,7 @@ const ECLAIRER = `#include <lights_toon_pars_fragment>
  * Matière et contour d'un personnage. images : { detail, masque, normale }. Rend { corps, contour, palette (Float32Array 18 × 4 × 4), eclats (18 × 4), marques, … }.
  * eclats : couleur et force du liseré de rareté de chaque rangée. marques : (taches, cicatrices, côté montré : après (+) ou avant (−) ce milieu du visage dans l'atlas, 1 : marques lues, 2 : avec peinture).
  */
-export function creeMatiere(images, force = 2.5, trait = 0.0055) {
+export function creeMatiere(images, force = 2.5, trait = 0.0055, recul = 0.006) {
   const palette = new Float32Array(288).fill(1), eclats = new Float32Array(72);
   const u = { uPal: { value: palette }, uEclat: { value: eclats }, uMasque: { value: images.masque }, uForce: { value: force }, uMarques: { value: new THREE.Vector4() }, uPeinture: { value: new THREE.Color('#2c4f8f') }, uTime: shared.uTime };
   const corps = characterMaterial({ vertexColors: false, map: images.detail, normalMap: images.normale, normalScale: new THREE.Vector2(1, -1), rim: 0.3 }), avant = corps.onBeforeCompile;
@@ -94,7 +94,7 @@ export function creeMatiere(images, force = 2.5, trait = 0.0055) {
             if (mat > 0.5) outgoingLight += (teinte.rgb * 0.6 + 0.02) * soleil * smoothstep(0.72, 0.96, h) * (0.05 + 0.3 * jour) * dt.g;
           }
           // rarete : un lisere de couleur, qui respire a peine
-          outgoingLight += vEclat.rgb * (vEclat.a * pow(1.0 - face, 2.2) * (0.85 + 0.15 * sin(uTime * 1.7 + vViewPosition.y * 3.0)));
+          outgoingLight += vEclat.rgb * (vEclat.a * pow(1.0 - face, 3.9) * (0.85 + 0.15 * sin(uTime * 1.7 + vViewPosition.y * 3.0)));
         #endif
         float rimF =`);
   };
@@ -102,10 +102,11 @@ export function creeMatiere(images, force = 2.5, trait = 0.0055) {
   const contour = outlineMaterial({ width: trait }), av = contour.onBeforeCompile;
   contour.onBeforeCompile = (s, r) => {
     av.call(contour, s, r); Object.assign(s.uniforms, { uPal: u.uPal });
+    s.vertexShader = s.vertexShader.replace('- 0.25 * loin', `- 0.25 * loin - ${recul.toFixed(4)}`);   // un peu en retrait : le contour d'une couche ne perce pas celle qui la couvre
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRangee; uniform vec4 uPal[72]; varying vec3 vTrait;').replace('#include <begin_vertex>', `#include <begin_vertex>
         vec3 ct = uPal[int(aRangee.x + 0.5) * 4 + max(0, int(aRangee.y + 0.5) - 1)].rgb; vTrait = ct * ct / (dot(ct, vec3(0.3, 0.55, 0.15)) + 0.02); vTrait = aRangee.x < 0.5 ? vTrait * 0.16 : mix(vTrait * 0.1, vec3(0.008, 0.008, 0.016), 0.45);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTrait;').replace('#include <color_fragment>', 'diffuseColor.rgb = vTrait;');
   };
-  contour.customProgramCacheKey = () => 'humain-contour';
+  contour.customProgramCacheKey = () => `humain-contour${recul}`;
   return { corps, contour, palette, eclats, marques: u.uMarques.value, peinture: u.uPeinture.value, u };
 }

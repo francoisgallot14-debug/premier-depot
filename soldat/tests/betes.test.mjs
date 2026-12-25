@@ -26,7 +26,7 @@ test('la banque se lit sans réseau et tient dans la page', () => {
   assert.ok(betesPretes());
   assert.ok(BANQUE.length < 1.2e6, `${BANQUE.length} caractères`);
   for (const e of Object.keys(ESPECES)) {
-    const E = especeDe(e), tri = E.index.length / 3;
+    const E = especeDe(e), tri = E.idx.length / 3;
     assert.ok(tri <= (CHEFS.has(e) ? 7000 : 3500), `${e} : ${tri} triangles`);
     assert.ok(E.clips.mort && (E.clips.repos || E.clips.vol), `${e} : animations`);
   }
@@ -62,7 +62,7 @@ test('deux appels de dessin par bête, géométrie partagée', () => {
   }
 });
 
-test('la tête de mort descend, la bête s’efface, puis revient entière', () => {
+test('morte, sa tête descend, la bête s’efface, puis revient entière', () => {
   for (const e of ESPECES_DESSINEES) {
     const m = mob(e), b = createBete(m), S = { map: plat, hero: HERO };
     for (let i = 0; i < 30; i++) b.update(DT, m, S);
@@ -71,7 +71,7 @@ test('la tête de mort descend, la bête s’efface, puis revient entière', () 
     for (let i = 0; i < 90; i++) { m.deadT += DT; b.update(DT, m, S); }
     assert.ok(sain(b, e).y < haut, `${e} reste debout`);
     m.deadT = 60; b.update(DT, m, S);
-    m.mode = 'idle'; m.deadT = 0; m.haut = BESTIAIRE[e].hauteur;
+    m.mode = 'chase'; m.deadT = 0; m.haut = BESTIAIRE[e].hauteur;
     for (let i = 0; i < 90; i++) b.update(DT, m, S);
     assert.ok(Math.abs(sain(b, e).y - haut) < haut * 0.25, `${e} ne s'est pas relevé`);
     b.dispose();

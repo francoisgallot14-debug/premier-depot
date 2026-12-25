@@ -112,7 +112,7 @@ for (const f of Object.values(BESTIAIRE)) {
 }
 
 export function getWolf(state, id) {
-  for (const w of state.mobs) if (w.id === id) return w;
+  for (const w of state.mobs || state.wolves) if (w.id === id) return w;
   return null;
 }
 /** L'étape où en est un chef : ce qui change dans cette phase (voir `phases` dans sa fiche). */
@@ -212,6 +212,7 @@ export function goHome(state, w) {
 }
 
 
+const CHEZ_LUI = { x: 0, z: 0 };                               // réutilisé : rien à créer à chaque image
 export function stepMob(state, w, dt) {
   const h = state.hero, { rng } = state, f = w.fiche;
   w.hurtT += dt;
@@ -220,8 +221,8 @@ export function stepMob(state, w, dt) {
   if ((w.mode === 'idle' || w.mode === 'wander') && d > SOMMEIL) { w.speed = 0; return; }
   if (!stepEffets(state, w, dt)) return;
   if (w.mode === 'idle' || w.mode === 'wander') {
-    // un monstre bien plus faible ne cherche plus la bagarre
-    const vision = h.niveau - w.niveau >= 5 ? f.vision * 0.4 : f.vision;
+    // un monstre bien plus faible ne cherche plus la bagarre ; et pendant qu'un chef se bat, les autres se tiennent à l'écart
+    const vision = state.duel && f.rang !== 'chef' ? Math.min(3, f.vision) : h.niveau - w.niveau >= 5 ? f.vision * 0.4 : f.vision;
     if (h.alive && d < vision && !lieuSur(state, h.x, h.z)) wake(state, w, f.alerte);
   }
 
@@ -252,7 +253,8 @@ export function stepMob(state, w, dt) {
       w.haut = f.hauteur;
       w.hp = Math.min(w.maxHp, w.hp + w.maxHp * f.regenRetour * dt);
       if (w.renfort && w.modeT <= 0) { part(state, w); break; }
-      if (walk(state, w, { x: w.homeX, z: w.homeZ }, f.vitesseRetour, 8, dt) < 2.2) {
+      CHEZ_LUI.x = w.homeX; CHEZ_LUI.z = w.homeZ;
+      if (walk(state, w, CHEZ_LUI, f.vitesseRetour, 8, dt) < 2.2) {
         w.mode = 'idle'; w.modeT = 2; w.speed = 0; w.hp = w.maxHp;
         w.phase = 0; w.entree = null; w.releve = false;
       }

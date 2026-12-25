@@ -244,10 +244,10 @@ const FICHES = {
     nom: 'La Vouivre', zone: 'cols', niveaux: [14, 14], rang: 'chef',
     pv: [128, 128], degats: [11, 14], cadence: [2.2, 2.8], rayon: 1.5, portee: 3.1, arretElan: 2.7, impact: 0.45, dureeGeste: 0.9, taille: [1, 1], vitesseSprint: 5, souffle: 1.5, vitesseCourse: 3.8, vision: 13, reapparition: 300, repos: [1.5, 2.6],
     techniques: {
-      souffle: { nom: 'Souffle glacé', forme: 'cone', rayon: 12, angle: 1.05, delai: 1.5, degats: [33, 40], effets: { ralenti: { k: 0.6, duree: 2.5 } }, recharge: [8, 11], premiere: [2, 3], depuis: [0, 14], epuise: 1.8 },
+      souffle: { nom: 'Souffle glacé', forme: 'cone', rayon: 12, angle: 1.05, delai: 1.5, degats: [28, 34], effets: { ralenti: { k: 0.6, duree: 2.5 } }, recharge: [8, 11], premiere: [2, 3], depuis: [0, 14], epuise: 1.8 },
       queue: { nom: 'Coup de queue', forme: 'cone', arriere: true, rayon: 5.2, angle: 2.6, delai: 1.15, degats: [24, 30], recharge: [6, 9], premiere: [1, 2], depuis: [0, 5] },
       plongeon: { nom: 'Plongeon', forme: 'cercle', ou: 'joueur', rayon: 3.4, delai: 1.5, envol: 1.2, bondit: true, fois: 3, pause: 1.8, degats: [27, 33], recharge: [20, 24], premiere: [12, 14], depuis: [0, 30], epuise: 3 },
-      grand_souffle: { nom: 'Souffle balayé', forme: 'cone', rayon: 13, angle: 0.95, fois: 3, pause: 0.8, delai: 1.3, degats: [28, 34], effets: { ralenti: { k: 0.6, duree: 2 } }, recharge: [13, 16], premiere: [4, 6], depuis: [0, 16], epuise: 2.2 },
+      grand_souffle: { nom: 'Souffle balayé', forme: 'cone', rayon: 13, angle: 0.95, fois: 3, pause: 0.8, delai: 1.3, degats: [23, 28], effets: { ralenti: { k: 0.6, duree: 2 } }, recharge: [13, 16], premiere: [4, 6], depuis: [0, 16], epuise: 2.2 },
     },
     phases: [
       { techniques: ['queue', 'souffle'] },

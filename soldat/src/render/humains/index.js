@@ -31,7 +31,7 @@ export { oriente, pose, POSES } from './poses.js';
 
 let banque = null, attente = null;
 /** Lit la banque. À appeler une fois au démarrage ; les appels suivants rendent la même promesse. */
-export const chargeHumains = (o) => (attente ||= litBanque(o).then((b) => (banque = b)));
+export const chargeHumains = (o) => (attente ||= litBanque(o).then((b) => { for (const g of ['homme', 'femme']) HAUT_JUPE[g] = b.pieces[g]['cousu/jupe'].pos.reduce((h, v, i) => (i % 3 === 1 && v > h ? v : h), 0) - 0.03; return (banque = b); }));
 /** La banque lue (contrôles, ateliers) ; null avant chargeHumains. */
 export const laBanque = () => banque;
 
@@ -42,7 +42,7 @@ function piece(genre, nom) {
 }
 
 // ───────── Couleurs ─────────
-const _c = new THREE.Color(), RARES = { commun: null, soigne: ['#ffe0a8', 0.1], rare: ['#4aa8ff', 0.5], legendaire: ['#ffa02e', 0.8] };
+const _c = new THREE.Color(), RARES = { commun: null, soigne: ['#ffe0a8', 0.26], rare: ['#4aa8ff', 0.7], legendaire: ['#ffa02e', 0.85] };
 // la lumière du jeu est forte et chaude : tout est posé un peu plus sombre que sa pastille
 const POSE = { peau: [0.8, 0.65, 0.62], cheveux: [0.6, 0.58, 0.58], etoffe: [0.7, 0.7, 0.72], soie: [0.72, 0.72, 0.74], cuir: [0.72, 0.7, 0.7], metal: [0.86, 0.86, 0.86], mailles: [0.86, 0.86, 0.86] }, UN = [1, 1, 1];
 function teinte(M, rangee, zone, texte) { const [m, hex] = texte.split(' '), k = POSE[m] || UN; _c.set(hex); const i = (rangee * 4 + zone) * 4; M.palette[i] = _c.r * k[0]; M.palette[i + 1] = _c.g * k[1]; M.palette[i + 2] = _c.b * k[2]; M.palette[i + 3] = MATIERES[m]; }
@@ -50,12 +50,12 @@ const rangee = (M, r, c) => c.forEach((t, z) => teinte(M, r, z, t));
 const mele = (a, b, t) => `#${_c.set(a).lerp(new THREE.Color(b), t).getHexString()}`;
 const couleur = (perso, r) => RACES[perso.race].options[r].find((c) => c.id === perso[r]).couleur;
 
-function peintVisage(M, perso, p) {
+function peintVisage(M, perso) {
   const peau = couleur(perso, 'peau'), poil = couleur(perso, 'couleurCheveux'), iris = couleur(perso, 'couleurYeux'), P = (h) => `peau ${h}`;
   const rides = perso.detail === 'rides' ? `#${_c.set(peau).multiply(new THREE.Color(0.5, 0.36, 0.3)).getHexString()}` : peau;
   rangee(M, RANGEES.peau, [P(peau), P(rides), P(mele(peau, poil, perso.cheveux === 'rase' ? 0.2 : 0.96)), P(mele(peau, poil, { aucune: 0, naissante: 0.4 }[perso.barbe] ?? 0.55))]);
   rangee(M, RANGEES.yeux, ['oeil #f1ece4', `oeil ${iris}`, 'oeil #0c0a0d', 'oeil #ffffff']); rangee(M, RANGEES.cheveux, Array(4).fill(`cheveux ${poil}`)); rangee(M, RANGEES.cils, Array(4).fill(`cheveux ${mele(poil, '#120d0c', 0.75)}`));
-  const milieu = perso.genre === 'femme' ? 0.375 : 0.125, d = perso.detail; M.marques.set(d === 'taches' ? 0.85 : 0, /^cicatrice/.test(d) ? 1 : 0, d === 'cicatrice_oeil' ? -milieu : milieu, d === 'peinture' ? 2 : d === 'aucun' || d === 'rides' ? 0 : 1); void p;
+  const milieu = perso.genre === 'femme' ? 0.375 : 0.125, d = perso.detail; M.marques.set(d === 'taches' ? 0.85 : 0, /^cicatrice/.test(d) ? 1 : 0, d === 'cicatrice_oeil' ? -milieu : milieu, d === 'peinture' ? 2 : d === 'aucun' || d === 'rides' ? 0 : 1);
 }
 
 // ───────── Habillage ─────────
@@ -69,20 +69,27 @@ function compose(M, perso, equipement, leger) {
   rangee(M, R.linge, T.torse.dc || T.torse.c); rangee(M, R.bas, T.jambes.dc || T.jambes.c);   // ce qui est porté dessous
   // tête
   const coiffe = T.tete?.coiffe ?? null, cache = coiffe === 'capuche' || coiffe === 'casque';
-  met('tete', R.peau, { visage: true, trait: 0.6, sans: cache ? DERRIERE[g] : null }); met('yeux', R.yeux, { trait: 0 }); met('cils', R.cils, { visage: true, trait: 0 }); met('sourcils', R.cheveux, { visage: true, sourcils: true, trait: 0 });
+  const veste = [...T.torse.p, ...(T.torse.d || [])].includes('torse/rodeur');
+  met('tete', R.peau, { visage: true, trait: 0.6, col: veste ? COL[g] : null, sans: cache ? DERRIERE[g] : null }); met('yeux', R.yeux, { trait: 0 }); met('cils', R.cils, { visage: true, trait: 0 }); met('sourcils', R.cheveux, { visage: true, sourcils: true, trait: 0 });
   for (const h of coiffure(banque, g, perso.cheveux, coiffe)) L.push({ rangee: R.cheveux, leger, ...h }); for (const b of barbe(banque, g, perso.barbe)) L.push({ rangee: R.cheveux, leger, visage: true, ...b });
   if (T.tete) for (const n of T.tete.p) met(n, R.tete);
   // torse, jambes, pieds : la jambe rentre dans la botte
+  const large = T.torse.p.includes('cousu/manches/larges');
   const bottes = T.pieds.p[0] === 'pieds/rodeur' ? 'hautes' : 'basses', J = place(banque, g, 'calf_l');
-  const plastron = T.torse.p.includes('cousu/cuirasse'); for (const n of T.torse.d || []) met(n, R.linge, n === 'manches/paysan' && g === 'homme' ? SOUS_TUNIQUE : plastron && n === 'torse/rodeur' ? SOUS_PLASTRON[g] : null); for (const n of T.torse.p) met(n, R.torse, n === 'manches/paysan' && g === 'homme' ? SOUS_TUNIQUE : null);
+  const plastron = T.torse.p.includes('cousu/cuirasse'), xManche = place(banque, g, 'hand_l')[0] - 0.13, xCoude = place(banque, g, 'lowerarm_l')[0] + 0.035, fin = large ? xCoude : T.mains && /brassards|gantelets/.test(T.mains.p.join()) ? xManche : 9, garde = { sans: (P, i) => Math.abs(P[i]) > fin }, dessous = { sans: (P, i) => Math.abs(P[i]) < 0.27 || Math.abs(P[i]) > fin };   // la manche s'arrête dans le brassard ou dans la manche large
+  // ce que chaque pièce du haut cache sous une autre
+  const jupe = T.torse.p.includes('cousu/jupe') ? { sans: (P, i) => P[i + 1] < HAUT_JUPE[g] } : null, caches = (n) => (n === 'manches/paysan' && g === 'homme' ? dessous : n.startsWith('manches/') ? garde : /^torse/.test(n) ? jupe : null);
+  for (const n of T.torse.d || []) met(n, R.linge, plastron && n === 'torse/rodeur' ? SOUS_PLASTRON[g] : caches(n));
+  for (const n of T.torse.p) met(n, R.torse, caches(n));
   const sousBotte = bottes === 'hautes' ? (P, i) => P[i + 1] < 0.36 : (P, i) => P[i + 1] < 0.25, mollet = { x: J[0], z: J[2] - 0.012, y: bottes === 'hautes' ? 0.515 : 0.4, r: g === 'homme' ? 0.058 : 0.053, pente: 1.1 }; for (const n of T.jambes.d || T.jambes.p) met(n, T.jambes.d ? R.bas : R.jambes, { mollet, sans: sousBotte }); if (T.jambes.d) for (const n of T.jambes.p) met(n, R.jambes);
   for (const n of T.pieds.p) met(n, R.pieds);
   // mains : nues, gantées ou en mitaines ; pas de brassards sous des manches larges
-  const large = T.torse.p.includes('cousu/manches/larges'), mains = (T.mains?.p || ['mains:peau']).filter((n) => !large || !/brassards|gantelets/.test(n)); for (const n of mains) { const [nom, c] = n.split(':'); met(nom, c === 'peau' ? R.peau : R.mains, c === 'gant' ? { gonfle: 0.0014 } : null); } if (!mains.includes('brassards')) met('poignets', mains.includes('mains:gant') ? R.mains : R.peau, mains.includes('mains:gant') ? { gonfle: 0.0014 } : null);
+  const I0 = place(banque, g, 'index_01_l'), mains = (T.mains?.p || ['mains:peau']).filter((n) => !large || !/brassards|gantelets/.test(n)); for (const n of mains) { const [nom, c] = n.split(':'); met(nom, c === 'peau' ? R.peau : R.mains, c === 'gant' ? { gonfle: 0.0014 } : nom === 'mitaines' ? { gonfle: 0.002 } : nom === 'doigts' ? { sans: (P, i) => Math.abs(P[i]) < I0[0] + 0.02 && P[i + 2] < I0[2] + 0.018 } : null); } if (!mains.includes('brassards')) met('poignets', mains.includes('mains:gant') ? R.mains : R.peau, mains.includes('mains:gant') ? { gonfle: 0.0014 } : null);
   for (const e of ['taille', 'epaules', 'cou', 'dos']) if (T[e]) for (const n of T[e].p) met(n, R[e]);
   return { L, T };
 }
-const SOUS_TUNIQUE = { sans: (P, i) => Math.abs(P[i]) < 0.27 };   // le haut des manches, caché par les épaules de la tunique
+const COL = { homme: { y: 1.594, z: -0.038, rx: 0.067, rz: 0.046, gorge: 0.043 }, femme: { y: 1.535, z: -0.043, rx: 0.059, rz: 0.046, gorge: 0.040 } };   // l'intérieur du col droit de la veste
+const HAUT_JUPE = { homme: 0, femme: 0 };   // sous le haut de la jupe, les basques de la veste ne servent plus (mesuré à la lecture)
 const SOUS_PLASTRON = { homme: { sans: (P, i) => P[i + 1] > 1.09 && P[i + 1] < 1.37 && Math.abs(P[i]) < 0.172 }, femme: { sans: (P, i) => P[i + 1] > 1.09 && P[i + 1] < 1.33 && Math.abs(P[i]) < 0.15 } };
 /** Sous un casque ou une capuche, l'arrière du crâne ne se voit jamais. */
 const DERRIERE = Object.fromEntries([['homme', 1.699], ['femme', 1.6565]].map(([g, y]) => [g, (P, i) => P[i + 1] > y + 0.055 || (P[i + 2] < -0.035 && P[i + 1] > y - 0.03)]));
@@ -90,7 +97,7 @@ const DERRIERE = Object.fromEntries([['homme', 1.699], ['femme', 1.6565]].map(([
 /** Crée un humain. Voir l'en-tête du fichier. */
 export function createHumain({ perso, equipement = null, niveauDetail = 'heros' } = {}) {
   if (!banque) throw new Error('appeler et attendre chargeHumains() d’abord');
-  const S = squelette(banque), M = creeMatiere(banque.images, banque.force, niveauDetail === 'heros' ? 0.0055 : 0.0065), group = new THREE.Group(), mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), M.corps), contour = new THREE.SkinnedMesh(mesh.geometry, M.contour);
+  const S = squelette(banque), M = creeMatiere(banque.images, banque.force, ...(niveauDetail === 'heros' ? [0.0055, 0.006] : [0.0065, 0.016])), group = new THREE.Group(), mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), M.corps), contour = new THREE.SkinnedMesh(mesh.geometry, M.contour);
   group.name = 'humain'; mesh.castShadow = mesh.receiveShadow = true; group.add(S.racine, mesh, contour); const borne = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.4); mesh.boundingSphere = contour.boundingSphere = borne;
   const identite = new THREE.Matrix4(); mesh.bind(S.skeleton, identite); contour.bind(S.skeleton, identite);
   const mains = { l: null, r: null }, p = new THREE.Vector3(), q = new THREE.Quaternion(); let garde = {};

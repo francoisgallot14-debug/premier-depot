@@ -2,7 +2,7 @@
 // Épée : tranchants vers ±x. Arc : la corde est du côté −z (vers l'archer). Les quatre couleurs (zones 0 à 3) viennent du jeu.
 // Chaque recette rend aussi sa fiche de prise : [milieu de la poignée, axe, épaisseur] et les points utiles aux gestes et aux effets.
 import { Forme, V, doux, mele, courbe } from './forme.mjs';
-const { sin, cos, PI, abs, max, hypot } = Math, MAIN = { arme: 1 };
+const { sin, cos, PI, abs, max } = Math, MAIN = { arme: 1 };
 
 export const ARMES = {}, FICHES = {};
 const neuf = (nom, fiche, f) => { const F = new Forme(); f(F); ARMES[nom] = F; FICHES[nom] = fiche; };
@@ -19,7 +19,7 @@ function lame(F, y0, L, large, ep, { image = 'fer:0', creux = image, pointe = 0.
   const id = S.map((r) => r.map((p) => F.point(p, MAIN)));
   for (let j = 1; j < S.length; j++) for (let i = 0; i < 10; i++) {
     const k = (i + 1) % 10, im = (i === 2 || i === 7) && T[j] <= 0.75 ? creux : image, g = [0, 1, 2, 1, 0, 5, 6, 7, 6, 5][i] + (i > 2 && i < 5 ? 10 : 0) + (i > 7 ? 10 : 0), U = (a, b) => [0.1 + 0.8 * (a % 5) / 5, T[b]];
-    if (S[j].length === 1) F.tri(id[j - 1][i], id[j - 1][k], id[j][0], image, U(i, j - 1), U(i + 1, j - 1), U(i, j), g); else F.quad(id[j - 1][i], id[j - 1][k], id[j][k], id[j][i], im, U(i, j - 1), U(i + 1, j - 1), U(i + 1, j), U(i, j), g);
+    if (S[j].length === 1) F.tri(id[j - 1][k], id[j - 1][i], id[j][0], image, U(i + 1, j - 1), U(i, j - 1), U(i, j), g); else F.quad(id[j - 1][k], id[j - 1][i], id[j][i], id[j][k], im, U(i + 1, j - 1), U(i, j - 1), U(i, j), U(i + 1, j), g);
   }
 }
 /** Poignée gainée de cuir, un peu bombée. */
@@ -46,10 +46,10 @@ neuf('epee/veille', { ...epee(0.88, 0.07), lueur: [0, 0.4, 0] }, (F) => {
 
 // ───────── Boucliers ─────────
 // Repère : la poignée à l'origine, le plateau devant (+z), debout le long de y ; l'avant-bras passe derrière, du côté +x vers la poignée.
-const zP = 0.05, BRAS = 0.105;   // face du plateau devant la main ; milieu du plateau, sur l'avant-bras
+const zP = 0.082, BRAS = 0.105;   // face du plateau devant la main ; milieu du plateau, sur l'avant-bras
 const bouclier = (rayon) => ({ famille: 'bouclier', poignee: { centre: [0, 0, 0], axe: [0, 1, 0], epaisseur: 0.024 }, milieu: [BRAS, 0, zP], rayon });
 /** L'arrière : planches, poignée et sangle. */
-const revers = (F, l = 0.1) => { F.tube([[0, -0.075, 0.026], [0, -0.052, 0.002], [0, 0, 0], [0, 0.052, 0.002], [0, 0.075, 0.026]], 7, dans({ rayon: () => 0.0118, image: 'cuir:1', haut: [1, 0, 0], uv: (u, v) => [u * 0.6 + 0.2, v] })); const c = BRAS + l, A = Array.from({ length: 9 }, (_, i) => { const a = mele(-0.12, PI + 0.12, i / 8); return [c, cos(a) * 0.056, 0.028 - sin(a) * 0.074]; }); F.tube(A, 4, dans({ rayon: () => [0.0045, 0.02], image: 'cuir:1', haut: [1, 0, 0], uv: (u, v) => [v, u * 0.4 + 0.3] })); };
+const revers = (F, l = 0.1) => { F.tube([[0, -0.078, 0.074], [0, -0.068, 0.018], [0, -0.048, 0.001], [0, 0.048, 0.001], [0, 0.068, 0.018], [0, 0.078, 0.074]], 7, dans({ rayon: () => 0.0118, image: 'cuir:1', haut: [1, 0, 0], uv: (u, v) => [u * 0.6 + 0.2, v] })); const c = BRAS + l, A = Array.from({ length: 9 }, (_, i) => { const a = mele(-0.12, PI + 0.12, i / 8); return [c, cos(a) * 0.056, 0.046 - sin(a) * 0.088]; }); F.tube(A, 4, dans({ rayon: () => [0.0045, 0.02], image: 'cuir:1', haut: [1, 0, 0], uv: (u, v) => [v, u * 0.4 + 0.3] })); };
 /** Plateau bombé de contour r(a). image(a, k) : ce qui est peint. */
 function plateau(F, r, { bombe = 0.045, image, uv, anneaux = 4, seg = 32, ep = 0.014, dos = 'bois:1' }) {
   const P = (a, k, z) => [BRAS + sin(a) * r(a) * k, cos(a) * r(a) * k, zP + bombe * (1 - k * k) + z];
@@ -65,17 +65,17 @@ function plateau(F, r, { bombe = 0.045, image, uv, anneaux = 4, seg = 32, ep = 0
 const cercleFer = (F, r, z, e, image, seg = 32, haut = 1.25) => F.tube(Array.from({ length: seg + 1 }, (_, i) => { const a = i / seg * 2 * PI; return [BRAS + sin(a) * r(a), cos(a) * r(a), z]; }), 6, dans({ rayon: () => [e, e * haut], image, haut: [0, 0, 1], boucle: true, bouts: false, uv: (u, v) => [(v * 6) % 0.999, u] }));
 const umbo = (F, r, h, image, z = 0) => F.tour([[0, h], [r * 0.42, h * 0.86], [r * 0.74, h * 0.5], [r * 0.82, h * 0.16], [r, h * 0.1], [r, -0.01]], 16, dans({ image, place: (p) => [BRAS + p[0], -p[2], zP + z + p[1]] }));
 const clou = (F, P, a, k, r, image) => { const c = P(a, k, 0); F.tour([[0, r * 0.75], [r * 0.7, r * 0.5], [r, -0.003]], 6, dans({ image, place: (p) => [c[0] + p[0], c[1] - p[2], c[2] + p[1]] })); };
-neuf('bouclier/bois', bouclier(0.27), (F) => { const r = (a) => 0.262 + 0.005 * sin(a * 7) + 0.004 * sin(a * 3 + 1), P = plateau(F, r, { image: () => 'bois:0', bombe: 0.02, seg: 26, anneaux: 3, uv: (a, k) => [((0.5 + sin(a) * k * 0.5) * 3) % 0.999, 0.5 - cos(a) * k * 0.5] }); cercleFer(F, (a) => r(a) + 0.002, zP - 0.006, 0.008, 'cuir:1', 26, 1.5); for (const y of [-0.11, 0.11]) F.tube([-0.225, -0.1, 0, 0.1, 0.225].map((x) => [BRAS + x, y, zP + 0.024 - 0.2 * x * x]), 4, dans({ rayon: () => [0.0045, 0.017], image: 'fer:3', haut: [0, 0, 1] })); umbo(F, 0.052, 0.03, 'fer:3', 0.017); revers(F); void P; });
+neuf('bouclier/bois', bouclier(0.27), (F) => { const r = (a) => 0.262 + 0.005 * sin(a * 7) + 0.004 * sin(a * 3 + 1); plateau(F, r, { image: () => 'bois:0', bombe: 0.02, seg: 26, anneaux: 3, uv: (a, k) => [((0.5 + sin(a) * k * 0.5) * 3) % 0.999, 0.5 - cos(a) * k * 0.5] }); cercleFer(F, (a) => r(a) + 0.002, zP - 0.006, 0.008, 'cuir:1', 26, 1.5); for (const y of [-0.11, 0.11]) F.tube([-0.225, -0.1, 0, 0.1, 0.225].map((x) => [BRAS + x, y, zP + 0.024 - 0.2 * x * x]), 4, dans({ rayon: () => [0.0045, 0.017], image: 'fer:3', haut: [0, 0, 1] })); umbo(F, 0.052, 0.03, 'fer:3', 0.017); revers(F); });
 neuf('bouclier/rondache', bouclier(0.285), (F) => { const r = () => 0.275, P = plateau(F, r, { image: (a, k) => (k > 0.55 ? 'cuir:0' : 'cuir:2'), bombe: 0.05, seg: 30, uv: (a, k) => [0.5 + sin(a) * k * 0.4, 0.5 - cos(a) * k * 0.4] }); cercleFer(F, r, zP - 0.005, 0.0095, 'cuir:1', 30, 1.4); cercleFer(F, () => 0.152, zP + 0.036, 0.005, 'aplats:3', 24); for (let i = 0; i < 12; i++) clou(F, P, (i + 0.5) / 12 * 2 * PI, 0.8, 0.009, 'aplats:3'); umbo(F, 0.066, 0.052, 'aplats:3', 0.044); revers(F); });
 neuf('bouclier/ferre', bouclier(0.305), (F) => { const r = () => 0.292, P = plateau(F, r, { image: (a, k) => (k > 0.24 && Math.floor(a / (PI / 4)) % 2 ? 'bois:2' : 'bois:0'), bombe: 0.055, seg: 32, uv: (a, k) => [((0.5 + sin(a) * k * 0.5) * 3) % 0.999, 0.5 - cos(a) * k * 0.5] }); cercleFer(F, r, zP - 0.004, 0.0125, 'fer:3', 32, 1.3); cercleFer(F, () => 0.1, zP + 0.05, 0.0055, 'fer:3', 22); for (let i = 0; i < 16; i++) clou(F, P, (i + 0.5) / 16 * 2 * PI, 0.925, 0.0085, 'aplats:3'); umbo(F, 0.076, 0.058, 'fer:3', 0.05); revers(F); });
 /** Écu : haut presque droit, pointe en bas. */
 const ecu = (l, h, bas) => (a) => { const s = sin(a), c = cos(a); let k = 9; for (let q = 0; q < 48; q++) { const t = q / 47, r = 0.05 + t * 0.6, x = abs(s * r), y = c * r, w = y > h - 0.03 ? -1 : y > 0 ? l * (1 - 0.06 * (y / h)) : l * Math.sqrt(max(0, 1 - (-y / bas) ** 2.1)); if (x > w || y > h - 0.03 + 0.03 * cos(x / l * 1.6)) { k = r; break; } } return k; };
 neuf('bouclier/ecu', bouclier(0.4), (F) => { const r = ecu(0.225, 0.29, 0.42), P = plateau(F, r, { image: () => 'cape', bombe: 0.05, seg: 36, anneaux: 5, uv: (a, k) => [0.5 + sin(a) * r(a) * k * 0.72, 0.42 - cos(a) * r(a) * k * 0.54] }); cercleFer(F, r, zP - 0.003, 0.0125, 'fer:3', 36, 1.4); for (let i = 0; i < 14; i++) clou(F, P, (i + 0.5) / 14 * 2 * PI, 0.9, 0.0085, 'aplats:3'); revers(F); });
 neuf('bouclier/matin', { ...bouclier(0.43), lueur: [BRAS, 0, zP + 0.07] }, (F) => {
-  const r = ecu(0.24, 0.31, 0.45), P = plateau(F, r, { image: (a, k) => (k < 0.8 ? 'plaque:0' : 'aplats:2'), bombe: 0.06, seg: 36, anneaux: 5, uv: (a, k) => [0.5 + sin(a) * k * 0.4, 0.5 - cos(a) * k * 0.4] }); cercleFer(F, r, zP - 0.002, 0.015, 'aplats:3', 36, 1.35);
+  const r = ecu(0.24, 0.31, 0.45); plateau(F, r, { image: (a, k) => (k < 0.8 ? 'plaque:0' : 'aplats:2'), bombe: 0.06, seg: 36, anneaux: 5, uv: (a, k) => [0.5 + sin(a) * k * 0.4, 0.5 - cos(a) * k * 0.4] }); cercleFer(F, r, zP - 0.002, 0.015, 'aplats:3', 36, 1.35);
   // un soleil levant : rayons d'or autour d'une pierre chaude
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * PI, L = i % 2 ? 0.145 : 0.225, d = [sin(a), cos(a)], n = [d[1], -d[0]], at = (q, w, z) => [BRAS + d[0] * q + n[0] * w, d[1] * q + n[1] * w, zP + 0.06 * (1 - (q / r(a)) ** 2) + z]; if (L > r(a) - 0.03) continue; const id = [at(0.05, 0.015, 0), at(L, 0, 0.002), at(0.05, -0.015, 0), at(0.075, 0, 0.012)].map((p) => F.point(p, MAIN)); F.tri(id[0], id[3], id[1], 'aplats:3', [0, 0], [0.5, 0], [0.5, 1]); F.tri(id[3], id[2], id[1], 'aplats:3', [0.5, 0], [1, 0], [0.5, 1]); }
-  cercleFer(F, () => 0.056, zP + 0.062, 0.0085, 'aplats:3', 20); F.tour([[0, 0.034], [0.025, 0.028], [0.042, 0.012], [0.048, -0.01]], 14, dans({ image: 'aplats:2', place: (p) => [BRAS + p[0], -p[2], zP + 0.058 + p[1]], groupe: 9 })); revers(F); void P;
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * PI, L = i % 2 ? 0.145 : 0.225, d = [sin(a), cos(a)], n = [d[1], -d[0]], at = (q, w, z) => [BRAS + d[0] * q + n[0] * w, d[1] * q + n[1] * w, zP + 0.06 * (1 - (q / r(a)) ** 2) + z]; if (L > r(a) - 0.03) continue; const id = [at(0.05, 0.015, 0), at(L, 0, 0.002), at(0.05, -0.015, 0), at(0.075, 0, 0.012)].map((p) => F.point(p, MAIN)); F.tri(id[0], id[1], id[3], 'aplats:3', [0, 0], [0.5, 1], [0.5, 0]); F.tri(id[3], id[1], id[2], 'aplats:3', [0.5, 0], [0.5, 1], [1, 0]); }
+  cercleFer(F, () => 0.056, zP + 0.062, 0.0085, 'aplats:3', 20); F.tour([[0, 0.034], [0.025, 0.028], [0.042, 0.012], [0.048, -0.01]], 14, dans({ image: 'aplats:2', place: (p) => [BRAS + p[0], -p[2], zP + 0.058 + p[1]], groupe: 9 })); revers(F);
 });
 
 // ───────── Arcs ─────────
@@ -146,4 +146,3 @@ neuf('fleche', { longueur: 0.7 }, (F) => {
   const o = { poids: { fleche: 1 } }; F.tube([[0, 0, 0], [0, 0, 0.66]], 5, { rayon: () => 0.0036, image: 'bois:0', ...o }); F.tour([[0, 0.04], [0.0085, 0.012], [0.004, 0], [0.004, -0.012]], 4, { image: 'fer:3', place: (p) => [p[0], -p[2], 0.67 + p[1]], ...o });
   for (let k = 0; k < 3; k++) { const a = k * 2.094 + 0.5, id = [[0.003, 0.02], [0.018, 0.03], [0.018, 0.085], [0.003, 0.11]].map(([r, z]) => F.point([cos(a) * r, sin(a) * r, z], o.poids)), T = [[0.5, 1], [1, 0.8], [1, 0.2], [0.5, 0]]; F.quad(...id, 'plumes:2', ...T, k + 3); F.quad(...id.slice().reverse(), 'plumes:2', ...T.slice().reverse(), k + 8); }
 });
-void hypot;

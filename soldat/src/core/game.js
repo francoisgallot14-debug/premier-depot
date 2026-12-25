@@ -51,7 +51,7 @@ export function createGame(opts = {}) {
     get wolves() { return this.mobs; }, set wolves(l) { this.mobs = l; },   // l'ancien nom
     tirs: [],                 // ce qui vole (voir sorts.js)
     zonesSol: [],             // ce qui reste au sol : pluie de flèches, spores, pièges…
-    annonces: [],             // les attaques annoncées en ce moment (voir techniques.js)
+    annonces: [], duel: false,             // les attaques annoncées en ce moment (voir techniques.js)
     prochainMob: 1, prochainUidTir: 1,
     perso: valide(opts.perso),   // l'apparence choisie par le joueur (voir perso.js)
     ...rangeEquipement({ ...opts, classe }),    // equipement {tete, cou…}, sac [objets], prochainUid (voir objets.js)
@@ -113,7 +113,8 @@ function step(state, input, dt) {
   retirePartis(state);
   const h = state.hero;
   let chased = false;
-  for (const w of state.mobs) if (w.mode === 'chase' || w.mode === 'alert') { chased = true; break; }
+  state.duel = false;                                                  // un chef se bat : les monstres voisins n'approchent pas
+  for (const w of state.mobs) if (w.mode === 'chase' || w.mode === 'alert') { chased = true; if (w.rang === 'chef') state.duel = true; }
   const on = h.alive && (chased || state.time - h.lastFight < SOLDAT.finDeCombat);
   if (on !== h.inCombat) { h.inCombat = on; emit(state, 'combat', { on }); }
 }

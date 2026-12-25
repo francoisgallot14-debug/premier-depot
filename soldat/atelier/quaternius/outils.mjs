@@ -99,6 +99,6 @@ export function simplifie(m, but, { bords = false, normale = 0.5, uv = 0.5, os =
     // deux nombres qui résument les os : les frontières entre os restent bien découpées
     let a = 0, b = 0; for (let c = 0; c < 4; c++) { const w = m.sw[i * 4 + c], o = m.si[i * 4 + c]; a += w * Math.sin(o * 12.9); b += w * Math.cos(o * 7.7); } A[i * k + 5] = a; A[i * k + 6] = b;
   }
-  const [t] = MeshoptSimplifier.simplifyWithAttributes(m.tri, m.pos, 3, A, k, [normale, normale, normale, uv, uv, os, os], null, Math.floor(but) * 3, 1, bords ? ['LockBorder'] : bords === null ? ['Permissive'] : ['Prune']);
+  const [t] = MeshoptSimplifier.simplifyWithAttributes(m.tri, m.pos, 3, A, k, [normale, normale, normale, uv, uv, os, os], null, Math.floor(but) * 3, 1, bords ? ['LockBorder'] : bords === null ? ['Permissive'] : bords === 0 ? [] : ['Prune']);
   return t;
 }

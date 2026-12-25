@@ -73,6 +73,20 @@ export class Forme {
   /** Pierre taillée : double pointe à six pans. */
   gemme(r, h, o) { this.tour([[0, h], [r * 0.62, h * 0.55], [r, 0], [r * 0.62, -h * 0.6], [0, -h]], 6, { ...o, plat: true }); }
 
+  /** Retourne les faces ajoutées depuis la place m si, dans l'ensemble, elles tournent le dos à la direction d. */
+  versDehors(m, d) { let s = 0; for (let i = m; i < this.faces.length; i++) { const [a, b, c] = this.faces[i]; s += V.point(V.croix(V.moins(this.p[b], this.p[a]), V.moins(this.p[c], this.p[a])), d); } if (s < 0) for (let i = m; i < this.faces.length; i++) { const f = this.faces[i];[f[1], f[2], f[4], f[5]] = [f[2], f[1], f[5], f[4]]; } }
+  /** Un morceau fermé dont le volume est négatif a été bâti à l'envers : on retourne ses faces. */
+  redresse() {
+    const cle = this.p.map((p) => p.map((v) => Math.round(v * 5e4)).join()), pere = new Map(cle.map((c) => [c, c])), chef = (a) => { while (pere.get(a) !== a) a = pere.get(a); return a; };
+    for (const f of this.faces) for (const k of [1, 2]) pere.set(chef(cle[f[0]]), chef(cle[f[k]]));
+    const L = new Map(); for (const f of this.faces) { const c = chef(cle[f[0]]); if (!L.has(c)) L.set(c, []); L.get(c).push(f); }
+    for (const F of L.values()) {
+      const o = this.p[F[0][0]], bords = new Map(); let v = 0;
+      for (const f of F) { const [a, b, c] = [0, 1, 2].map((k) => V.moins(this.p[f[k]], o)); v += V.point(a, V.croix(b, c)); for (let k = 0; k < 3; k++) { const q = [cle[f[k]], cle[f[(k + 1) % 3]]].sort().join('|'); bords.set(q, (bords.get(q) || 0) + 1); } }
+      if (v < 0 && [...bords.values()].every((n) => n === 2)) for (const f of F) [f[1], f[2], f[4], f[5]] = [f[2], f[1], f[5], f[4]];
+    }
+    return this;
+  }
   /** Double la pièce de l'autre côté (x → −x), os échangés. */
   miroir() {
     const n = this.p.length, m = this.faces.length, autre = (w) => Object.fromEntries(Object.entries(w).map(([k, v]) => [k.replace(/_([lr])$/, (_, s) => (s === 'l' ? '_r' : '_l')).replace(/^cape(\d)/, (_, i) => `cape${2 - i}`), v]));
@@ -88,7 +102,7 @@ export class Forme {
    * Maillage fini. angle : au-delà, l'arête reste vive. numero(os) → place dans le squelette. rects : { image: [x, y, l, h] } en parts de l'atlas.
    */
   maillage(numero, rects, angle = 42) {
-    const nf = this.faces.length, FN = [], cle = this.p.map((p) => p.map((v) => Math.round(v * 5e4)).join()), autour = new Map(), cos = Math.cos(angle * Math.PI / 180);
+    this.redresse(); const nf = this.faces.length, FN = [], cle = this.p.map((p) => p.map((v) => Math.round(v * 5e4)).join()), autour = new Map(), cos = Math.cos(angle * Math.PI / 180);
     this.faces.forEach(([a, b, c], f) => { const n = V.croix(V.moins(this.p[b], this.p[a]), V.moins(this.p[c], this.p[a])); FN.push([V.uni(n), V.long(n)]); for (const i of [a, b, c]) { let l = autour.get(cle[i]); if (!l) autour.set(cle[i], l = []); l.push(f); } });
     const S = { pos: [], nor: [], uv: [], si: [], sw: [], zone: [] }, vus = new Map(), tri = [];
     for (let f = 0; f < nf; f++) {

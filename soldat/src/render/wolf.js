@@ -960,7 +960,8 @@ export function createWolf({ coat = 0, size = 1, id = null, pelage: force = null
       st.nait = min(1, st.nait + dt / 0.45);
       setDissolve(1 - st.nait);
       rig.mesh.castShadow = st.nait > 0.55;
-    }
+    } else if (w.renfort && w.mode === 'return') setDissolve(clamp(1 - w.modeT / 1.2, 0, 1)); // appelé en renfort, il s'efface en repartant
+    else setDissolve(0);
 
     if (w.effets?.etourdi?.glace && !dead) { headPoint(w, dt, dead); return; } // pris dans un bloc de glace : plus un poil ne bouge
     mood(w, state, dt);
@@ -1147,11 +1148,11 @@ export function createWolf({ coat = 0, size = 1, id = null, pelage: force = null
     group, rig, update,
     onEvent(e) {
       if (e.type === 'hit' && e.target === st.id) {
-        const soft = e.source === 'saignement';
+        const soft = e.source === 'saignement' || e.source === 'brulure' || e.source === 'poison';
         const k = soft ? 0.3 : e.source === 'entaille' ? 1.15 : e.source === 'tourbillon' ? 0.75 : 0.9;
         st.flash = max(st.flash, soft ? 0.22 : 0.5);
         if (st.flT > 0.18 || k > st.flK) { st.flNew = true; st.flK = e.kill ? 1.2 : k; }
-      }
+      } else if (e.type === 'mob_apparait' && e.id === st.id) st.nait = 0;
     },
     headPosition(out) { return out.set(st.x + st.hx, st.y + st.hy, st.z + st.hz); },
     /** Milieu du corps : gerbes, gouttes de sang, anneau de cible. */

@@ -6,6 +6,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { gunzipSync, deflateRawSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { simplifie, garde } from './outils.mjs';
 import { couture } from './couture.mjs';
@@ -13,7 +15,7 @@ import { cheveux } from './cheveux.mjs';
 import { ARMES, FICHES } from './armes.mjs';
 import { courbe, doux } from './forme.mjs';
 await MeshoptEncoder.ready;
-const ICI = fileURLToPath(new URL('.', import.meta.url)), SORTIE = fileURLToPath(new URL('../../src/render/humains/', import.meta.url)), TMP = process.env.ATELIER_TMP || `${ICI}.tmp`, { abs, atan2, hypot, max, min, round, floor, sin } = Math;
+const ICI = fileURLToPath(new URL('.', import.meta.url)), SORTIE = fileURLToPath(new URL('../../src/render/humains/', import.meta.url)), TMP = process.env.ATELIER_TMP || join(tmpdir(), 'petit-soldat-atelier'), { abs, atan2, hypot, max, min, round, floor, sin } = Math;
 mkdirSync(TMP, { recursive: true }); mkdirSync(SORTIE, { recursive: true });
 
 // ───────── Lecture des modèles allégés ─────────
@@ -64,7 +66,7 @@ for (const g in S) {   // centre et rayon de l'œil gauche : la sphère qui pass
   const s = A.map((r, a) => r[4] / r[a]), c = [s[0] / 2, s[1] / 2, s[2] / 2], r = Math.sqrt(s[3] + c[0] ** 2 + c[1] ** 2 + c[2] ** 2); Object.assign(VISAGE[g], { centre: c, rayon: r }); console.log(g, 'œil', c.map((v) => v.toFixed(4)).join(), 'rayon', r.toFixed(4));
 }
 for (const g in S) {   // la base du cou rentre un peu : elle ne perce pas les cols
-  const m = S[g].tete, c = J.corps[g].monde[J.os.findIndex((o) => o.nom === 'neck_01')].slice(12, 15); for (let i = 0; i < m.pos.length; i += 3) { const k = 1 - 0.1 * doux(c[1] + 0.045 - m.pos[i + 1], 0, 0.05); m.pos[i] *= k; m.pos[i + 2] = c[2] + 0.004 + (m.pos[i + 2] - c[2] - 0.004) * k; }
+  const m = S[g].tete, c = J.corps[g].monde[J.os.findIndex((o) => o.nom === 'neck_01')].slice(12, 15); for (let i = 0; i < m.pos.length; i += 3) { const k = 1 - 0.07 * doux(c[1] + 0.03 - m.pos[i + 1], 0, 0.05); m.pos[i] *= k; m.pos[i + 2] = c[2] + 0.004 + (m.pos[i + 2] - c[2] - 0.004) * k - (g === 'homme' ? 0.034 * doux(1.475 - m.pos[i + 1], 0, 0.025) : 0); }   // le bas de la gorge passe derrière la fente de la tunique
 }
 /** Ajoute un os à un sommet de la tête : il prend la part w, les autres se partagent le reste. */
 function tire(m, i, os, w) { let k = 3; for (let c = 0; c < 4; c++) { m.sw[i * 4 + c] *= 1 - w; if (m.sw[i * 4 + c] < m.sw[i * 4 + k]) k = c; } m.si[i * 4 + k] = numero(os); m.sw[i * 4 + k] = w; let s = 0; for (let c = 0; c < 4; c++) s += m.sw[i * 4 + c]; for (let c = 0; c < 4; c++) m.sw[i * 4 + c] /= s; }
@@ -144,29 +146,24 @@ S.objets = {}; for (const n in ARMES) S.objets[n] = ARMES[n].maillage(numero, RE
 
 // Budget de triangles : [héros, figurant]. Un héros en armure complète tient sous 16 000, un figurant sous 5 000.
 const BUDGET = {
-  tete: [2400, 700], yeux: [200, 64], sourcils: [160, 60], cils: [136, 40], 'torse/rodeur': [1400, 380], 'torse/paysan': [1200, 340], 'manches/rodeur': [460, 170], 'manches/paysan': [380, 130], mains: [1040, 240], mitaines: [720, 140], doigts: [520, 140], poignets: [150, 100], brassards: [820, 200], 'pieds/rodeur': [1800, 400], 'pieds/paysan': [1060, 300], 'jambes/rodeur': [759, 210], 'jambes/paysan': [799, 210], capuche: [720, 200],
+  tete: [2400, 700], yeux: [200, 64], sourcils: [160, 60], cils: [136, 40], 'torse/rodeur': [1400, 380], 'torse/paysan': [1200, 340], 'manches/rodeur': [460, 170], 'manches/paysan': [380, 130], mains: [1040, 240], mitaines: [720, 140], doigts: [520, 140], poignets: [150, 100], brassards: [820, 330], 'pieds/rodeur': [1800, 400], 'pieds/paysan': [1060, 300], 'jambes/rodeur': [759, 210], 'jambes/paysan': [799, 210], capuche: [720, 200],
   'cheveux/ras': [600, 160], 'cheveux/raie': [950, 300], 'cheveux/longs': [1360, 340], 'cheveux/tire': [900, 280], 'cheveux/boules': [420, 110], 'cheveux/barbe': [520, 140], 'cheveux/ebouriffes': [1500, 440], 'cheveux/boucles': [1420, 520],
-  'cousu/heaume': [840, 260], 'cousu/casque': [680, 220], 'cousu/chapeau': [700, 230], 'cousu/fourrure': [900, 330], 'cousu/plumes': [860, 330], 'cousu/echarpe': [540, 180], 'cousu/spalieres': [680, 200], 'cousu/gorgerin': [370, 130], 'cousu/cuissots': [560, 190], 'cousu/ceinture/large': [420, 140], 'cousu/revers': [320, 100], 'cousu/tabard': [420, 140], 'cousu/cuirasse': [640, 200], 'cousu/manches/larges': [620, 190], 'cousu/jupe': [780, 230], 'cousu/ceinture/corde': [620, 200], 'cousu/cape/longue': [760, 220], 'cousu/cape/dechiree': [780, 250], 'cousu/cape/courte': [640, 210], 'cousu/cimier': [580, 190], 'cousu/gantelets': [520, 170],
+  'cousu/heaume': [840, 260], 'cousu/casque': [680, 220], 'cousu/chapeau': [700, 230], 'cousu/fourrure': [900, 330], 'cousu/plumes': [860, 330], 'cousu/echarpe': [540, 180], 'cousu/spalieres': [680, 200], 'cousu/gorgerin': [370, 130], 'cousu/cuissots': [560, 190], 'cousu/ceinture/large': [420, 140], 'cousu/revers': [320, 100], 'cousu/tabard': [420, 140], 'cousu/cuirasse': [640, 200], 'cousu/manches/larges': [620, 190], 'cousu/jupe': [780, 230], 'cousu/ceinture/corde': [620, 200], 'cousu/cape/longue': [760, 220], 'cousu/cape/dechiree': [780, 250], 'cousu/cape/courte': [640, 210], 'cousu/cimier': [580, 190], 'cousu/gantelets': [520, 170], 'baton/coudrier': [940, 330], 'bouclier/bois': [840, 330],
 };
-/** La simplification retourne parfois un triangle : on le remet dans le sens de ses voisins, sinon il laisse un trou noir. */
-function redresse(m, T) {
-  T = Array.from(T); const cle = (i) => `${round(m.pos[i * 3] * 2e4)},${round(m.pos[i * 3 + 1] * 2e4)},${round(m.pos[i * 3 + 2] * 2e4)}`, K = Array.from({ length: m.pos.length / 3 }, (_, i) => cle(i));
-  for (let tour = 0; tour < 4; tour++) {
-    const E = new Map(), ajoute = (a, b, k) => E.set(`${a}>${b}`, (E.get(`${a}>${b}`) || 0) + k), n = (a, b) => E.get(`${a}>${b}`) || 0; let faits = 0;
-    for (let i = 0; i < T.length; i += 3) for (let q = 0; q < 3; q++) ajoute(K[T[i + q]], K[T[i + (q + 1) % 3]], 1);
-    for (let i = 0; i < T.length; i += 3) {
-      const [a, b, c] = [T[i], T[i + 1], T[i + 2]], k = [K[a], K[b], K[c]]; if (new Set(k).size < 3) continue; let bien = 0, mal = 0; for (let q = 0; q < 3; q++) { const x = k[q], y = k[(q + 1) % 3]; if (n(y, x)) bien++; else if (n(x, y) > 1) mal++; }
-      if (mal < 2 || bien) continue; for (let q = 0; q < 3; q++) { ajoute(k[q], k[(q + 1) % 3], -1); ajoute(k[(q + 1) % 3], k[q], 1); } T[i + 1] = c; T[i + 2] = b; faits++;
-    }
-    redresse.n = (redresse.n || 0) + faits; if (!faits) break;
-  }
-  return Uint32Array.from(T);
+/** Version légère : sans les morceaux plus petits que « part » de la surface, coutures de l'image respectées tant que c'est possible. */
+function leger(m, but, part) {
+  const T = m.tri, cle = (i) => `${round(m.pos[i * 3] * 2e4)},${round(m.pos[i * 3 + 1] * 2e4)},${round(m.pos[i * 3 + 2] * 2e4)}`, pere = new Map(), chef = (a) => { while (pere.get(a) !== a) a = pere.get(a); return a; }, K = Array.from({ length: m.pos.length / 3 }, (_, i) => cle(i)); for (const k of K) pere.set(k, k);
+  for (let i = 0; i < T.length; i += 3) for (const q of [1, 2]) pere.set(chef(K[T[i]]), chef(K[T[i + q]]));
+  const aire = new Map(); let total = 0; const A = (i) => { const p = (k) => m.pos.subarray(T[i + k] * 3, T[i + k] * 3 + 3), [a, b, c] = [p(0), p(1), p(2)], u = [0, 1, 2].map((k) => b[k] - a[k]), v = [0, 1, 2].map((k) => c[k] - a[k]); return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; };
+  for (let i = 0; i < T.length; i += 3) { const k = chef(K[T[i]]), a = A(i); aire.set(k, (aire.get(k) || 0) + a); total += a; }
+  const tri = []; for (let i = 0; i < T.length; i += 3) if (aire.get(chef(K[T[i]])) >= part * total) tri.push(T[i], T[i + 1], T[i + 2]);
+  const q = { ...m, tri: Uint32Array.from(tri) }, propre = simplifie(q, but, { bords: 0, uv: 1, normale: 0.35 }); return propre.length / 3 <= but * 1.12 ? propre : simplifie(q, but, { bords: null, uv: 1.6, normale: 0.3 });
 }
 for (const g in S) for (const n in S[g]) {
   const m = S[g][n], nt = m.tri.length / 3, [grand, petit] = BUDGET[n] || (g === 'objets' ? [840, 230] : [nt, nt > 200 ? nt * 0.34 : nt]), o = /^(cousu|cheveux\/(eb|bo|qu|tr))/.test(n) || g === 'objets' ? { bords: null, uv: 0.25, normale: 0.3 } : { bords: true };
-  const t2 = m.tri2 && m.tri2.length / 3 <= petit * 1.05 ? m.tri2 : simplifie(m, petit, { ...o, bords: null }); m.tri = redresse(m, simplifie(m, grand, o)); m.tri2 = redresse(m, t2);
+  // le figurant perd d'abord les boucles et les lacets de ces pièces-là : mieux vaut peu de choses bien faites
+  const t2 = m.tri2 && m.tri2.length / 3 <= petit * 1.05 ? m.tri2 : leger(m, petit, { brassards: 0.03, 'torse/rodeur': 0.012 }[n] || 0); m.tri = simplifie(m, grand, o); m.tri2 = t2;
 }
-console.log('triangles remis à l’endroit :', redresse.n);
 
 // Pièces en paire : une seule moitié est gardée (la droite), l'autre est son reflet, fait à la lecture.
 const PAIRES = /^(mains|doigts|mitaines|poignets|brassards|manches\/|pieds\/|gants|cheveux\/boules|cousu\/(spalieres|epaules|gantelets|cuissots|revers|manches))/;

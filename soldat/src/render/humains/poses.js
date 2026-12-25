@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), SUITE = { pelvis: 'spine_01', spine_01: 'spine_02', spine_02: 'spine_03', spine_03: 'neck_01', neck_01: 'Head' };
 for (const s of 'lr') Object.assign(SUITE, { [`clavicle_${s}`]: `upperarm_${s}`, [`upperarm_${s}`]: `lowerarm_${s}`, [`lowerarm_${s}`]: `hand_${s}`, [`thigh_${s}`]: `calf_${s}`, [`calf_${s}`]: `foot_${s}`, [`foot_${s}`]: `ball_${s}` });
-const _b = new THREE.Matrix4(), _x = V(), _y = V(), _z = V(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _d = V();
+const _b = new THREE.Matrix4(), _x = V(), _y = V(), _z = V(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _d = V();
 const repere = (d, u, q) => { _z.copy(d).normalize(); _x.copy(u).cross(_z).normalize(); _y.copy(_z).cross(_x); return q.setFromRotationMatrix(_b.makeBasis(_x, _y, _z)); };
 /**
  * Oriente un os dans les axes du personnage : direction voulue, et vers où regarde son « avant » (genou, pouce, poitrine ; dessus du pied).
@@ -27,7 +27,7 @@ export const POSES = {
     vide: [...DROIT, ...PENDANT.l, ...PENDANT.r],
     epee: [...DROIT, ['upperarm_l', [0.55, -1, 0.1], [0.2, 0.2, 1]], ['lowerarm_l', [-0.5, -0.32, 0.72], [0.15, 1, 0.3]], ['hand_l', [-0.55, -0.26, 0.7], [0.15, 1, 0.3]], ['upperarm_r', [-0.5, -1, -0.1], [-0.25, 0, 1]], ['lowerarm_r', [-0.3, -0.9, 0.3], [-0.1, 0.3, 1]], ['hand_r', [-0.22, -0.95, -0.12], [-0.28, -0.1, 1]]],
     arc: [...DROIT, ['upperarm_l', [0.44, -1, 0.05], [0.2, 0, 1]], ['lowerarm_l', [0.12, -0.7, 0.62], [-0.1, 0.8, 0.5]], ['hand_l', [0.08, -0.62, 0.68], [-0.25, 0.85, 0.5]], ...PENDANT.r],
-    baton: [...DROIT, ...PENDANT.l, ['upperarm_r', [-0.5, -0.9, 0.2], [0, 0.2, 1]], ['lowerarm_r', [-0.22, 0.05, 1], [0, 1, 0]], ['hand_r', [-0.12, 0.02, 1], [0.02, 1, 0.06]]],
+    baton: [...DROIT, ...PENDANT.l, ['upperarm_r', [-0.62, -1, 0.05], [0, 0.2, 1]], ['lowerarm_r', [-0.42, -0.46, 0.85], [0, 1, 0.5]], ['hand_r', [-0.3, -0.05, 1], [0.03, 1, 0.05]]],
   },
   garde: {
     vide: [...FENTE, ['upperarm_l', [0.4, -0.85, 0.35], [0, 0.4, 1]], ['lowerarm_l', [-0.2, 0.25, 0.95], [0.1, 1, 0]], ['hand_l', [-0.2, 0.3, 0.9], [0.1, 1, 0]], ['upperarm_r', [-0.5, -0.85, -0.05], [0, 0.4, 1]], ['lowerarm_r', [0.1, 0.35, 0.9], [0.1, 1, 0]], ['hand_r', [0.1, 0.4, 0.9], [0.1, 1, 0]]],
@@ -42,6 +42,9 @@ export function pose(corps, nom = 'repos') {
   corps.remet(); const f = corps.arme ? corps.arme.famille : corps.bouclier ? 'epee' : 'vide';
   for (const [n, d, u] of POSES[nom][f]) oriente(corps, n, _u.set(...d), _w.set(...u));
   corps.serre('r', corps.arme && corps.arme.main === 'r' ? 1 : nom === 'garde' && f !== 'arc' ? 0.8 : f === 'arc' && nom === 'garde' ? 0.75 : 0.25); corps.serre('l', corps.bouclier || (corps.arme && corps.arme.main === 'l') ? 1 : 0.2);
+  // la cape tombe droit, tournée comme le dos
+  _q3.identity(); for (let p = corps.os.spine_03; p && p.isBone; p = p.parent) _q3.premultiply(p.quaternion); _q3.multiply(_q2.copy(corps.repos.spine_03.q).invert()); const a = 2 * Math.atan2(_q3.y, _q3.w); _q1.setFromAxisAngle(HAUT, a);
+  _q2.identity(); for (let p = corps.os.spine_03; p && p.isBone; p = p.parent) _q2.premultiply(p.quaternion); _q2.invert().multiply(_q1); for (let i = 0; i < 3; i++) corps.os[`cape${i}1`].quaternion.slerp(_q2, 0.85);
   corps.group.updateMatrixWorld(true); let bas = 9; _u.setFromMatrixPosition(corps.group.matrixWorld); for (const s of ['l', 'r']) { bas = Math.min(bas, _m.setFromMatrixPosition(corps.os[`ball_${s}`].matrixWorld).y - _u.y - corps.repos[`ball_${s}`].p.y, _m.setFromMatrixPosition(corps.os[`foot_${s}`].matrixWorld).y - _u.y - corps.repos[`foot_${s}`].p.y); }
   corps.os.pelvis.position.y -= bas / corps.group.getWorldScale(_m).y; corps.group.updateMatrixWorld(true);
 }

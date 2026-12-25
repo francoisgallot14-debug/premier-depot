@@ -2,7 +2,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { ACCESSOIRES, ORDRE_ZONES, ZONES } from '../src/core/zones.js';
-import { createMap, facteurSol, EAU } from '../src/core/map.js';
+import { collide, createMap, facteurSol, EAU } from '../src/core/map.js';
 import { BESTIAIRE, charge, createGame, sauve, update } from '../src/core/index.js';
 import { MONDE, changeZone, dialogue, exporteMonde, interactionProche, interagit, lieuSur } from '../src/core/monde.js';
 import { prendQuete, QUETES, ORDRE_QUETES } from '../src/core/quetes.js';
@@ -64,6 +64,10 @@ describe('les trois zones', () => {
       assert.ok(a <= b && a >= z.niveaux[0] && b <= z.niveaux[1], `${m.espece} : niveaux ${a} à ${b} hors de la zone`);
       assert.ok(BESTIAIRE[m.espece], `espèce inconnue : ${m.espece}`);
     }
+  });
+
+  test('un chef se bat seul : aucun groupe à moins de 28 m, car les autres reviennent plus vite qu’il ne tombe', () => {
+    for (const Z of Object.values(ZONES)) for (const c of Z.meutes) if (c.rang === 'chef') for (const m of Z.meutes) if (m !== c) assert.ok(loin(m, c) >= 28, `${c.espece} : ${m.espece} à ${loin(m, c).toFixed(0)} m`);
   });
 
   test('plus on s’éloigne du refuge, plus c’est dur', () => {
@@ -160,6 +164,15 @@ describe('le bouton d’action', () => {
     assert.equal(va(s, pres(s, l)).filter((e) => e.type === 'decouverte').length, 0);
   });
 
+  test('une bête unique s’annonce une fois, et de nouveau quand elle revient', () => {
+    const s = createGame({ seed: 7 }), b = s.mobs.find((m) => m.nom === 'La Borgne'), l = { x: b.x - 24, z: b.z };
+    s.mobs = s.mobs.filter((m) => m === b);
+    const n = (t) => va(s, l, t).filter((e) => e.type === 'rare').length;
+    assert.equal(n(0.5), 1); assert.equal(n(2), 0);
+    b.mode = 'dead'; n(0.5); b.mode = 'idle';
+    assert.equal(n(0.5), 1);
+  });
+
   test('une page du carnet attend toujours, un objet de quête seulement si on l’a demandé', () => {
     const s = partie(), page = s.objetsSol.find((o) => o.page);
     assert.ok(!s.objetsSol.some((o) => o.objet === 'buche'));
@@ -207,7 +220,7 @@ describe('les portes et les Veilleuses', () => {
     va(s, tour);
     assert.equal(interactionProche(s), null, 'pas avant que Tancrède l’ait demandé');
     assert.ok(prendQuete(s, 'f9').ok);
-    s.quetes.encours.f9.compte = [4, 1, 0]; s.monde.change = true;
+    s.quetes.encours.f9.compte = [6, 1, 0]; s.monde.change = true;
     s.hero.hp = 20;
     devant(s, tour, 'veilleuse');
     interagit(s);
@@ -222,6 +235,48 @@ describe('les portes et les Veilleuses', () => {
     assert.equal(devant(s, tour, 'veilleuse').action, 'Se réchauffer');
     interagit(s);
     assert.equal(s.hero.hp, s.hero.maxHp);
+  });
+
+  test('derrière une barrière des cols, on est ramené : personne ne reste enfermé', () => {
+    const s = partie({ zone: 'cols' }), nav = navDe(s.map), d = nav.vers(s.hero.x, s.hero.z, 3);
+    let fermes = 0, injustes = 0, oublis = 0;
+    for (let x = -80; x <= 80; x += 2) for (let z = -80; z <= 80; z += 2) {
+      const c = nav.pres(x, z, 0.8);
+      if (c < 0 || Math.hypot(x, z) > 82) continue;
+      if (d[c] === Infinity && !s.map.ouvert(x, z)) fermes++;
+      if (d[c] < Infinity && !s.map.ouvert(x, z)) injustes++;       // on y va à pied : y ramener le héros serait un bug
+      if (d[c] === Infinity && s.map.ouvert(x, z)) oublis++;
+    }
+    assert.ok(fermes > 20 && oublis < 4, `${fermes} endroits fermés, ${oublis} oubliés`);
+    assert.equal(injustes, 0);
+    va(s, { x: -56, z: 14 });
+    const poche = { x: 30, z: 20 };
+    assert.ok(!s.map.ouvert(poche.x, poche.z));
+    assert.ok(va(s, poche).some((e) => e.type === 'ramene'));
+    assert.ok(loin(s.hero, { x: -56, z: 14 }) < 1);
+  });
+
+  test('un monstre qui rentre chez lui finit toujours par y arriver, même arrêté par un mur', () => {
+    for (const zone in ZONES) {
+      const s = createGame({ seed: 7, zone, veilleuses: ORDRE_ZONES });
+      assert.ok(s.mobs.length > 15);
+      for (const w of s.mobs) {
+        const p = collide(s.map, { x: w.homeX + w.trace.laisse * 0.8, z: w.homeZ + 8 }, w.rayon);
+        Object.assign(w, { x: p.x, z: p.z, mode: 'return' });
+      }
+      va(s, ZONES[zone].refuge, 32);
+      assert.deepEqual(s.mobs.filter((w) => w.mode === 'return').map((w) => w.nom), [], zone);
+    }
+  });
+
+  test('un chef vaincu avant qu’on nous le demande revient dès que la quête est prise', () => {
+    const s = createGame({ seed: 7, niveau: 5, quetes: { faites: ['f1', 'f2', 'f3', 'f4'] } }), chef = s.mobs.find((w) => w.espece === 'chef_brigand');
+    Object.assign(chef, { mode: 'dead', hp: 0, deadT: 3 });
+    va(s, ZONES.foret.refuge, 1);
+    assert.equal(chef.mode, 'dead');
+    assert.ok(prendQuete(s, 'f5').ok);
+    va(s, ZONES.foret.refuge, 1);
+    assert.notEqual(chef.mode, 'dead');
   });
 
   test('changer de zone n’emporte ni monstre, ni flèche ; le butin laissé attend', () => {

@@ -1,0 +1,98 @@
+// La cape : trois colonnes de points qui tombent, traînent dans l'air et butent sur le corps. Elles font tourner les 12 os cape{i}{j}.
+import * as THREE from 'three';
+
+const C = 3, R = 5, n = C * R, DT = 1 / 75, id = (i, j) => (j * C + i) * 3;
+const V = () => new THREE.Vector3(), Qn = () => new THREE.Quaternion();
+/** Le corps vu par la cape : [os, x, y, z (depuis l'os, axes du personnage), rayon]. */
+const BOULES = [['spine_03', 0, 0.02, 0.03, 0.2], ['spine_01', 0, 0.02, 0.03, 0.185], ['pelvis', 0, 0, 0.05, 0.2], ['pelvis', 0, -0.13, 0.04, 0.2], ['clavicle', 0.13, 0, -0.06, 0.1], ['thigh', 0, -0.2, 0.02, 0.115], ['thigh', 0, -0.4, 0.01, 0.1], ['calf', 0, -0.15, -0.01, 0.1], ['calf', 0, -0.36, -0.04, 0.095], ['upperarm', 0.13, 0, 0, 0.075]];
+
+export function createCape(corps, pantin) {
+  const { os, repos, group } = corps, pos = new Float64Array(n * 3), old = new Float64Array(n * 3), rest = new Float64Array(n * 3), from = new Float64Array(C * 3), to = new Float64Array(C * 3);
+  const v = V(), w = V(), t1 = V(), t2 = V(), nn = V(), M = new THREE.Matrix4(), q = Qn(), gq = Qn(), par = Qn(), liens = [], bones = [], restQ = [];
+  const boules = BOULES.flatMap(([b, x, y, z, r]) => (os[b] ? [[b, x, y, z, r]] : [[`${b}_l`, x, y, z, r], [`${b}_r`, -x, y, z, r]])).map(([b, x, y, z, r]) => ({ t: pantin.T[b], local: new THREE.Vector3(x, y, z), r, p: V() }));
+  const get = (arr, k, out) => out.set(arr[k], arr[k + 1], arr[k + 2]);
+  for (let j = 1; j < R; j++) for (let i = 0; i < C; i++) { bones.push(os[`cape${i}${j}`]); restQ.push(Qn()); }
+  /** Repère du morceau de cape qui part du point (i, j − 1) vers (i, j). */
+  function repere(arr, i, j, out) {
+    get(arr, id(Math.max(0, i - 1), j), t1).sub(get(arr, id(Math.min(C - 1, i + 1), j), v)); get(arr, id(i, j - 1), t2).sub(get(arr, id(i, j), v)).normalize();
+    nn.crossVectors(t1, t2).normalize(); t1.crossVectors(t2, nn);
+    return out.setFromRotationMatrix(M.makeBasis(t1, t2, nn));
+  }
+  let hPrev = DT, temps = 0, ondeT = 0, ventX = 0, ventZ = 0, px = 0, pz = 0, echelle = 1;
+  const api = {
+    prete: false, porte: false,
+    /** Après habille() : la cape au repos de ce corps, et y en a-t-il une ? */
+    mesure(porte) {
+      api.porte = porte; api.prete = false; liens.length = 0;
+      for (let i = 0; i < C; i++) { for (let j = 0; j < R - 1; j++) repos[`cape${i}${j + 1}`].p.toArray(rest, id(i, j)); get(rest, id(i, R - 2), v).sub(get(rest, id(i, R - 3), w)).multiplyScalar(0.7).add(get(rest, id(i, R - 2), w)).toArray(rest, id(i, R - 1)); }
+      for (let j = 1, k = 0; j < R; j++) for (let i = 0; i < C; i++, k++) repere(rest, i, j, restQ[k]).invert();
+      const lie = (a, b, k) => liens.push(a, b, get(rest, a, v).distanceTo(get(rest, b, w)), k);
+      for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) { if (j) lie(id(i, j - 1), id(i, j), 1); if (i && j) { lie(id(i - 1, j), id(i, j), 0.6); lie(id(i - 1, j - 1), id(i, j), 0.35); lie(id(i, j - 1), id(i - 1, j), 0.35); } if (j > 1) lie(id(i, j - 2), id(i, j), 0.12); if (i === 2 && j) lie(id(0, j), id(2, j), 0.3); }
+      if (!porte) for (const b of bones) { b.quaternion.copy(repos[b.name].lq); b.matrix.compose(b.position, b.quaternion, b.scale); }
+    },
+    /** (vx, vz) : sa vitesse dans le monde ; sol : hauteur du sol sous lui. */
+    update(dt, sol, vx, vz) {
+      const dos = pantin.T.spine_03; echelle = group.scale.x; gq.setFromEuler(group.rotation);
+      if (!api.porte) { ecrit(dos); return; }
+      temps += dt;
+      const monde = (t, l, out) => out.copy(l).applyQuaternion(t.D).add(t.p).multiplyScalar(echelle).applyQuaternion(gq).add(group.position);
+      const ancre = (k, out) => monde(dos, get(rest, k, v).sub(repos.spine_03.p), out);
+      for (let i = 0; i < C; i++) ancre(id(i, 0), w).toArray(to, i * 3);
+      for (const b of boules) monde(b.t, b.local, b.p);
+      if (!api.prete) { for (let k = 0; k < n; k++) ancre(k * 3, w).toArray(pos, k * 3); old.set(pos); from.set(to); api.prete = true; ventX = ventZ = 0; px = group.position.x; pz = group.position.z; }
+      if (dt > 1e-5) {
+        // la cape voyage avec lui ; sa vitesse devient un vent contraire, plafonné : jamais de tissu étiré
+        const mx = group.position.x - px, mz = group.position.z - pz, vit = Math.hypot(vx, vz), f = vit > 9 ? 9 / vit : 1, k = 1 - Math.exp(-dt * 12);
+        px += mx; pz += mz;
+        for (let p = 0; p < n * 3; p += 3) { pos[p] += mx; old[p] += mx; pos[p + 2] += mz; old[p + 2] += mz; }
+        for (let p = 0; p < C * 3; p += 3) { from[p] += mx; from[p + 2] += mz; }
+        ventX += (-vx * f - ventX) * k; ventZ += (-vz * f - ventZ) * k;
+        const pas = Math.min(6, Math.ceil(dt / DT - 1e-3)), h = Math.min(dt, 0.1) / pas;
+        for (let s = 1; s <= pas; s++) { avance(s / pas, sol, h, dos); hPrev = h; }
+        from.set(to);
+      }
+      ecrit(dos);
+    },
+  };
+
+  const E = V(), haut = V(), avant = V();
+  function avance(k, sol, h, dos) {
+    for (let i = 0; i < C * 3; i++) { pos[i] = from[i] + (to[i] - from[i]) * k; old[i] = pos[i]; }
+    const force = Math.hypot(ventX, ventZ), air = 2.6; ondeT += h * (6.5 + force * 0.8);
+    haut.set(0, 1, 0).applyQuaternion(dos.D).applyQuaternion(gq); avant.set(0, 0, 1).applyQuaternion(dos.D).applyQuaternion(gq); E.copy(dos.p).multiplyScalar(echelle).applyQuaternion(gq).add(group.position);
+    const brise = Math.sin(temps * 1.7) * 0.3 + 0.2;
+    for (let j = 1; j < R; j++) for (let i = 0; i < C; i++) {
+      const p = id(i, j), sx = (pos[p] - old[p]) / hPrev, sy = (pos[p + 1] - old[p + 1]) / hPrev, sz = (pos[p + 2] - old[p + 2]) / hPrev, onde = force * Math.sin(ondeT - j * 1.35 + i * 1.1) * (j / R);
+      old[p] = pos[p]; old[p + 1] = pos[p + 1]; old[p + 2] = pos[p + 2];
+      pos[p] += (sx + (ventX + brise - sx) * air * h) * h;
+      pos[p + 1] += (sy + (-9.8 + force * 0.55 - sy * air + onde * 1.9) * h) * h;
+      pos[p + 2] += (sz + (ventZ + brise * 0.6 - sz) * air * h) * h;
+    }
+    for (let it = 0; it < 3; it++) {
+      for (let l = 0; l < liens.length; l += 4) {
+        const a = liens[l], b = liens[l + 1], len = liens[l + 2] * echelle, dx = pos[b] - pos[a], dy = pos[b + 1] - pos[a + 1], dz = pos[b + 2] - pos[a + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, wa = a < C * 3 ? 0 : 1, f = ((d - len) / d) * liens[l + 3] / (wa + 1);
+        if (wa) { pos[a] += dx * f; pos[a + 1] += dy * f; pos[a + 2] += dz * f; }
+        pos[b] -= dx * f; pos[b + 1] -= dy * f; pos[b + 2] -= dz * f;
+      }
+      for (let p = C * 3; p < n * 3; p += 3) {
+        for (let l = 0; l < boules.length; l++) { const o = boules[l], r = o.r * echelle, dx = pos[p] - o.p.x, dy = pos[p + 1] - o.p.y, dz = pos[p + 2] - o.p.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 < r * r && d2 > 1e-8) { const f = r / Math.sqrt(d2); pos[p] = o.p.x + dx * f; pos[p + 1] = o.p.y + dy * f; pos[p + 2] = o.p.z + dz * f; } }
+        if (pos[p + 1] < sol + 0.03) { pos[p + 1] = sol + 0.03; old[p] += (pos[p] - old[p]) * 0.6; old[p + 2] += (pos[p + 2] - old[p + 2]) * 0.6; }
+        // elle reste derrière lui et sous ses épaules : jamais retournée par-dessus la tête
+        const x = pos[p] - E.x, y = pos[p + 1] - E.y, z = pos[p + 2] - E.z, monte = x * haut.x + y * haut.y + z * haut.z - (0.02 - 0.05 * Math.floor(p / (C * 3))) * echelle, devant = x * avant.x + y * avant.y + z * avant.z + 0.1 * echelle;
+        if (monte > 0) { pos[p] -= haut.x * monte; pos[p + 1] -= haut.y * monte; pos[p + 2] -= haut.z * monte; }
+        if (devant > 0) { pos[p] -= avant.x * devant; pos[p + 1] -= avant.y * devant; pos[p + 2] -= avant.z * devant; }
+      }
+    }
+  }
+  /** Points du monde → rotations des os, de haut en bas. */
+  function ecrit(dos) {
+    const inv = q1.copy(gq).invert();
+    for (let j = 1, k = 0; j < R; j++) for (let i = 0; i < C; i++, k++) {
+      const b = bones[k];
+      if (api.porte) { repere(pos, i, j, q).multiply(restQ[k]).premultiply(inv); if (j === 1) par.copy(dos.D).multiply(repos.spine_03.q); else par.copy(tours[k - C]); tours[k].copy(q); b.quaternion.copy(par.invert()).multiply(q); b.matrix.compose(b.position, b.quaternion, b.scale); }
+      b.matrixWorld.multiplyMatrices(b.parent.matrixWorld, b.matrix);
+    }
+  }
+  const q1 = Qn(), tours = bones.map(() => Qn());
+  return api;
+}

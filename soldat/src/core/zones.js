@@ -83,14 +83,14 @@ export const ZONES = {
     ],
     meutes: [
       // tout près : une bête à la fois
-      { x: 4, z: 23, r: 6, n: 1, espece: 'loup', niveaux: [1, 1] },
+      { x: 9.5, z: 28.5, r: 6, n: 1, espece: 'loup', niveaux: [1, 1] },
       { x: -25, z: 11, r: 6, n: 2, espece: 'renard', niveaux: [1, 1] },
       { x: -14, z: -25, r: 6, n: 1, espece: 'loup', niveaux: [1, 2] },
       { x: 27, z: 5, r: 6.5, n: 3, espece: 'renard', niveaux: [1, 2] },
       { x: 18, z: -27, r: 6.5, n: 2, espece: 'loup', niveaux: [2, 2] },
       // à mi-chemin
       { x: -40, z: -8, r: 6.5, n: 2, espece: 'loup', niveaux: [2, 3] },
-      { x: 15, z: 43, r: 7.5, n: 2, espece: 'loup', niveaux: [3, 3] },
+      { x: 25, z: 49, r: 7.5, n: 2, espece: 'loup', niveaux: [3, 3] },
       { x: -29, z: 37, r: 7.5, n: 2, espece: 'cerf', niveaux: [3, 3] },
       { x: 60, z: 25, r: 7, n: 2, espece: 'brigand', niveaux: [2, 3] },
       { x: 36, z: -47, r: 6, n: 1, espece: 'brigand', niveaux: [2, 2], groupe: 'reserve' },
@@ -102,7 +102,7 @@ export const ZONES = {
       { x: 66, z: -32, r: 4, n: 1, espece: 'brigand_archer', niveaux: [3, 4] },
       { x: 68, z: -20, r: 5, n: 1, espece: 'chef_brigand', niveaux: [4, 4], rang: 'elite' },
       { x: 50, z: 55, r: 6.5, n: 1, espece: 'loup', niveaux: [5, 5], rang: 'elite', nom: 'La Borgne' },
-      { x: -53, z: -23, r: 6, n: 3, espece: 'loup', niveaux: [4, 4] },
+      { x: -72, z: -6, r: 6, n: 3, espece: 'loup', niveaux: [4, 4] },
       { x: -66, z: -39, r: 7, n: 1, espece: 'croc_gris', niveaux: [5, 5], rang: 'chef' },
     ],
     largeurSentier: 1.5,
@@ -182,7 +182,7 @@ export const ZONES = {
       pose('feu_camp', -5, 4.6, 0, 1.1), pose('tronc_mort', -7.4, 6.4, 0.9, 0.7), pose('tronc_mort', -3.8, 9.2, 0.2, 0.7),
       pose('tente', -9.2, -1.2, E + 0.3), pose('tente', -8.6, -6.2, E - 0.5), pose('tente', -1.2, -9.6, S + 0.2, 0.95),
       pose('caisse', -5.6, -5.8, 0.4), pose('banniere', -4.9, -2.2, E),
-      pose('etal', 9, -1.4, O + 0.15), pose('tonneau', 9.6, 1), pose('tonneau', 10.4, 0.3, 1, 0.9), pose('caisse', 10, -3.8, 0.3),
+      pose('etal', 9, -1.4, O + 0.15), pose('tonneau', 9.4, 2.4), pose('tonneau', 10.3, 2.9, 1, 0.9), pose('caisse', 10, -3.8, 0.3),
       pose('puits', 6.2, -7.6), pose('charrette', 9.2, 4.6, 2.5), pose('panneau', 4.9, 6.6, N + 0.6), pose('lanterne', 1.8, 11.2),
       ...arc('palissade', 0, 0, 13.4, 0.42, 1.36, 5), ...arc('palissade', 0, 0, 13.4, -0.98, -0.18, 5),
       ...arc('palissade', 0, 0, 13.4, -2.48, -1.5, 5), ...arc('palissade', 0, 0, 13.4, 2.76, 3.24, 3),
@@ -256,8 +256,8 @@ export const ZONES = {
       { x: -58, z: 41, r: 7.5, n: 2, espece: 'spectre', niveaux: [8, 9] },
       { x: 0, z: 31, r: 4, n: 2, espece: 'spectre', niveaux: [8, 9] },
       { x: -44, z: 56, r: 6, n: 2, espece: 'spectre', niveaux: [8, 9] },
-      { x: -24, z: 65, r: 6.5, n: 2, espece: 'noye', niveaux: [8, 9] },
-      { x: 24, z: 63, r: 6, n: 2, espece: 'champignon', niveaux: [8, 8] },
+      { x: -27, z: 65, r: 6.5, n: 2, espece: 'noye', niveaux: [8, 9] },
+      { x: 31, z: 58, r: 6, n: 2, espece: 'champignon', niveaux: [8, 8] },
       { x: 74, z: -10, r: 5, n: 1, espece: 'noye', niveaux: [9, 9], rang: 'elite', nom: 'Le Sonneur' },
       { x: 3, z: 69, r: 7, n: 1, espece: 'roi_vesse', niveaux: [10, 10], rang: 'chef' },
     ],
@@ -413,19 +413,20 @@ export const ZONES = {
       { x: -44, z: -34, r: 7, n: 2, espece: 'cerf_givre', niveaux: [11, 11] },
       { x: -4, z: 37, r: 6, n: 2, espece: 'cerf_givre', niveaux: [11, 12] },
       { x: -9, z: 2, r: 6.5, n: 3, espece: 'loup_blanc', niveaux: [11, 12] },
-      { x: -20, z: 58, r: 7.5, n: 2, espece: 'yeti', niveaux: [11, 12] },
-      { x: 4, z: 61, r: 7, n: 2, espece: 'yeti', niveaux: [12, 13] },
+      // les yétis vivent seuls, chacun son coin de lac : deux à la fois, c'est trop
+      { x: -28, z: 50, r: 5, n: 1, espece: 'yeti', niveaux: [11, 11] },
+      { x: -13, z: 57, r: 5, n: 1, espece: 'yeti', niveaux: [11, 12] },
+      { x: -1, z: 65, r: 5, n: 1, espece: 'yeti', niveaux: [12, 12] },
+      { x: 11, z: 58, r: 5, n: 1, espece: 'yeti', niveaux: [12, 13] },
       { x: -18, z: -49, r: 6.5, n: 3, espece: 'squelette_guerrier', niveaux: [12, 13] },
       { x: 12, z: -7, r: 6, n: 2, espece: 'garde_dechu', niveaux: [12, 13], groupe: 'route' },
       { x: 17, z: -12, r: 4, n: 1, espece: 'tireur_dechu', niveaux: [12, 13], groupe: 'route' },
       { x: 8, z: -58, r: 6, n: 2, espece: 'garde_dechu', niveaux: [12, 13], groupe: 'veille' },
       { x: 14, z: -55, r: 5, n: 1, espece: 'tireur_dechu', niveaux: [13, 13], groupe: 'veille' },
-      { x: 32, z: -53, r: 6.5, n: 3, espece: 'crane_errant', niveaux: [13, 14] },
+      { x: 30, z: -55, r: 6, n: 3, espece: 'crane_errant', niveaux: [13, 14] },
       { x: 29, z: 63, r: 6.5, n: 3, espece: 'squelette_guerrier', niveaux: [13, 14] },
       { x: -34, z: -69, r: 6, n: 1, espece: 'yeti', niveaux: [13, 13], rang: 'elite', nom: 'Vieux-Blanc' },
       { x: 55, z: 43, r: 8, n: 1, espece: 'vouivre', niveaux: [14, 14], rang: 'chef' },
-      { x: 62, z: 24, r: 5, n: 2, espece: 'crane_errant', niveaux: [14, 14] },
-      { x: 33, z: -24, r: 4.5, n: 2, espece: 'garde_dechu', niveaux: [13, 14], groupe: 'porte' },
       { x: 49, z: -29, r: 7, n: 1, espece: 'capitaine', niveaux: [15, 15], rang: 'chef' },
     ],
     largeurSentier: 1.6,
@@ -462,12 +463,12 @@ export const ZONES = {
       [[-45, -4], [-34, -12], [-22, -16], [-10, -22], [-4, -26]],                           // entre la vallée du nord et la vieille route…
       [[5, -31], [16, -35], [27, -38], [34, -38]],                                          // …ouverte par la Faille
       [[-42, 24], [-32, 25], [-22, 23], [-12, 25]],                                         // entre la vieille route et la vallée du sud…
-      [[0, 24], [12, 20], [24, 12], [33, 0], [42, -10], [48, -14]],                         // …ouverte par le Pas du Chamois
-      [[0, 24], [14, 38], [30, 44], [42, 36], [50, 20], [52, 4], [48, -14]],                // le Mont Grelot, au milieu : on en fait le tour
+      [[0, 24], [12, 20], [24, 12], [33, 0], [45, -9]],                                      // …ouverte par le Pas du Chamois
+      [[0, 24], [14, 38], [29, 43], [39, 33], [48, 18], [50, 3], [45, -9]],                  // le Mont Grelot, au milieu : on en fait le tour
       [[-30, -52], [-22, -60], [-14, -72], [-10, -84]],                                     // la Combe oubliée, bien cachée
       [[-87, -1], [-76, -2], [-68, 0], [-65, -14], [-62, -30], [-60, -46], [-55, -58], [-60, -66]],
       [[-83, 28], [-68, 26], [-62, 36], [-54, 48], [-42, 56], [-37, 66], [-41, 78]],
-      [[17, 86], [20, 74], [40, 68], [56, 58], [66, 50], [72, 38], [75, 28], [74, 18], [75, 2], [70, -14], [62, -28], [62, -38], [54, -52], [40, -62], [22, -65], [19, -76], [21, -86]],
+      [[17, 86], [20, 74], [42, 70], [57, 62], [68, 51], [74, 39], [76, 28], [75, 18], [75, 2], [73, -14], [69, -27], [68, -39], [58, -54], [41, -64], [22, -65], [19, -76], [21, -86]],
     ],
     lieux: [
       { id: 'arche_vent', nom: 'L’Arche du vent', x: -9, z: 1.4, r: 8, genre: 'arche' },
@@ -475,7 +476,7 @@ export const ZONES = {
       { id: 'lac_gele', nom: 'Le Lac dormant', x: -21, z: 62, r: 10, genre: 'eau' },
       { id: 'combe', nom: 'La Combe oubliée', x: -35, z: -69, r: 9, genre: 'cache' },
       { id: 'nid', nom: 'Le nid de la Vouivre', x: 56, z: 43, r: 10, genre: 'nid' },
-      { id: 'fort', nom: 'Le fort du Guet', x: 49, z: -30, r: 11, genre: 'fort' },
+      { id: 'fort', nom: 'Le fort du Guet', x: 49, z: -30, r: 15, genre: 'fort' },
       { id: 'tour_givrelune', nom: 'La Veilleuse de Givrelune', x: 64, z: 1, r: 9, genre: 'veilleuse' },
     ],
     passages: [
@@ -505,7 +506,7 @@ export const ZONES = {
       { id: 'cols_glace', x: -30.6, z: 67.6 },               // de l'autre côté du lac dormant
       { id: 'cols_chamois', x: -3.6, z: 34 },                // dans le Pas du Chamois
       { id: 'cols_faille', x: 1.6, z: -25.4 },               // dans la Faille
-      { id: 'cols_caserne', x: 56, z: -38 },                 // la caserne effondrée du fort
+      { id: 'cols_caserne', x: 59.5, z: -40.5 },                 // la caserne effondrée du fort
       { id: 'cols_oeufs', x: 63.4, z: 40 },                  // derrière le nid
       { id: 'cols_tombe', x: -22.4, z: -56.4 },              // la tombe sans nom
       { id: 'cols_veilleuse', x: 69.4, z: -5.4 },            // au pied de la dernière tour
@@ -535,12 +536,12 @@ export const ZONES = {
       pose('cristal', -50.4, 47.4, 0.3, 0.8), pose('tombe', -9.4, 34.6, 0.5, 0.8), pose('pierre_levee', -9.6, 29.4, 0.5, 0.8), pose('pierre_levee', -3.4, 27.4, 1.3, 0.75),
       // ───── La montée du sud et le nid
       pose('colonne', 26.6, 67, 0), pose('colonne_brisee', 33.4, 67, 0.5), pose('statue', 24, 60, 0.6), pose('os', 50.6, 47, 0.5, 1.5), pose('os', 59, 38.6, 1.4, 1.4), pose('os', 60.4, 48.6, 2.4, 1.3),
-      pose('tronc_mort', 62, 44.6, 0.9, 1.1), pose('tronc_mort', 58.2, 49, -0.4, 1.1), pose('tronc_mort', 53, 50.4, 0.6, 1), pose('cristal', 64.6, 44, 0, 1.2), pose('cristal', 49, 40.6, 0.6, 0.9),
-      // ───── Le fort du Guet
-      pose('arche', 40.6, -25.6, -1.12, 1.1), pose('arche', 47, -39.8, 0.35, 1), pose('arche', 55, -19.4, 0.62, 1),
-      ...arc('mur_ruine', 49, -30, 12.4, 1.15, 2.2, 4), ...arc('mur_ruine', 49, -30, 12.4, -2.6, -1.8, 4), ...arc('mur_ruine', 49, -30, 12.4, -0.85, 0.1, 4),
-      pose('banniere', 43.6, -28.8, O), pose('banniere', 44.6, -22.8, O + 0.3), pose('tente', 55.4, -33.6, O - 0.4), pose('feu_camp', 51.4, -33.4), pose('tonneau', 56.6, -30, 0.5), pose('tonneau', 57.4, -29), pose('caisse', 46.4, -36.6, 0.5),
-      pose('colonne_brisee', 42.8, -33.4), pose('colonne', 53.6, -24.2),
+      pose('tronc_mort', 66, 46, 0.9, 1.1), pose('tronc_mort', 60.5, 53.6, -0.4, 1.1), pose('tronc_mort', 52, 55, 0.6, 1), pose('cristal', 66.8, 41, 0, 1.2), pose('cristal', 44.2, 39, 0.6, 0.9),
+      // ───── Le fort du Guet : une grande cour vide, tout est rangé contre les murs (il faut de la place pour s'écarter du capitaine)
+      pose('arche', 35.2, -23.5, -0.98, 1.1), pose('arche', 41, -43, 0.785, 1), pose('arche', 55.8, -15.8, 0.57, 1),
+      ...arc('mur_ruine', 49, -30, 16.5, 0.8, 2.95, 7), ...arc('mur_ruine', 49, -30, 16.5, -2.25, -1.45, 5), ...arc('mur_ruine', 49, -30, 16.5, -0.8, 0.12, 5),
+      pose('banniere', 38.9, -21.6, O), pose('banniere', 34.9, -27.6, O + 0.3), pose('tente', 60.5, -34.5, O - 0.4), pose('feu_camp', 59.4, -31), pose('tonneau', 61.8, -30.5, 0.5), pose('tonneau', 62.4, -29.2), pose('caisse', 45.5, -42.5, 0.5),
+      pose('colonne_brisee', 38, -35), pose('colonne', 58.4, -20.4),
       // ───── La dernière Veilleuse
       pose('veilleuse', 64.5, -0.5, 0, 1.1), pose('statue', 58.6, 1.4, 1.2), pose('banniere', 60.6, -6.4, 0.4), pose('lanterne', 60.8, 11), pose('lanterne', 67.6, 11.4), pose('mur_ruine', 70.4, 0.6, E),
     ],

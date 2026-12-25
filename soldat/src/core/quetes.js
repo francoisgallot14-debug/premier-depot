@@ -31,7 +31,7 @@ export const OBJETS_QUETE = typo({
 const LISTE = [
   // ═════════════════════════ Forêt de Chênebrume ═════════════════════════
   {
-    id: 'f1', zone: 'foret', histoire: true, titre: 'Un petit feu', niveau: 1, requiert: [], donneur: 'tancrede', rend: 'tancrede', part: 0.3,
+    id: 'f1', zone: 'foret', histoire: true, titre: 'Un petit feu', niveau: 1, requiert: [], donneur: 'tancrede', rend: 'tancrede', part: 0.4,
     buts: [{ type: 'ramasser', objet: 'buche', n: 4, texte: 'Ramasser des bûches autour de la clairière' }],
     textes: {
       propose: [
@@ -45,7 +45,7 @@ const LISTE = [
     recompense: { choix: ['tete', 'mains', 'epaules'], rarete: 'commun' },
   },
   {
-    id: 'f2', zone: 'foret', histoire: true, titre: 'Des loups, forcément', niveau: 1, requiert: ['f1'], donneur: 'brune', rend: 'brune', part: 0.4,
+    id: 'f2', zone: 'foret', histoire: true, titre: 'Des loups, forcément', niveau: 1, requiert: ['f1'], donneur: 'brune', rend: 'brune', part: 0.45,
     buts: [{ type: 'tuer', espece: 'loup', n: 5, texte: 'Vaincre des loups blêmis' }],
     textes: {
       propose: [
@@ -69,7 +69,7 @@ const LISTE = [
     recompense: { objets: 1, rarete: 'soigne' },
   },
   {
-    id: 'f4', zone: 'foret', histoire: true, titre: 'Des traces de bottes', niveau: 2, requiert: ['f2'], donneur: 'brune', rend: 'brune', part: 0.4,
+    id: 'f4', zone: 'foret', histoire: true, titre: 'Des traces de bottes', niveau: 2, requiert: ['f2'], donneur: 'brune', rend: 'brune', part: 0.35,
     buts: [
       { type: 'activer', lieu: 'tonneaux_vides', nom: 'Tonneaux', n: 1, texte: 'Examiner la réserve d’huile' },
       { type: 'tuer', espece: ['brigand', 'brigand_archer'], n: 6, texte: 'Chasser les brigands' },
@@ -92,7 +92,7 @@ const LISTE = [
     recompense: { objets: 1, rarete: 'soigne' },
   },
   {
-    id: 'f7', zone: 'foret', titre: 'Des chandelles pour ce soir', niveau: 3, requiert: ['f3'], donneur: 'perrine', rend: 'perrine', part: 0.35,
+    id: 'f7', zone: 'foret', titre: 'Des chandelles pour ce soir', niveau: 3, requiert: ['f3'], donneur: 'perrine', rend: 'perrine', part: 0.3,
     buts: [{ type: 'butin', objet: 'suif', espece: 'cerf', n: 6, chance: 0.9, texte: 'Récolter le suif des cerfs blêmis' }],
     textes: {
       propose: ['On n’y voit plus rien dès que le soir tombe. Il me faut des chandelles, donc du suif, donc un cerf. Plusieurs cerfs.', 'Attention : ceux-là ne broutent plus. Ils baissent la tête et ils foncent. Fais un pas de côté, et laisse-leur l’arbre.'],
@@ -102,7 +102,7 @@ const LISTE = [
     recompense: { choix: ['cou', 'dos', 'taille'], rarete: 'soigne' },
   },
   {
-    id: 'f5', zone: 'foret', histoire: true, titre: 'Six-Doigts', niveau: 4, requiert: ['f4'], donneur: 'brune', rend: 'brune', part: 0.35,
+    id: 'f5', zone: 'foret', histoire: true, titre: 'Six-Doigts', niveau: 4, requiert: ['f4'], donneur: 'brune', rend: 'brune', part: 0.3,
     buts: [
       { type: 'tuer', espece: 'chef_brigand', n: 1, texte: 'Vaincre Renart Six-Doigts' },
       { type: 'butin', objet: 'bourse', espece: 'chef_brigand', n: 1, chance: 1, texte: 'Trouver qui l’a payé' },
@@ -154,7 +154,7 @@ const LISTE = [
     recompense: null,
   },
   {
-    id: 'm2', zone: 'marais', histoire: true, titre: 'Le prix du silence', niveau: 5, requiert: ['m1'], donneur: 'isaure', rend: 'isaure', part: 0.36,
+    id: 'm2', zone: 'marais', histoire: true, titre: 'Le prix du silence', niveau: 5, requiert: ['m1'], donneur: 'isaure', rend: 'isaure', part: 0.28,
     buts: [{ type: 'butin', objet: 'corde', espece: 'grenouille', n: 8, chance: 0.8, texte: 'Reprendre les amarres aux goules-rainettes' }],
     textes: {
       propose: ['Se taire, c’est mon métier. Mais on peut échanger.', 'Des goules-rainettes ont avalé les amarres de mon bac. Rapporte-moi huit bouts de corde, et la mémoire me reviendra peut-être.'],
@@ -164,7 +164,7 @@ const LISTE = [
     recompense: { choix: ['pieds', 'taille', 'mains'], rarete: 'soigne' },
   },
   {
-    id: 'm4', zone: 'marais', titre: 'Ce qui ne tue pas', niveau: 6, requiert: ['m1'], donneur: 'firmin', rend: 'firmin', part: 0.36,
+    id: 'm4', zone: 'marais', titre: 'Ce qui ne tue pas', niveau: 6, requiert: ['m1'], donneur: 'firmin', rend: 'firmin', part: 0.28,
     buts: [
       { type: 'ramasser', objet: 'clochette', n: 6, texte: 'Cueillir des clochettes pâles au bord de l’eau' },
       { type: 'tuer', espece: 'chauve_souris', n: 8, texte: 'Éloigner les Ailes-de-suie' },
@@ -177,7 +177,7 @@ const LISTE = [
     recompense: { objets: 1, rarete: 'soigne' },
   },
   {
-    id: 'm3', zone: 'marais', histoire: true, titre: 'Feuilles volantes', niveau: 6, requiert: ['m2'], donneur: 'isaure', rend: 'hermance', part: 0.4,
+    id: 'm3', zone: 'marais', histoire: true, titre: 'Feuilles volantes', niveau: 6, requiert: ['m2'], donneur: 'isaure', rend: 'hermance', part: 0.3,
     buts: [{ type: 'ramasser', objet: 'page', n: 5, texte: 'Retrouver les pages du carnet' }],
     textes: {
       propose: ['Cinq feuilles. Le bac, le carrefour, le cimetière, l’arbre, l’abbaye. J’ai regardé où elles tombaient. C’est tout ce que j’ai fait.', 'Porte-les à Hermance, au refuge. Elle sait lire. Elle lit même ce qu’on ne lui montre pas.'],
@@ -187,7 +187,7 @@ const LISTE = [
     recompense: { choix: ['arme', 'cou', 'dos'], rarete: 'soigne' },
   },
   {
-    id: 'm5', zone: 'marais', histoire: true, titre: 'La cloche des Partis', niveau: 8, requiert: ['m3'], donneur: 'hermance', rend: 'hermance', part: 0.4,
+    id: 'm5', zone: 'marais', histoire: true, titre: 'La cloche des Partis', niveau: 8, requiert: ['m3'], donneur: 'hermance', rend: 'hermance', part: 0.3,
     buts: [
       { type: 'tuer', espece: 'noye', n: 8, texte: 'Recoucher les noyés' },
       { type: 'activer', lieu: 'cloche', nom: 'Cloche', n: 1, enfin: true, texte: 'Sonner la cloche du cimetière' },
@@ -200,9 +200,9 @@ const LISTE = [
     recompense: { choix: ['torse', 'tete', 'jambes'], rarete: 'soigne' },
   },
   {
-    id: 'm6', zone: 'marais', titre: 'Un ruban rouge', niveau: 8, requiert: ['m3'], donneur: 'isaure', rend: 'isaure', part: 0.35,
+    id: 'm6', zone: 'marais', titre: 'Un ruban rouge', niveau: 8, requiert: ['m3'], donneur: 'isaure', rend: 'isaure', part: 0.26,
     buts: [
-      { type: 'butin', objet: 'ruban', espece: 'noye', n: 1, chance: 0.22, texte: 'Trouver le ruban de Josse sur un noyé' },
+      { type: 'butin', objet: 'ruban', espece: 'noye', n: 1, chance: 0.3, texte: 'Trouver le ruban de Josse sur un noyé' },
       { type: 'activer', lieu: 'branche_rouge', nom: 'Ruban', n: 1, enfin: true, texte: 'Le nouer à l’Arbre aux rubans' },
     ],
     textes: {
@@ -213,7 +213,7 @@ const LISTE = [
     recompense: { choix: ['cou', 'dos', 'epaules'], rarete: 'rare' },
   },
   {
-    id: 'm7', zone: 'marais', titre: 'Des voix en bouteille', niveau: 9, requiert: ['m4', 'm5'], donneur: 'firmin', rend: 'firmin', part: 0.35,
+    id: 'm7', zone: 'marais', titre: 'Des voix en bouteille', niveau: 9, requiert: ['m4', 'm5'], donneur: 'firmin', rend: 'firmin', part: 0.26,
     buts: [{ type: 'butin', objet: 'lueur', espece: 'spectre', n: 8, chance: 0.85, texte: 'Recueillir les lueurs des feux follets noirs' }],
     textes: {
       propose: ['J’ai fait une découverte. Les feux follets noirs, ce sont des souvenirs ! Des morceaux que la Blême n’a pas digérés.', 'Rapporte-moi huit lueurs, je les mettrai en bouteille. J’ai déjà les bouchons.'],
@@ -223,7 +223,7 @@ const LISTE = [
     recompense: { objets: 1, rarete: 'rare' },
   },
   {
-    id: 'm8', zone: 'marais', histoire: true, titre: 'Le Roi Vesse', niveau: 10, requiert: ['m5'], donneur: 'hermance', rend: 'hermance', part: 0.45,
+    id: 'm8', zone: 'marais', histoire: true, titre: 'Le Roi Vesse', niveau: 10, requiert: ['m5'], donneur: 'hermance', rend: 'hermance', part: 0.31,
     buts: [
       { type: 'tuer', espece: 'champignon', n: 8, texte: 'Dégager le chemin des vesses' },
       { type: 'tuer', espece: 'roi_vesse', n: 1, texte: 'Vaincre le Roi Vesse' },
@@ -237,7 +237,7 @@ const LISTE = [
     recompense: { choix: ['arme', 'bouclier', 'tete'], rarete: 'rare' },
   },
   {
-    id: 'm9', zone: 'marais', histoire: true, titre: 'La part d’Hermance', niveau: 10, requiert: ['m8'], donneur: 'hermance', rend: 'hermance', part: 0.25,
+    id: 'm9', zone: 'marais', histoire: true, titre: 'La part d’Hermance', niveau: 10, requiert: ['m8'], donneur: 'hermance', rend: 'hermance', part: 0.22,
     buts: [{ type: 'activer', lieu: 'veilleuse', nom: 'Veilleuse', n: 1, texte: 'Rallumer la Veilleuse de Tristelande' }],
     textes: {
       propose: ['Tu as les braises. Il ne manque que ce qu’elles mangent.', 'Ne discute pas, {nom}. J’ai quatre-vingt-un ans de souvenirs, dont une bonne moitié de pluie. Qu’elles se servent.', 'Mais c’est moi qui choisis. Personne ne m’avait jamais dit qu’on pouvait choisir. Va, allume.'],
@@ -249,7 +249,7 @@ const LISTE = [
 
   // ═════════════════════════ Cols de Givrelune ═════════════════════════
   {
-    id: 'c1', zone: 'cols', histoire: true, titre: 'Celle qui monte seule', niveau: 10, requiert: ['m9'], donneur: 'isaure', rend: 'lise', part: 0.35, ordre: true,
+    id: 'c1', zone: 'cols', histoire: true, titre: 'Celle qui monte seule', niveau: 10, requiert: ['m9'], donneur: 'isaure', rend: 'lise', part: 0.24, ordre: true,
     buts: [
       { type: 'parler', pnj: 'barnabe', n: 1, texte: 'Interroger Barnabé, au Relais du Grelot', repliques: ['Une demoiselle avec une grande épée ? Elle a mangé deux soupes, elle en a payé trois, et elle est partie vers le nord.', 'Je lui ai dit : “Attendez donc le jour.” Elle m’a dit : “Quel jour ?” C’est vrai qu’on n’en voit plus beaucoup.'] },
       { type: 'activer', lieu: 'feu_froid_1', nom: 'Feu éteint', n: 1, texte: 'Suivre ses traces vers le nord' },
@@ -264,7 +264,7 @@ const LISTE = [
     recompense: { choix: ['pieds', 'mains', 'dos'], rarete: 'soigne' },
   },
   {
-    id: 'c2', zone: 'cols', titre: 'Cerise', niveau: 10, requiert: ['m9'], donneur: 'barnabe', rend: 'barnabe', part: 0.32,
+    id: 'c2', zone: 'cols', titre: 'Cerise', niveau: 10, requiert: ['m9'], donneur: 'barnabe', rend: 'barnabe', part: 0.23,
     buts: [
       { type: 'butin', objet: 'grelot', espece: 'loup_blanc', n: 7, chance: 0.8, texte: 'Reprendre les grelots aux loups des neiges' },
       { type: 'activer', lieu: 'grotte_cerise', nom: 'Abri', n: 1, texte: 'Appeler Cerise à l’abri sous la roche' },
@@ -277,7 +277,7 @@ const LISTE = [
     recompense: { objets: 1, rarete: 'soigne' },
   },
   {
-    id: 'c4', zone: 'cols', titre: 'Des couvertures', niveau: 11, requiert: ['c1'], donneur: 'eloi', rend: 'eloi', part: 0.32,
+    id: 'c4', zone: 'cols', titre: 'Des couvertures', niveau: 11, requiert: ['c1'], donneur: 'eloi', rend: 'eloi', part: 0.23,
     buts: [{ type: 'butin', objet: 'toison', espece: 'cerf_givre', n: 7, chance: 0.85, texte: 'Rapporter des toisons de givre' }],
     textes: {
       propose: ['Pardon. Éloi. Garde Éloi. Ceux de la patrouille qu’on trouve dans la neige, certains respirent encore. J’en ai redescendu deux cette nuit.', 'Sans couvertures, ils ne passeront pas la prochaine. Les cerfs de givre ont une laine épaisse. Rapporte-moi sept toisons, et je couds. Je couds mieux que je ne me bats.'],
@@ -287,7 +287,7 @@ const LISTE = [
     recompense: { choix: ['torse', 'jambes', 'taille'], rarete: 'soigne' },
   },
   {
-    id: 'c5', zone: 'cols', titre: 'Six meules de tomme', niveau: 12, requiert: ['c2'], donneur: 'barnabe', rend: 'barnabe', part: 0.35,
+    id: 'c5', zone: 'cols', titre: 'Six meules de tomme', niveau: 12, requiert: ['c2'], donneur: 'barnabe', rend: 'barnabe', part: 0.23,
     buts: [
       { type: 'ramasser', objet: 'meule', n: 4, texte: 'Récupérer les meules autour du Lac dormant' },
       { type: 'tuer', espece: 'yeti', n: 6, texte: 'Mettre les yétis au régime' },
@@ -300,7 +300,7 @@ const LISTE = [
     recompense: { objets: 1, rarete: 'rare' },
   },
   {
-    id: 'c3', zone: 'cols', histoire: true, titre: 'Les noms du Guet', niveau: 12, requiert: ['c1'], donneur: 'eloi', rend: 'eloi', part: 0.4,
+    id: 'c3', zone: 'cols', histoire: true, titre: 'Les noms du Guet', niveau: 12, requiert: ['c1'], donneur: 'eloi', rend: 'eloi', part: 0.26,
     buts: [{ type: 'butin', objet: 'insigne', espece: ['garde_dechu', 'tireur_dechu'], n: 6, chance: 0.8, texte: 'Rapporter les insignes des gardes déchus' }],
     textes: {
       propose: ['On était neuf à suivre le capitaine. Quand la Blême est tombée, moi, j’ai couru.', 'Six des nôtres sont encore là-haut, sur la vieille route. Ils montent la garde. Ils ne savent plus pourquoi.', 'Rapporte-moi leurs insignes. S’il te plaît. Que quelqu’un dise leurs noms.'],
@@ -310,7 +310,7 @@ const LISTE = [
     recompense: { choix: ['arme', 'cou', 'epaules'], rarete: 'rare' },
   },
   {
-    id: 'c6', zone: 'cols', histoire: true, titre: 'Les lanternes du col', niveau: 13, requiert: ['c3'], donneur: 'lise', rend: 'lise', part: 0.4,
+    id: 'c6', zone: 'cols', histoire: true, titre: 'Les lanternes du col', niveau: 13, requiert: ['c3'], donneur: 'lise', rend: 'lise', part: 0.26,
     buts: [
       { type: 'activer', lieux: ['lanterne_1', 'lanterne_2', 'lanterne_3', 'lanterne_4'], nom: 'Lanternes', n: 4, texte: 'Rallumer les lanternes de la vieille route' },
       { type: 'tuer', espece: 'squelette_guerrier', n: 7, texte: 'Coucher les Anciens du col' },
@@ -323,7 +323,7 @@ const LISTE = [
     recompense: { choix: ['bouclier', 'tete', 'mains'], rarete: 'rare' },
   },
   {
-    id: 'c7', zone: 'cols', histoire: true, titre: 'Elle avait froid', niveau: 14, requiert: ['c6'], donneur: 'lise', rend: 'lise', part: 0.4,
+    id: 'c7', zone: 'cols', histoire: true, titre: 'Elle avait froid', niveau: 14, requiert: ['c6'], donneur: 'lise', rend: 'lise', part: 0.28,
     buts: [
       { type: 'tuer', espece: 'vouivre', n: 1, texte: 'Vaincre la Vouivre' },
       { type: 'ramasser', objet: 'braise_nid', n: 1, enfin: true, texte: 'Prendre les braises dans son nid' },
@@ -336,7 +336,7 @@ const LISTE = [
     recompense: { choix: ['torse', 'epaules', 'dos'], rarete: 'rare' },
   },
   {
-    id: 'c8', zone: 'cols', histoire: true, titre: 'Aubin Vaur', niveau: 15, requiert: ['c7'], donneur: 'lise', rend: 'lise', part: 0.4,
+    id: 'c8', zone: 'cols', histoire: true, titre: 'Aubin Vaur', niveau: 15, requiert: ['c7'], donneur: 'lise', rend: 'lise', part: 0.31,
     buts: [{ type: 'tuer', espece: 'capitaine', n: 1, texte: 'Arrêter le capitaine, dans la cour du fort' }],
     textes: {
       propose: ['Il est juste en dessous, dans la cour du fort. Il marche en rond. Il relève la garde, et il n’y a plus de garde.', 'Je l’ai appelé. Il a tourné la tête, et ses yeux étaient bleus. Mon père a les yeux verts.', 'Je ne peux pas y aller, {nom}. Si j’y vais, j’hésite. Ramène-le.'],
@@ -346,7 +346,7 @@ const LISTE = [
     recompense: { choix: ['arme', 'torse', 'tete'], rarete: 'rare' },
   },
   {
-    id: 'c9', zone: 'cols', histoire: true, titre: 'Ce qu’on garde', niveau: 15, requiert: ['c8'], donneur: 'lise', rend: 'lise', part: 0.3, ordre: true, chapitre: true,
+    id: 'c9', zone: 'cols', histoire: true, titre: 'Ce qu’on garde', niveau: 15, requiert: ['c8'], donneur: 'lise', rend: 'lise', part: 0.45, ordre: true, chapitre: true,
     buts: [
       { type: 'parler', pnj: 'vaur', n: 1, texte: 'Écouter Aubin Vaur', repliques: [
         'C’est toi, la recrue de deux jours ? Ta tente, la toute dernière du camp… c’était exprès. Pour qu’on t’oublie un peu. Pour que tu ne risques rien.',
@@ -501,9 +501,12 @@ export function recompenseDe(state, id) {
 
 const change = (state) => { state.monde.change = true; };   // monde.js remettra en place objets au sol, personnages et suivi
 
+const RAISONS = { pas_finie: 'Ce n’est pas encore fini', indisponible: 'Ce n’est plus possible' };
+const refus = (code) => ({ ok: false, code, reason: RAISONS[code] });
+
 /** Accepte une quête. */
 export function prendQuete(state, id) {
-  if (!disponible(state, id)) return { ok: false, code: 'indisponible' };
+  if (!disponible(state, id)) return refus('indisponible');
   const q = QUETES[id], r = q.recompense, e = { compte: q.buts.map(() => 0) };
   const niveau = q.contrat ? borne(state.hero.niveau, q.niveau, ZONES[q.zone].niveaux[1]) : Math.max(q.niveau, Math.min(state.hero.niveau, q.niveau + 1));
   // un mage n'a que faire d'un bouclier : dans ce cas, une autre pièce, au hasard
@@ -521,7 +524,7 @@ export function prendQuete(state, id) {
 
 /** Rend une quête finie. choix : le numéro de l'objet choisi (0, 1, 2), s'il y en a. */
 export function rendQuete(state, id, choix = 0) {
-  if (!estPrete(state, id)) return { ok: false, code: 'pas_finie' };
+  if (!estPrete(state, id)) return refus('pas_finie');
   const q = QUETES[id], e = state.quetes.encours[id], xp = xpDe(state, id);
   const objets = e.choix?.length ? [e.choix[borne(choix | 0, 0, e.choix.length - 1)]] : e.objets || [];
   delete state.quetes.encours[id];
@@ -540,7 +543,7 @@ export function rendQuete(state, id, choix = 0) {
 
 /** Laisse tomber une quête : on pourra la reprendre du début. */
 export function abandonneQuete(state, id) {
-  if (!state.quetes.encours[id]) return { ok: false, code: 'indisponible' };
+  if (!state.quetes.encours[id]) return refus('indisponible');
   delete state.quetes.encours[id];
   change(state);
   emit(state, 'quete_abandonnee', { id });

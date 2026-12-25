@@ -78,6 +78,7 @@ export function creeJoueur(s, { bavard = false } = {}) {
   const robot = { t: 0, lecture: 0, morts: 0, niveaux: { [s.hero.niveau]: 0 }, quetes: {}, xp: {}, tues: {}, coffres: 0, journal: [] };
   const input = { avance: 0, cote: 0, tourne: 0 };
   let champ = null, cle = '', bloque = 0, bx = 0, bz = 0, detour = 0;
+  let coince = 0, butte = 0, ox = 0, oz = 0, prudent = 0;
   const bras = creeRobot(s.seed);
   const dit = (...a) => { if (bavard) console.log(`${(robot.t / 60).toFixed(1)} min  niv ${s.hero.niveau}`, ...a); };
 
@@ -101,9 +102,11 @@ export function creeJoueur(s, { bavard = false } = {}) {
   function grandit() {
     const h = s.hero, spes = CLASSES[h.classe].specialisations;
     if (h.niveau >= 5 && !h.spe && !h.inCombat) T.choisisSpe(s, spes[0]);
+    // comme quelqu'un qui a une idée en tête : la spécialisation d'abord, et un talent jusqu'au bout avant le suivant
+    const suite = Object.values(T.TALENTS).filter((t) => t.classe === h.classe).sort((a, b) => (b.spe === h.spe) - (a.spe === h.spe));
     for (let encore = true; encore && h.points > 0;) {
       encore = false;
-      for (const id in T.TALENTS) if (h.points > 0 && T.prendTalent(s, id).ok) encore = true;
+      for (const t of suite) while (h.points > 0 && T.prendTalent(s, t.id).ok) encore = true;
     }
   }
   function habille() {
@@ -142,7 +145,7 @@ export function creeJoueur(s, { bavard = false } = {}) {
     // descend le champ de distances, en regardant quelques cases plus loin
     let q = nav.pres(h.x, h.z, 2.5);
     if (q < 0 || champ[q] === Infinity) return null;
-    for (let k = 0; k < 4; k++) {
+    for (let k = robot.t < prudent ? 2 : 4; k > 0; k--) {
       let best = q, bd = champ[q];
       const i = q % N, j = (q / N) | 0;
       for (const [di, dj] of VOISINS) { const n = (j + dj) * N + i + di; if (champ[n] < bd) { bd = champ[n]; best = n; } }
@@ -151,8 +154,12 @@ export function creeJoueur(s, { bavard = false } = {}) {
     }
     const e = tourneVers(nav.x(q), nav.z(q));
     input.avance = e < 1.2 ? 1 : 0; input.cote = 0;
-    if (Math.hypot(h.x - bx, h.z - bz) > 0.8) { bx = h.x; bz = h.z; bloque = 0; } else if ((bloque += MARCHE) > 1.5) { detour = 0.6; bloque = 0.5; }
-    if (detour > 0) { detour -= MARCHE; input.cote = 1; }
+    if (Math.hypot(h.x - bx, h.z - bz) > 0.8) { bx = h.x; bz = h.z; bloque = 0; } else if ((bloque += MARCHE) > 1.5) {
+      // il pousse contre un obstacle : un pas de côté ; encore au même endroit, de l'autre côté, plus longtemps, puis en reculant
+      butte = Math.hypot(h.x - ox, h.z - oz) < 2.5 ? butte + 1 : 0; ox = h.x; oz = h.z;
+      detour = 0.6 + 0.3 * Math.min(butte, 6); bloque = 0.5; prudent = robot.t + 6;      // et il regarde où il met les pieds
+    }
+    if (detour > 0) { detour -= MARCHE; input.cote = butte % 2 ? -1 : 1; if (butte > 3) input.avance = -1; }
     return false;
   }
 
@@ -164,7 +171,7 @@ export function creeJoueur(s, { bavard = false } = {}) {
       if (!h.alive) { input.avance = input.cote = input.tourne = 0; for (let k = 0; k < 60; k++) pas(); R.revive(s); robot.lecture += 5; return 'mort'; }
       const w = ennemi();
       if (w) { combat(w); continue; }
-      if (h.hp < h.maxHp * 0.7 && !h.inCombat) { input.avance = input.cote = input.tourne = 0; pas(); continue; }
+      if (h.hp < h.maxHp * (but.chef ? 0.97 : 0.8) && !h.inCombat) { input.avance = input.cote = input.tourne = 0; pas(); continue; }
       const la = va(but.x, but.z, but.assez);
       if (la === null) return 'bloque';
       pas();
@@ -211,10 +218,13 @@ export function creeJoueur(s, { bavard = false } = {}) {
     if (!ou) throw new Error(`pas de repère pour ${id}`);
     if (!ou.ici) { passe(ou); return; }
     if (v.prete) { parle(Q.QUETES[id].rend); return; }
-    const buts = Q.QUETES[id].buts, i = v.buts.findIndex((b) => !b.fait && !b.ferme), avant = JSON.stringify(e.compte);
+    const buts = Q.QUETES[id].buts, avant = JSON.stringify(e.compte);
     // le repère montre le but ouvert le plus proche : on en déduit ce qu'on est venu faire
     const chasse = buts.some((b, k) => (b.type === 'tuer' || b.type === 'butin') && !v.buts[k].fait && !v.buts[k].ferme && [b.espece].flat().some((x) => ZONES[s.zone].meutes.some((m) => m.espece === x && m.x === ou.x && m.z === ou.z)));
-    const r = vers({ x: ou.x, z: ou.z, assez: chasse ? Math.max(3, ou.r - 1) : ou.r > 4 ? ou.r - 0.6 : 1.7 });
+    const chef = chasse && ZONES[s.zone].meutes.some((m) => m.x === ou.x && m.z === ou.z && m.rang === 'chef');
+    const r = vers({ x: ou.x, z: ou.z, chef, assez: chasse ? Math.max(3, ou.r - 1) : ou.r > 4 ? ou.r - 0.6 : 1.7 });
+    if (r === 'bloque' && ++coince < 20) { for (let k = 0; k < 15; k++) pas(); return; }
+    if (r !== 'bloque') coince = 0;
     if (r === 'bloque') throw new Error(`pas de chemin vers ${ou.nom} (${id})`);
     if (r === 'mort') rate(id);
     if (r !== 'la') return;
@@ -224,7 +234,9 @@ export function creeJoueur(s, { bavard = false } = {}) {
       while (robot.t < fin && s.hero.alive && s.quetes.encours[id] && !Q.estPrete(s, id)) {
         const h = s.hero, w = s.mobs.filter((o) => o.mode !== 'dead' && especes.includes(o.espece) && Math.hypot(o.homeX - ou.x, o.homeZ - ou.z) < 12).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
         if (!w) break;
-        if (vers({ x: w.x, z: w.z, assez: CLASSES[h.classe].portee - 0.6 }, 1) === 'la' && !ennemi()) { combat(w); }
+        const la = vers({ x: w.x, z: w.z, assez: CLASSES[h.classe].portee - 0.6 }, 1);
+        if (la === 'bloque') { input.avance = input.cote = input.tourne = 0; pas(); }       // il est entre deux arbres : on attend qu'il en sorte
+        else if (la === 'la' && !ennemi()) combat(w);
         if (w.mode === 'dead') butin();
       }
       if (!s.hero.alive) rate(id); else butin();
@@ -241,7 +253,6 @@ export function creeJoueur(s, { bavard = false } = {}) {
         if (JSON.stringify(s.quetes.encours[id]?.compte) !== avant) break;
       }
     }
-    void i;
   }
   function passe(ou) {
     const zone = s.zone;
@@ -261,7 +272,7 @@ export function creeJoueur(s, { bavard = false } = {}) {
     grandit(); habille();
     while (robot.t < heures * 3600) {
       const reste = voulues.filter((id) => !s.quetes.faites.includes(id));
-      if (!reste.length) return true;
+      if (!reste.length) { pas(); return true; }
       const cours = Object.keys(s.quetes.encours);
       const pretes = cours.filter((id) => Q.estPrete(s, id));
       if (pretes.length) { avance(pretes[0]); continue; }
@@ -271,7 +282,8 @@ export function creeJoueur(s, { bavard = false } = {}) {
       // puis la quête la plus facile
       const facile = cours.filter((id) => !Q.QUETES[id].contrat && !remise(id)).sort((a, b) => Q.QUETES[a].niveau - Q.QUETES[b].niveau)[0];
       if (facile && Q.QUETES[facile].niveau <= h.niveau + 1) { avance(facile); vide = 0; continue; }
-      const k = cours.find((id) => Q.QUETES[id].contrat);
+      for (const id of cours) if (Q.QUETES[id].contrat && Q.QUETES[id].zone !== s.zone) Q.abandonneQuete(s, id);    // on ne refait pas toute la route pour un contrat
+      const k = cours.find((id) => Q.QUETES[id].contrat && s.quetes.encours[id]);
       if (k) { avance(k); continue; }
       const ailleurs = reste.find((id) => Q.disponible(s, id) && Q.QUETES[id].niveau <= h.niveau + 1);
       if (ailleurs) { const p = Q.placePnj(s, Q.QUETES[ailleurs].donneur); const porte = Q.prochainPas(s); if (p.zone !== s.zone && porte) { passe(porte); continue; } }
@@ -284,6 +296,7 @@ export function creeJoueur(s, { bavard = false } = {}) {
     throw new Error(`trop long : il reste ${voulues.filter((id) => !s.quetes.faites.includes(id)).join(', ')}`);
   };
   robot.horloge = horloge;
+  robot.prepare = () => { grandit(); habille(); };
   /** Un seul combat, pour mesurer : gagné ? en combien de temps ? avec combien de vie en moins ? */
   robot.duel = (max = 180) => {
     const t = robot.t;

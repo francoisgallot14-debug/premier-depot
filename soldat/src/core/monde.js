@@ -28,6 +28,8 @@ export const MONDE = {
     lueur: 15,                      // l'image lui donne une lueur discrète à moins de 15 m
     xp: 0.12, objets: 2, raretes: { rare: 72, legendaire: 28 },
   },
+  rentre: 12,                       // un monstre qui n'a pas retrouvé son coin au bout de 12 s y est remis (24 s si on le regarde)
+  rare: 28,                         // une bête unique (La Borgne, Le Sonneur…) s'annonce à moins de 28 m
   salut: 5,                         // les gens se tournent vers toi à moins de 5 m
 };
 
@@ -66,6 +68,8 @@ export function initMonde(state, opts = {}) {
     caches: {},                     // par zone : { id (la cache du coffre rare), attente }
     tours: {},                      // où chacun en est de ses bavardages
     butins: {},                     // ce qu'on a laissé au sol dans les autres zones
+    sur: { x: state.hero.x, z: state.hero.z },
+    rares: {},                      // les bêtes uniques déjà annoncées
     suivi: [], points: [], feu: false, change: true, horloge: 0,
     proche: { type: '', id: null, action: '', nom: '', x: 0, z: 0, d: 0 }, procheT: -1, procheOk: false, procheNom: null, porte: null, rang: 0,
   };
@@ -118,6 +122,7 @@ const arrivee = (p) => Math.atan2(-p.x, -p.z);
 function pose(state) {
   const Z = ZONES[state.zone], m = state.monde;
   state.coffres = Z.coffres.map((c) => ({ id: c.id, x: c.x, z: c.z, rot: versSentier(state.map, c), rare: false, ouvert: !!m.attente[c.id] }));
+  m.sur.x = state.hero.x; m.sur.z = state.hero.z;
   poseRare(state);
   rafraichit(state);
   m.procheT = -1;
@@ -151,9 +156,18 @@ function rafraichit(state) {
   });
   m.points = Z.points.filter((p) => lieuUtile(state, p.id, Z.id));
   m.feu = lieuUtile(state, 'veilleuse', Z.id);
+  reveille(state);
   m.suivi = refaitSuivi(state);
   vaOu(state, m.suivi);
   m.procheT = -1;
+}
+
+/** Un chef déjà vaincu quand on accepte la quête qui le vise ? Il revient aussitôt (dès qu'on est loin de chez lui) : on ne l'attend jamais. */
+function reveille(state) {
+  for (const id in state.quetes.encours) QUETES[id].buts.forEach((b, i) => {
+    if (b.type !== 'tuer' || b.n !== 1 || state.quetes.encours[id].compte[i]) return;
+    for (const w of state.mobs) if (w.mode === 'dead' && w.espece === b.espece && !w.renfort) w.deadT = Math.max(w.deadT, 1e6);
+  });
 }
 
 // ───────────────────────── Le temps qui passe ─────────────────────────
@@ -192,6 +206,18 @@ export function stepMonde(state, dt) {
       gagneXp(state, xpQuete(clamp(state.hero.niveau, ...ZONES[state.zone].niveaux), MONDE.decouverte), 'decouverte');
     }
     avanceLieu(state, 'atteindre', l.id);
+  }
+  // une téléportation ou une poussée peut mener derrière une barrière : on revient au dernier endroit d'où l'on peut repartir à pied
+  if (!h.bond && !h.charge) {
+    if (state.map.ouvert(h.x, h.z)) { m.sur.x = h.x; m.sur.z = h.z; } else if (loin2(h, m.sur) > 4) { h.x = m.sur.x; h.z = m.sur.z; h.vx = h.vz = 0; emit(state, 'ramene', { x: h.x, z: h.z }); }
+  }
+  for (const w of state.mobs) {
+    // un monstre rentre chez lui tout droit : si un mur l'arrête, on l'y remet, sinon il resterait coincé et une quête avec lui
+    if (w.mode !== 'return') w.rentre = 0;
+    else if ((w.rentre = (w.rentre || 0) + t) > (loin2(h, w) > 18 ** 2 ? MONDE.rentre : MONDE.rentre * 2) || !state.map.ouvert(w.x, w.z)) { w.x = w.homeX; w.z = w.homeZ; w.rentre = 0; }
+    if (w.rang !== 'elite' || !w.meute?.nom) continue;
+    if (w.mode === 'dead') m.rares[w.meute.nom] = false;
+    else if (!m.rares[w.meute.nom] && loin2(h, w) < MONDE.rare ** 2) { m.rares[w.meute.nom] = true; emit(state, 'rare', { espece: w.espece, nom: w.nom, x: w.x, z: w.z }); }
   }
   vaOu(state, m.suivi);
 }

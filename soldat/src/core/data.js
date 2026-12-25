@@ -180,7 +180,7 @@ export const RARETES = {
 };
 
 /** Un élite ou un chef ne lâche pas pour quelques pas en arrière : il perd ta trace bien plus loin qu'un monstre normal. */
-export const GROS = { laisse: 38, semeA: 22, semeEn: 5 };
+export const GROS = { laisse: 46, semeA: 22, semeEn: 5 };
 
 /**
  * Les rangs des monstres. Les chiffres du bestiaire sont écrits pour un monstre normal : le rang les multiplie.
@@ -191,7 +191,7 @@ export const GROS = { laisse: 38, semeA: 22, semeEn: 5 };
 export const RANGS = {
   normal: { pv: 1, degats: 1, technique: 1, xp: 1, tenace: 1, butin: { chance: 0.4, n: 1, raretes: { commun: 78, soigne: 19, rare: 3 } } },
   elite: { pv: 3.3, degats: 0.9, technique: 1.1, xp: 5, tenace: 0.6, butin: { chance: 1, n: 1, raretes: { soigne: 60, rare: 38, legendaire: 2 } } },
-  chef: { pv: 8, degats: 0.55, technique: 0.92, xp: 16, tenace: 0.5, butin: { chance: 1, n: 2, raretes: { rare: 84, legendaire: 16 } } },
+  chef: { pv: 7.3, degats: 0.44, technique: 0.62, xp: 16, tenace: 0.5, butin: { chance: 1, n: 2, raretes: { rare: 84, legendaire: 16 } } },
 };
 
 /** Le butin convient à ta classe 3 fois sur 4. */

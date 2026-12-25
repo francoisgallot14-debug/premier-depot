@@ -3,8 +3,10 @@
 import * as THREE from 'three';
 
 const DOIGTS = ['index', 'middle', 'ring', 'pinky'], PAUME = 0.0165, CHAIR = 0.0082, V = () => new THREE.Vector3();
-const { hypot, atan2, asin, max, min, PI } = Math;
+const _a = V(), _h = V(), _q = new THREE.Quaternion();
+const { hypot, atan2, asin, max, min } = Math;
 /** Direction de la poignée dans la main au repos (bras en croix), vue de la main droite : du petit doigt vers l'index, et un peu vers l'avant du bras. */
+const BIAIS = 0.16;   // le plateau s'écarte de l'avant-bras vers le coude : la manche ou le gantelet passe derrière
 const PENTE = { epee: 0.3, baton: 0.16, arc: 0.1, bouclier: 0.06 };
 
 /**
@@ -13,14 +15,17 @@ const PENTE = { epee: 0.3, baton: 0.16, arc: 0.1, bouclier: 0.06 };
  * le haut du côté du pouce, l'avant-bras dans la sangle. Arc (main gauche) : le bras tendu montre la cible, la corde est vers le coude.
  */
 export function placeObjet(S, cote, famille, epaisseur, p, q) {
-  const R = S.repos, s = cote === 'l' ? 1 : -1, a = R[`index_01_${cote}`].p, b = R[`pinky_01_${cote}`].p, m = R[`middle_01_${cote}`].p, k = PENTE[famille] ?? 0.2;
+  const R = S.repos, s = cote === 'l' ? 1 : -1, a = R[`index_01_${cote}`].p, b = R[`pinky_01_${cote}`].p, m = R[`middle_01_${cote}`].p;
   p.set((a.x + b.x + m.x) / 3 + s * (famille === 'arc' ? 0.002 : 0.008), m.y - PAUME - epaisseur / 2, (a.z + b.z) / 2);
-  const y = V().set(s * k, 0, 1).normalize(), x = V(), z = V();
-  if (famille === 'bouclier') { z.set(0, 1, 0); x.crossVectors(y, z); } else if (famille === 'arc') { z.set(1, 0, -k).normalize(); x.crossVectors(y, z); } else { x.set(s, 0, -k).normalize(); z.crossVectors(x, y); }
+  return orienteObjet(famille, cote, q);
+}
+/** L'orientation d'un objet dans la main au repos : la même pour tous les corps (les animations s'en servent aussi). */
+export function orienteObjet(famille, cote, q) {
+  const s = cote === 'l' ? 1 : -1, k = PENTE[famille] ?? 0.2, y = V().set(s * k, 0, 1).normalize(), x = V(), z = V();
+  if (famille === 'bouclier') { _a.set(0, 1, 0); _h.crossVectors(y, _a); x.copy(_h).multiplyScalar(Math.cos(BIAIS)).addScaledVector(_a, Math.sin(BIAIS)); z.crossVectors(x, y); } else if (famille === 'arc') { z.set(1, 0, -k).normalize(); x.crossVectors(y, z); } else { x.set(s, 0, -k).normalize(); z.crossVectors(x, y); }
   return q.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
 
-const _a = V(), _h = V(), _q = new THREE.Quaternion(), _z = V();
 /**
  * Prépare la fermeture d'une main : pour chaque os des doigts, sa rotation ouverte et sa rotation fermée. Ensuite serre(k) (0 : ouverte, 1 : fermée) ne fait que mêler.
  * prise : { p, q, epaisseur } (objet tenu, au repos) ou null (poing vide).
@@ -39,7 +44,11 @@ export function prepareMain(S, cote, prise) {
   });
   // le pouce passe sous la paume, puis se referme par-dessus les doigts
   const gros = prise ? min(1, max(0, (prise.epaisseur - 0.02) / 0.02)) : 0, dessous = new THREE.Vector3(s, 0, 0), dedans = new THREE.Vector3(0, -s, 0);
-  [[0.75, 0.05], [0.25, 0.55 - 0.15 * gros], [0.1, 0.75 - 0.2 * gros]].forEach(([a, b], i) => ajoute(`thumb_0${i + 1}_${cote}`, [[dessous, i ? 0 : 0.25, a], [dedans, 0.08, -b]]));
+  const T = [1, 2, 3].map((i) => R[`thumb_0${i}_${cote}`].p).concat(R[`thumb_04_leaf_${cote}`].p), plie = [[0.75, 0.05], [0.25, 0.55 - 0.15 * gros], [0.1, 0.75 - 0.2 * gros]]; let k = 1;
+  if (prise) for (; k > 0.3; k -= 0.05) {   // il s'ouvre jusqu'à ne plus entrer dans la poignée
+    const Q = new THREE.Quaternion(), p = T[0].clone(); let pres = 9; for (let i = 0; i < 3; i++) { Q.multiply(_q.setFromAxisAngle(dessous, plie[i][0] * k)).multiply(_q.setFromAxisAngle(dedans, -plie[i][1] * k)); const d = V().copy(T[i + 1]).sub(T[i]).applyQuaternion(Q); for (const t of [0.5, 1]) { _a.copy(p).addScaledVector(d, t).sub(prise.p); pres = min(pres, _a.addScaledVector(_h, -_a.dot(_h)).length()); } p.add(d); }
+    if (pres > prise.epaisseur / 2 + 0.0055) break;
+  }
+  plie.forEach(([a, b], i) => ajoute(`thumb_0${i + 1}_${cote}`, [[dessous, i ? 0 : 0.25, a * k], [dedans, 0.08, -b * k]]));
   return (k) => { for (let i = 0; i < os.length; i++) os[i].quaternion.copy(ouvert[i]).slerp(ferme[i], k); };
 }
-void _z; void PI;

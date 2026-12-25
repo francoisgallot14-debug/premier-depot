@@ -1,0 +1,9 @@
+Modèles d'origine : Quaternius - https://quaternius.com - https://patreon.com/quaternius
+  « Universal Base Characters » (corps, têtes, coiffures, squelette)
+  « Modular Character Outfits - Fantasy » (tenues de paysan et de rôdeur)
+
+Licence : CC0 1.0 Universal, domaine public - https://creativecommons.org/publicdomain/zero/1.0/deed.fr
+Libres d'usage, de modification et de redistribution, y compris commerciale, sans obligation de citer l'auteur.
+
+sources/ est une copie allégée de ces modèles (formes simplifiées, images recadrées et réduites).
+Les armes, les boucliers, les pièces cousues, une partie des coiffures et les peintures des images sont faits pour le jeu par les scripts de ce dossier.

@@ -48,10 +48,10 @@ export const ENSEMBLES = {
   // ───────── Mailles : soldat, niveaux 4 à 10. Le bleu du Guet ─────────
   mailles: {
     tete: { p: ['capuche'], c: ['mailles #b6c0cb', 'mailles #b6c0cb', 'cuir #6b4a30', acier], coiffe: 'capuche' },
-    cou: { p: ['cousu/gorgerin'], c: ['mailles #aab5c1', laiton, 'cuir #6b4a30', laiton] },
-    epaules: { p: ['epauliere', '~epauliere'], c: ['mailles #c2ccd6', laiton, laiton, laiton] },
+    cou: { p: ['cousu/gorgerin'], c: ['mailles #7f8d9d', 'etoffe #326196', 'cuir #6b4a30', laiton] },
+    epaules: { p: ['epauliere', '~epauliere'], c: [acier, laiton, 'cuir #6b4a30', acier] },
     dos: { p: ['cousu/cape/longue'], c: ['etoffe #2f5a8c', 'etoffe #1f3d66', 'etoffe #f0cf7c', laiton], attache: 1 },
-    torse: { p: ['cousu/tabard'], c: ['etoffe #326196', 'etoffe #213f69', 'etoffe #f0cf7c', laiton], d: VESTE, dc: ['mailles #b2bdc8', 'mailles #a7b2bd', 'etoffe #2f5a8c', laiton] },
+    torse: { p: ['cousu/tabard'], c: ['etoffe #326196', 'etoffe #213f69', 'etoffe #f0cf7c', laiton], d: VESTE, dc: ['etoffe #326196', 'mailles #a7b2bd', 'cuir #6b4a30', laiton] },
     mains: { p: ['mains:gant', 'brassards'], c: ['mailles #aab5c1', 'cuir #5d4632', 'cuir #6b4a30', acier] },
     taille: { p: ['cousu/ceinture/large', 'cousu/sacoches'], c: ['cuir #5d4632', 'etoffe #cba36a', 'cuir #4a3626', laiton] },
     jambes: { p: ['jambes/rodeur'], c: ['mailles #98a3ae', 'mailles #98a3ae', 'cuir #5d4632', acier] },
@@ -89,8 +89,8 @@ export const ENSEMBLES = {
   // ───────── Nuit : rôdeur, niveaux 9 à 15. Presque noir, violet et argent ─────────
   nuit: {
     tete: { p: ['capuche'], c: ['soie #2c2a44', 'soie #4a3f78', 'cuir #1f1d2c', argent], coiffe: 'capuche' },
-    cou: { p: ['cousu/plumes'], c: ['soie #26243a', 'soie #5b4f93', 'etoffe #26243a', argent] },
-    epaules: { p: ['epauliere', '~epauliere'], c: ['cuir #3d3757', 'metal #8f97b5', 'cuir #2b2940', argent] },
+    cou: { p: ['cousu/plumes'], c: ['soie #4a4378', 'soie #7a68b8', 'etoffe #35304f', argent] },
+    epaules: { p: ['epauliere', '~epauliere'], c: ['cuir #3d3757', argent, 'cuir #2b2940', 'metal #6d6890'] },
     dos: { p: ['cousu/cape/dechiree'], c: ['soie #28263c', 'soie #4a3f78', 'soie #b9a8ff', argent], attache: 1 },
     torse: { p: VESTE, c: ['soie #3a3560', 'cuir #25233a', 'cuir #3b3550', argent] },
     mains: { p: ['mains:gant', 'brassards'], c: ['cuir #2b2940', 'cuir #34304e', 'cuir #2b2940', argent] },
@@ -109,7 +109,7 @@ export const ENSEMBLES = {
     mains: { p: ['mitaines', 'doigts:peau'], c: ['etoffe #d9a441', 'etoffe #b57f2c', 'etoffe #d9a441', laiton] },
     taille: { p: ['cousu/ceinture/corde'], c: ['etoffe #d9a441', 'etoffe #d9a441', 'etoffe #d9a441', laiton] },
     jambes: { p: ['jambes/paysan'], c: ['etoffe #7d8aa0', 'etoffe #7d8aa0', 'cuir #6a4a30', fer] },
-    pieds: { p: ['pieds/paysan', 'cousu/revers'], c: ['etoffe #e8dcc2', 'cuir #8a6442', 'cuir #7a5232', laiton] },
+    pieds: { p: ['pieds/paysan', 'cousu/revers'], c: ['cuir #8a6442', 'cuir #9a7450', 'cuir #6a472c', 'etoffe #e8dcc2'] },
     baton: { p: ['baton/coudrier'], c: ['etoffe #a3764a', 'etoffe #8fc05a', 'lueur #ffd98a', laiton] },
   },
   // ───────── Encre : mage, niveaux 4 à 10. Bleu nuit, parchemin et cuivre ─────────
@@ -135,7 +135,7 @@ export const ENSEMBLES = {
     mains: { p: ['mains:gant', 'brassards'], c: ['soie #6a98cb', 'soie #46658c', 'cuir #46658c', argent] },
     taille: { p: ['cousu/ceinture/large'], c: ['cuir #46658c', 'lueur #9fe4ff', 'cuir #35506f', argent] },
     jambes: { p: ['jambes/rodeur'], c: ['soie #a9c3de', 'soie #8fb0d2', 'cuir #46658c', argent] },
-    pieds: { p: ['pieds/rodeur', 'cousu/revers'], c: ['etoffe #eef4fa', 'cuir #6a98cb', 'cuir #46658c', argent] },
+    pieds: { p: ['pieds/rodeur', 'cousu/revers'], c: ['cuir #5f86b4', 'cuir #6a98cb', 'cuir #46658c', 'etoffe #eef4fa'] },
     baton: { p: ['baton/givrelune'], c: ['metal #6d86a8', 'cuir #46658c', 'lueur #9fe4ff', argent] },
   },
 };

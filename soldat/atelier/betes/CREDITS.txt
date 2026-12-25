@@ -1,0 +1,26 @@
+Modèles d'origine du bestiaire
+==============================
+
+Auteur : Quaternius — https://quaternius.com
+Licence : CC0 1.0, domaine public (texte complet dans CC0-1.0.txt). Citer l'auteur n'est pas obligatoire ; nous le faisons volontiers.
+Chemin suivi : modèles publiés sur Poly Pizza, choisis et optimisés dans la bibliothèque « @netforge/asset-library-files » (NetNet Capital Management).
+
+sources/ contient les fichiers allégés : géométrie, squelette et animations utiles seulement.
+
+  fox.glb             renard blêmi
+  stag.glb            cerf blêmi, cerf de givre
+  frog.glb            goule-rainette
+  bat.glb             aile-de-suie
+  mushroom_imp.glb    vesse
+  skeleton.glb        noyé
+  ghost.glb           feu follet noir
+  mushroom_king.glb   Roi Vesse
+  yeti.glb            yéti
+  skeleton_crew.glb   ancien du col
+  ghost_skull.glb     crâne errant
+  wyvern.glb          Vouivre (squelette et gestes seulement : son corps est fait ici)
+
+Le reste est fait pour le jeu dans recettes/ : couleurs, yeux, bois, algues, champignons, armures, glace, couronne, corps de la Vouivre.
+Les loups (src/render/wolf.js) sont entièrement faits par le code.
+
+Refaire la banque du jeu (src/render/betes/banque.js) :   node atelier/betes/atelier.mjs

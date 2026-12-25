@@ -25,14 +25,14 @@ export function place(banque, genre, nom) { const i = banque.os.findIndex((o) =>
 
 // ───────── Visage ─────────
 // Chaque trait est un petit déplacement local : [de, vers l'extérieur x, haut y (cm sous ou sur les yeux), avant z (cm devant l'œil), rayon (cm), dx, dy, dz (mm), des deux côtés ?].
-// Repère : milieu du visage, hauteur des yeux. Les mêmes chiffres valent pour l'homme et la femme (la bouche et le menton sont presque à la même place).
+// Repère : milieu du visage, hauteur des yeux. Les mêmes chiffres valent pour l'homme et la femme (à quelques millimètres près) : bout du nez à y −4, z 4,8 ; lèvres à y −6,6 et −8,5, z 2,8 ; menton à y −11.
 const TRAITS = {
   visage: {
     ovale: [], rond: [[5.8, -5.5, 0, 4.4, 5, 0, 1.5, 1], [0, -11.2, 2.5, 3.6, 0, 3.5, 0]], carre: [[5.6, -8.2, 0, 3.6, 6, -3, 1.5, 1], [2, -11, 3, 2.6, 4, -1, 1, 1]], long: [[0, -11.2, 2.5, 4.2, 0, -7, 0], [5.8, -4.5, 0, 4.4, -3, 0, 0, 1], [0, -7.4, 5, 3.4, 0, -2, 0]],
     anguleux: [[5.9, -3, 1.5, 2.6, 3.6, 1.5, 2.5, 1], [4.8, -6.6, 1.5, 2.8, -4.5, 0, -2, 1], [0, -11.4, 3.5, 2.6, 0, -2, 3]], coeur: [[5.2, -8, 0, 4.2, -6, 1.5, 0, 1], [0, -11.4, 2.8, 2.6, 0, -2.5, 1], [5.8, -2.2, 1, 3, 2, 0, 0.5, 1]],
   },
-  nez: { petit: [[0, -4.2, 6, 2.3, 0, 1.6, -2.8]], droit: [], large: [[1.6, -4.7, 4.4, 1.7, 3.4, 0, 0.6, 1], [0, -4.6, 6, 1.6, 0, 0, 0.5]], busque: [[0, -2.2, 5, 1.8, 0, 0, 4], [0, -4.6, 6, 1.5, 0, -2.6, 0.8]] },
-  bouche: { fine: [[0, -6.7, 5, 1.5, 0, -1.3, -1.2], [0, -8.1, 5, 1.6, 0, 1.4, -1.4], [2.4, -7.4, 3.6, 1.6, -1.2, 0, 0, 1]], pleine: [[0, -6.8, 5, 1.7, 0, 1, 2], [0, -8.2, 5, 1.8, 0, -1.4, 2.4]], large: [[2.5, -7.4, 3.6, 2, 4, 0.2, 0, 1]], souriante: [[2.6, -7.3, 3.6, 1.9, 2, 3.2, -0.6, 1], [4.4, -4.6, 2.4, 2.4, 0.6, 1.4, 1.4, 1]] },
+  nez: { petit: [[0, -4.2, 4.8, 2.4, 0, 2.8, -4.6]], droit: [], large: [[1.5, -4.7, 3.2, 1.7, 4.8, 0, 0.6, 1], [0, -4.6, 4.8, 1.7, 0, -0.6, 0.6]], busque: [[0, -2.4, 3.4, 1.9, 0, 0.6, 5.2], [0, -4.4, 4.8, 1.6, 0, -3.8, 1]] },
+  bouche: { fine: [[0, -6.6, 2.9, 2, 0, -2.2, -1.6], [0, -8.5, 2.7, 2, 0, 2.8, -2.2], [2.4, -7.4, 1.8, 1.6, -2.4, 0, 0, 1]], pleine: [[0, -6.6, 2.9, 2.1, 0, 2, 2.6], [0, -8.5, 2.7, 2.2, 0, -2.2, 3.6]], large: [[2.5, -7.4, 1.9, 2.1, 6.4, 0.4, 0, 1]], souriante: [[2.6, -7.3, 1.9, 1.7, 3, 6.6, -0.6, 1], [3.7, -5, 1.8, 2.3, 1, 2.2, 2.2, 1], [0, -7.4, 2.8, 1.5, 0, -1, 0]] },
   yeux: { ronds: [[3.4, 0.9, 1.4, 1.3, 0, 0.9, 0, 1]], amande: [[5, 0.4, 0.8, 1.5, 1, 2, 0, 1], [3.4, -0.9, 1.4, 1.3, 0, 0.9, 0, 1]], tombants: [[5, 0.2, 0.8, 1.7, 0.8, -2.2, 0, 1], [4.6, 1.2, 1.2, 1.4, 0, -1.2, 0, 1]], plisses: [[3.4, 1, 1.4, 1.5, 0, -2.6, 0.6, 1], [3.4, -1, 1.4, 1.5, 0, 1.7, 0.4, 1]] },
 };
 // sourcils : [épaisseur, angle (rad, bout extérieur vers le haut), arc (mm), hauteur (mm)]
@@ -46,7 +46,7 @@ function traitsDe(banque, genre, perso) {
 const I0 = new Float32Array(12);
 /**
  * Fond toutes les pièces en une géométrie. liste : [{ p (pièce de la banque), rangee, os (remplace l'os « arme »), leger, gonfle (m), visage (bool), cheveux ([ex, ey, ez, px, py, pz]),
- *   avance ([x, y, z]), coude ([y, k] : au-dessous, allongé ou raccourci), effile, sans (triangle caché ? f(ax, ay, az…)), mollet ({ y, r }) , sourcils }].
+ *   avance ([x, y, z]), coude ([y, k] : au-dessous, allongé ou raccourci), effile, col ({ y, z, rx, rz, gorge } : le cou rentre dans ce col), sans (triangle caché ? f(ax, ay, az…)), mollet ({ y, r }) , sourcils }].
  */
 export function assemble(banque, genre, perso, liste) {
   let n = 0, nt = 0; for (const e of liste) { e.tri = e.leger ? e.p.tri2 : e.p.tri; if (e.sans) e.tri = filtre(e.p, e.tri, e.sans); n += e.p.n; nt += e.tri.length; }
@@ -63,6 +63,9 @@ export function assemble(banque, genre, perso, liste) {
         if (e.coude && y < e.coude[0]) { const d = e.coude[0] - y, k = d * (e.coude[1] - 1); y -= k; if (e.effile) { const f = 1 - e.effile * Math.min(1, d / 0.06); x *= f; z += k * 0.12; } }
         if (e.cheveux) { const c = e.cheveux; x = x * c[0] + c[3]; y = y * c[1] + c[4]; z = z * c[2] + c[5]; }
         if (e.visage) for (const f of F) { const a = (x - f[0]) / f[3], b = (y - f[1]) / f[3], c = (z - f[2]) / f[3], d = a * a + b * b + c * c; if (d < 1) { const w = (1 - d) * (1 - d); x += f[4] * w; y += f[5] * w; z += f[6] * w; } }
+        if (e.col && y < e.col.y + 0.02 && z < e.col.z + 0.02) { const c = e.col, d = Math.hypot(x / c.rx, Math.min(0, z - c.z) / c.rz); if (d > 1) { const w = Math.min(1, (c.y + 0.02 - y) / 0.02), k = 1 + (1 / d - 1) * w; x *= k; if (z < c.z) z = c.z + (z - c.z) * k; } }
+        // devant, la gorge rentre aussi derrière le col (sans toucher au menton, plus loin de l'axe)
+        if (e.col && z >= e.col.z && y < e.col.y - 0.009) { const c = e.col, dz = z - c.z, r = Math.hypot(x, dz), but = c.gorge + 0.005 * Math.abs(x) / r + Math.max(0, c.y - 0.074 - y) * 1.5; if (r > but && (r < 0.085 || y < c.y - 0.03)) { const k = 1 + (but / r - 1) * Math.min(1, (c.y - 0.009 - y) / 0.02); x *= k; z = c.z + dz * k; } }
         if (e.mollet) { const s = x > 0 ? 1 : -1, dx = x * s - e.mollet.x, dz = z - e.mollet.z, r = Math.hypot(dx, dz), but = e.mollet.r + Math.max(0, y - e.mollet.y) * e.mollet.pente; if (r > but) { const k2 = but / r; x = s * (e.mollet.x + dx * k2); z = e.mollet.z + dz * k2; } }
         if (e.gonfle) { x += S[i * 3] * e.gonfle; y += S[i * 3 + 1] * e.gonfle; z += S[i * 3 + 2] * e.gonfle; }
         for (let k2 = 0; k2 < 4; k2++) { const b = p.si[i * 4 + k2]; si[j * 4 + k2] = e.os !== undefined && b === numArme ? e.os : b; sw[j * 4 + k2] = p.sw[i * 4 + k2]; }
@@ -70,7 +73,7 @@ export function assemble(banque, genre, perso, liste) {
           const M = I0.fill(0); for (let k2 = 0; k2 < 4; k2++) { const w = p.sw[i * 4 + k2] / 255; if (w) { const b = p.si[i * 4 + k2] * 6; for (let q = 0; q < 6; q++) M[q] += T[b + q] * w; } }
           x = x * M[0] + M[3]; y = y * M[1] + M[4]; z = z * M[2] + M[5];
         }
-        pos[j * 3] = x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = z; nor[j * 3] = nx; nor[j * 3 + 1] = ny; nor[j * 3 + 2] = nz; const z0 = p.zone ? p.zone[i] : 0, fin = e.visage && Math.abs(x) < 0.042 && z > 0.05 && Math.abs(y - oeil.niveau + 0.075) < 0.017 ? 0 : e.visage && y < oeil.niveau - 0.155 ? 0 : (e.trait ?? 1) * (z0 & 8 ? 0.35 : 1);   // pas de contour au coin des lèvres ni dans le col
+        pos[j * 3] = x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = z; nor[j * 3] = nx; nor[j * 3 + 1] = ny; nor[j * 3 + 2] = nz; const z0 = p.zone ? p.zone[i] : 0, fin = e.visage && z > 0.05 && y > oeil.niveau - 0.092 && (y < oeil.niveau - 0.02 ? Math.abs(x) < 0.042 : y < oeil.niveau + 0.02 && Math.abs(x) < 0.02) ? 0 : e.visage && y < oeil.niveau - 0.155 ? 0 : (e.trait ?? 1) * (z0 & 8 ? 0.35 : 1);   // pas de contour autour du nez, au coin des lèvres ni dans le col
         for (let q = 0; q < 3; q++) lis[j * 4 + q] = S[i * 3 + q] * 127 * fin;
         uv[j * 2] = p.uv[i * 2]; uv[j * 2 + 1] = p.uv[i * 2 + 1]; rg[j * 4] = e.rangee; rg[j * 4 + 1] = z0 & 7;
       }

@@ -2,7 +2,7 @@
 export * from './data.js';
 export { createRng } from './rng.js';
 export * from './zones.js';
-export { createMap, groundHeight, collide, steer } from './map.js';
+export { createMap, groundHeight, collide, steer, facteurSol, EAU } from './map.js';
 export {
   createGame, update, selectTarget, castSpell, spellStatus, detailsSort, porteeSort, porteeAuto, revive, soigne,
   getWolf, getTarget, targetDistance, faitFace, cycleTarget, commandes, angleDiff, creeMobs, poseMob,
@@ -21,4 +21,6 @@ export {
 } from './objets.js';
 export { RACES, RUBRIQUES, personnageParDefaut, hasard, valide, nettoieNom, trouveChoix } from './perso.js';
 export * from './monde.js';
+export * from './quetes.js';
+export * from './dialogues.js';
 export { VERSION_SAUVEGARDE, sauve, charge } from './sauvegarde.js';

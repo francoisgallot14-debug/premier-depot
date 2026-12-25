@@ -418,7 +418,7 @@ describe('personnage', () => {
   test('les listes demandées, avec un nom affiché et une couleur quand c’en est une', () => {
     assert.deepEqual(Object.fromEntries(Object.entries(options).map(([k, v]) => [k, v.length])), {
       genre: 2, carrure: 3, peau: 8, visage: 6, yeux: 4, couleurYeux: 8, sourcils: 4, nez: 4, bouche: 4,
-      cheveux: 10, couleurCheveux: 12, barbe: 6, detail: 6,
+      cheveux: 11, couleurCheveux: 12, barbe: 6, detail: 6,
     });
     assert.deepEqual(RUBRIQUES.map((r) => r.id), Object.keys(options));
     assert.ok(RUBRIQUES.every((r) => r.nom));

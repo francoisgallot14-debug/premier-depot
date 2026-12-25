@@ -163,6 +163,7 @@ const cartes = new Map();
  *  stumps : {x, z, r, rot}                glades : {x, z, r}, sol dégagé   trails : lignes [{x, z}, …] déjà lissées
  *  props  : {type, x, z, rot, s, r}       eaux : {x, z, r, y (hauteur de l'eau)}   iles : {x, z, r}   pontons : {x, z, rot, l, p, y}
  *  height(x, z) : où l'on pose le pied (pontons compris)          terrain(x, z) : le sol nu, pour dessiner la terre sous les pontons
+ *  ouvert(x, z) : peut-on y venir à pied ?
  *  profondeur(x, z) : 0 au sec, jusqu'à 0,42 m                    estRefuge(x, z) : vrai là où aucun monstre n'entre
  */
 export function createMap(zoneId = 'foret', seed = 7) {
@@ -347,9 +348,33 @@ function dessine(zone, seed) {
     stumps.push(o); put(o);
   }));
 
+  // ───── ce qu'on peut atteindre à pied : entre deux barrières, certaines poches sont fermées (on pourrait y tomber en se téléportant)
+  let ouverte = null;
+  if (rocks.some((o) => o.mur)) {
+    ouverte = new Uint8Array(COTE * COTE);                 // 0 : pas encore vu, 1 : rocher, 2 : on y va
+    for (const o of rocks) if (o.mur) {
+      const n = Math.ceil((o.r + 0.4) / MAILLE), i0 = Math.round((o.x + DEMI) / MAILLE), j0 = Math.round((o.z + DEMI) / MAILLE);
+      for (let j = j0 - n; j <= j0 + n; j++) for (let i = i0 - n; i <= i0 + n; i++) if (Math.hypot(i * MAILLE - DEMI - o.x, j * MAILLE - DEMI - o.z) < o.r + 0.4) ouverte[j * COTE + i] = 1;
+    }
+    const file = [maille(depart.x, depart.z)];
+    ouverte[file[0]] = 2;
+    while (file.length) {
+      const q = file.pop();
+      for (const v of [q + 1, q - 1, q + COTE, q - COTE]) if (!ouverte[v] && Math.hypot((v % COTE) * MAILLE - DEMI, ((v / COTE) | 0) * MAILLE - DEMI) < zone.rayon + 1) { ouverte[v] = 2; file.push(v); }
+    }
+    // tout contre un rocher, on est encore du bon côté si le chemin passe à moins de 1,5 m
+    const pres = Math.ceil(1.5 / MAILLE);
+    for (let q = 0; q < ouverte.length; q++) if (ouverte[q] === 1) {
+      const i = q % COTE, j = (q / COTE) | 0;
+      cherche: for (let b = Math.max(0, j - pres); b <= Math.min(COTE - 1, j + pres); b++) for (let a = Math.max(0, i - pres); a <= Math.min(COTE - 1, i + pres); a++) if (ouverte[b * COTE + a] === 2) { ouverte[q] = 3; break cherche; }
+    }
+  }
+  /** Peut-on venir ici à pied ? Faux dans une poche fermée ; vrai contre un rocher, du côté où l'on passe. */
+  const ouvert = (x, z) => !ouverte || ouverte[maille(x, z)] > 1;
+
   return {
     zone, seed, radius: zone.rayon, radiusDecor: zone.rayonDecor, trees, rocks, stumps, glades, trails, coulees, falaises, props, eaux, iles: zone.iles || [], pontons,
-    height, terrain, profondeur, trailDistance, gladeDistance, forNear,
+    height, terrain, profondeur, trailDistance, gladeDistance, forNear, ouvert,
     estRefuge: (x, z) => Math.hypot(x - refuge.x, z - refuge.z) < refuge.r,
   };
 }

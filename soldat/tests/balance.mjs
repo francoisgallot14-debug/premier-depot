@@ -41,7 +41,7 @@ export function personnage({ classe, spe = null, niveau, seed = 1, score = score
 
 // ───────────────────────── Le robot ─────────────────────────
 
-export function creeRobot(seed, joueur = JOUEUR) { return { des: createRng(seed * 97 + 5), vu: new Map(), attente: 0, cote: 1, coteT: 0, perdu: 0, fuite: -1, fuiteT: 0, formes: [], joueur }; }
+export function creeRobot(seed, joueur = JOUEUR) { return { des: createRng(seed * 97 + 5), vu: new Map(), attente: 0, cote: 1, coteT: 0, perdu: 0, fuite: -1, fuiteT: 0, formes: [], garde: [], gardeT: 0, joueur }; }
 
 /** Ce qu'il lance, du plus urgent au moins urgent. d : distance de la cible ; n : monstres au contact ; vie : de 0 à 1 ; gros : élite ou chef. */
 const PRIORITES = {
@@ -60,13 +60,19 @@ const PRIORITES = {
 };
 
 /** Par où sortir le plus vite ? Il compare huit directions : de côté on court presque aussi vite que devant, en arrière non. */
-function parOu(h, formes, contact) {
+let _mur = false, _px = 0, _pz = 0;
+const touche = (o) => { if (Math.hypot(o.x - _px, o.z - _pz) < o.r + 0.5) _mur = true; };
+function parOu(map, h, formes, contact) {
   let best = 0, bt = 1e9;
   for (let k = 0; k < 8; k++) {
     if (contact && (k < 2 || k > 6)) continue;          // au contact, on ne traverse pas le monstre
     const a = k * Math.PI / 4, v = Math.cos(a) < -0.5 ? 3.3 : 5, sx = Math.sin(h.yaw) * Math.cos(a) - Math.cos(h.yaw) * Math.sin(a), sz = Math.cos(h.yaw) * Math.cos(a) + Math.sin(h.yaw) * Math.sin(a);
     let l = 0.25;
     while (l < 8 && formes.some((f) => dansForme(f, { x: h.x + sx * l, z: h.z + sz * l }))) l += 0.25;
+    // un rocher ou un arbre en travers : il le voit, et choisit un autre côté
+    _mur = false;
+    for (let q = 0.75; q <= l + 0.75; q += 0.75) { _px = h.x + sx * q; _pz = h.z + sz * q; map.forNear(_px, _pz, 3, touche); }
+    if (_mur) l += 4;
     if (l / v < bt - 0.01) { bt = l / v; best = a; }
   }
   return best;
@@ -107,7 +113,7 @@ export function joue(s, r) {
       if (v === undefined) r.vu.set(z.uid, v = r.joueur.reaction * r.des.range(0.75, 1.3) + z.delai);
       if (z.t >= v) r.formes.push({ forme: 'cercle', x: z.x, z: z.z, rayon: z.rayon + 0.35 });
     }
-    if (r.formes.some((f) => dansForme(f, h))) { r.fuite = parOu(h, r.formes, d < 3); r.fuiteT = 0.15; }
+    if (r.formes.some((f) => dansForme(f, h))) { r.fuite = parOu(s.map, h, r.formes, d < 3); r.fuiteT = 0.15; }
   }
   if (r.fuite >= 0) {
     _i.avance = Math.cos(r.fuite); _i.cote = Math.sin(r.fuite);
@@ -117,9 +123,16 @@ export function joue(s, r) {
     if (d > 13) _i.avance = 1; else if (d < 10 && w.mode === 'chase' && (gele || d < 5) && !tireur) _i.avance = -1;
     if (tireur) { if ((r.coteT -= DT) < 0) { r.coteT = r.des.range(0.8, 1.8); r.cote = -r.cote; } _i.cote = r.cote; }
     // il ne recule pas jusqu'à perdre son adversaire : loin de chez le monstre, il tourne autour de lui au lieu de reculer
-if (_i.avance < 0 && Math.hypot(w.homeX - h.x, w.homeZ - h.z) > w.trace.laisse * 0.5) { _i.avance = -0.15; _i.cote = 1; }
+    if (_i.avance < 0 && Math.hypot(w.homeX - h.x, w.homeZ - h.z) > w.trace.laisse * 0.5) { _i.avance = -0.15; _i.cote = 1; }
   } else {
     if (Math.abs(ecart) < 0.8 && d > 2) _i.avance = 1;
+  }
+
+  // il ne rentre pas de lui-même dans ce qu'il voit au sol, ni dans la trajectoire d'une flèche qui vient de partir
+  if (r.formes.length) { r.garde = r.formes.slice(); r.gardeT = 0.45; } else if ((r.gardeT -= DT) < 0) r.garde.length = 0;
+  if (r.fuite < 0 && r.garde.length && (_i.avance || _i.cote)) {
+    const l = 0.8 / Math.hypot(_i.avance, _i.cote), x = h.x + (Math.sin(h.yaw) * _i.avance - Math.cos(h.yaw) * _i.cote) * l, z = h.z + (Math.cos(h.yaw) * _i.avance + Math.sin(h.yaw) * _i.cote) * l;
+    if (r.garde.some((f) => dansForme(f, { x, z }))) _i.avance = _i.cote = 0;
   }
 
   // les sorts
