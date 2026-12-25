@@ -18,6 +18,8 @@ export const PARTIES = {
   'combat-paysage': ['combat', PAYSAGE, {}],
   zones: ['zones', PORTRAIT, {}],
   moments: ['moments', PAYSAGE, {}],
+  gestes: ['gestes', PORTRAIT, {}],
+  'gestes-paysage': ['gestes', PAYSAGE, {}],
   solidite: ['solidite', { width: 360, height: 640 }, {}],        // un petit téléphone
 };
 
