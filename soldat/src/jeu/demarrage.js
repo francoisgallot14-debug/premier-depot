@@ -204,6 +204,7 @@ export async function demarre() {
 
   new ResizeObserver(() => boucle.remesure()).observe(canvas);
   jeu.pret = true;
+  titre.rafraichis();              // tout au début, le navigateur peut ne pas avoir encore relu le stockage
   titre.attente(null);
   boucle.demarre();
   requestAnimationFrame(() => requestAnimationFrame(() => canvas.classList.remove('cache')));

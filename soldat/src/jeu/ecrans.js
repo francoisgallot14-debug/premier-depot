@@ -63,7 +63,7 @@ export function createEcrans(racine, jeu, { commence, sauve, tenueChangee, pret 
       creation.ferme();
       if (retouche) { jeu.state.perso = perso; tenueChangee(); ouvreFiche(); return; }
       range();
-      const id = parties.idDe(place), state = createGame({ classe, perso, seed: 7, graineButin: parties.graine() });
+      const id = parties.idDe(parties.libre(place)), state = createGame({ classe, perso, seed: 7, graineButin: parties.graine() });
       parties.garde(id, state);
       await commence(state, id, { recit: { sur: ZONES.foret.nom, titre: 'Les Veilleuses', lignes: INTRO, bouton: 'Commencer', theme: 'foret' } });
     },

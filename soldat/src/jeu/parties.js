@@ -48,6 +48,13 @@ export function liste() {
     return { id: idDe(place), perso, classe, niveau, zone, equipement, date: Number(JSON.parse(texte).date) || 0 };
   });
 }
+/** Cette place si elle est vraiment libre, sinon la première qui l'est : un nouveau personnage n'efface jamais une partie. */
+export function libre(place) {
+  const l = liste();
+  if (!l[place]) return place;
+  const k = l.indexOf(null);
+  return k < 0 ? place : k;
+}
 /** La dernière jouée, ou null. */
 export const derniere = () => liste().reduce((a, p) => (p && (!a || p.date > a.date) ? p : a), null);
 export const texteDe = (id) => lis(cleDe(placeDe(id))) || '';
