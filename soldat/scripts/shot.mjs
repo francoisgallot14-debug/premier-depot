@@ -19,10 +19,10 @@ const out = resolve(opt('out', join('test-output', basename(entry, '.js'))));
 const [width, height] = opt('size', '900x600').split('x').map(Number);
 mkdirSync(out, { recursive: true });
 
-const js = await build({ entryPoints: [entry], bundle: true, format: 'iife', write: false, target: 'es2020', nodePaths: [join(RACINE, 'node_modules')], loader: { '.css': 'text', '.woff2': 'dataurl' } });
+const js = await build({ entryPoints: [entry], bundle: true, format: 'esm', write: false, target: 'es2022', nodePaths: [join(RACINE, 'node_modules')], loader: { '.css': 'text', '.woff2': 'dataurl' } });
 const css = opt('css') ? readFileSync(opt('css'), 'utf8').replace(/url\((['"]?)\.\.\/\.\.\/assets/g, `url($1${pathToFileURL(join(RACINE, 'assets'))}`) : '';
 const html = join(out, '_page.html');
-writeFileSync(html, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;overflow:hidden;background:#222}#c{width:100%;height:100%;display:block}${css}</style><canvas id="c"></canvas><div id="ui"></div><script>${js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')}</script>`);
+writeFileSync(html, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;overflow:hidden;background:#222}#c{width:100%;height:100%;display:block}${css}</style><canvas id="c"></canvas><div id="ui"></div><script type="module">${js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script')}</script>`);
 
 const req = createRequire(import.meta.url);
 let pw;

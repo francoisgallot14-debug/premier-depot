@@ -30,7 +30,7 @@ export const SORTS_RODEUR = {
   derobade: {
     nom: 'Dérobade', type: 'bond', niveau: 2, sansFace: true, sens: 'arriere',
     texte: 'Un bond de 8 m en arrière. En l’air, rien ne te touche.',
-    recharge: 12,
+    recharge: 10,
     distance: 8,
     vol: 0.42,              // durée du bond
   },
@@ -49,7 +49,7 @@ export const SORTS_RODEUR = {
   },
   pluie_fleches: {
     nom: 'Pluie de flèches', type: 'zone_sol', niveau: 4, sansFace: true,
-    texte: 'Pendant 3 s, les flèches tombent sur la cible et tout ce qui l’entoure.',
+    texte: 'Pendant 3 s, les flèches tombent sur la cible et tout ce qui l’entoure, et les ralentissent.',
     recharge: 14,
     portee: 18,
     rayon: 3.8,
@@ -59,6 +59,7 @@ export const SORTS_RODEUR = {
     degats: [9, 12],
     impact: 0.22,
     dureeGeste: 0.5,
+    effets: { ralenti: { k: 0.6, duree: 1.2 } },
   },
   perce_coeur: {
     nom: 'Perce-cœur', type: 'tir', niveau: 10, spe: 'traqueur',
@@ -158,7 +159,7 @@ export const SORTS_MAGE = {
     degats: [10, 14],
     impact: 0.2,
     dureeGeste: 0.5,
-    brise: [74, 88],        // dégâts en plus quand la glace se brise
+    brise: [98, 112],       // dégâts en plus quand la glace se brise
     effets: { etourdi: { duree: 4 } },
   },
 };
@@ -189,7 +190,8 @@ export const CLASSES = {
     id: 'rodeur', nom: 'Rôdeur', arme: 'arc', bouclier: false, armures: ['cuir', 'affut', 'nuit'],
     idee: 'À distance, toujours en mouvement.',
     texte: 'Il choisit d’où part la première flèche et ne reste jamais deux fois au même endroit. Ce qui l’approche marche souvent sur un piège.',
-    pv: 132, portee: 17, cadence: 1.7, degats: [14, 18], impact: 0.28, dureeGeste: 0.55,
+    pv: 140, portee: 17, cadence: 1.7, degats: [14, 18], impact: 0.28, dureeGeste: 0.55,
+    recul: 0.75,            // il tire en reculant mieux que personne (les autres : SOLDAT.vitesseRecul)
     projectile: 'fleche', vol: 30,
     sorts: ['tir_appuye', 'fleche_plombee', 'derobade', 'piege', 'pluie_fleches'],
     barre: ['pluie_fleches', 'piege', 'derobade', 'fleche_plombee', 'tir_appuye'],
@@ -221,17 +223,17 @@ export const SPECIALISATIONS = {
   rempart: {
     id: 'rempart', classe: 'soldat', nom: 'Rempart', signature: 'mur_acier',
     idee: 'Tenir, protéger, rendre les coups.',
-    passif: { nom: 'Bien planté', texte: 'Tu reçois 12 % de dégâts en moins, et ton Bouclier encaisse 20 % de plus.', effets: { recu: 0.12, garde: 0.2 } },
+    passif: { nom: 'Bien planté', texte: 'Tu reçois 12 % de dégâts en moins, ton Bouclier encaisse 20 % de plus, et tes attaques automatiques font 10 % de plus.', effets: { recu: 0.12, garde: 0.2, auto: 0.1 } },
   },
   lame: {
     id: 'lame', classe: 'soldat', nom: 'Lame', signature: 'coup_de_grace',
     idee: 'Faire saigner, puis trouver la faille.',
-    passif: { nom: 'Œil du duelliste', texte: '10 % de tes coups sont décisifs (dégâts × 1,8), et tes saignements font 25 % de plus.', effets: { decisif: 0.1, saigne: 0.25 } },
+    passif: { nom: 'Œil du duelliste', texte: '10 % de tes coups sont décisifs (dégâts × 1,8), tes saignements font 25 % de plus, et chaque monstre abattu te rend 6 % de ta vie.', effets: { decisif: 0.1, saigne: 0.25, curee: 0.06 } },
   },
   traqueur: {
     id: 'traqueur', classe: 'rodeur', nom: 'Traqueur', signature: 'perce_coeur',
     idee: 'Une proie à la fois, des tirs lourds.',
-    passif: { nom: 'Même piste', texte: 'Chaque coup d’affilée sur la même cible fait 3 % de plus que le précédent, jusqu’à 15 %.', effets: { acharne: 0.03 } },
+    passif: { nom: 'Même piste', texte: 'Chaque coup d’affilée sur la même cible fait 4 % de plus que le précédent, jusqu’à 20 %.', effets: { acharne: 0.04 } },
   },
   trappeur: {
     id: 'trappeur', classe: 'rodeur', nom: 'Trappeur', signature: 'nasse',
@@ -241,12 +243,12 @@ export const SPECIALISATIONS = {
   braise: {
     id: 'braise', classe: 'mage', nom: 'Braise', signature: 'colonne_feu',
     idee: 'Le feu, et ce qu’il laisse derrière lui.',
-    passif: { nom: 'Feu nourri', texte: 'Tes brûlures font 40 % de plus, et tes sorts 6 % de plus sur ce qui brûle.', effets: { brule: 0.4, surBrulant: 0.06 } },
+    passif: { nom: 'Feu nourri', texte: 'Tes brûlures font 30 % de plus, et tes sorts 6 % de plus sur ce qui brûle.', effets: { brule: 0.3, surBrulant: 0.06 } },
   },
   givre: {
     id: 'givre', classe: 'mage', nom: 'Givre', signature: 'tombeau_glace',
     idee: 'Ralentir, geler, briser.',
-    passif: { nom: 'Froid qui mord', texte: 'Ce qui est ralenti, gelé ou immobilisé reçoit 14 % de dégâts en plus.', effets: { surGele: 0.14 } },
+    passif: { nom: 'Froid qui mord', texte: 'Ce qui est ralenti, gelé ou immobilisé reçoit 25 % de dégâts en plus.', effets: { surGele: 0.25 } },
   },
 };
 

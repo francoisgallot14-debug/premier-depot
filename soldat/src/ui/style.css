@@ -206,6 +206,7 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .aide.visible { opacity: 1; visibility: visible; transition: opacity .3s .15s; }
 .aide svg { width: 24px; height: 24px; flex: none; margin: -3px 0 -3px -4px; }
 .aide, .mort p { text-wrap: balance; }
+.jeu:has(> .annonce.la) > .aide { opacity: 0; }            /* une seule chose à lire à la fois */
 .aide::before, .aide::after { content: ''; position: absolute; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--cire); }
 .aide::before { left: 5px; } .aide::after { right: 5px; }
 

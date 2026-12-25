@@ -29,6 +29,22 @@ function habille(vue, v, n = 0) {
   if (vue.contour !== contour) { vue.contour = contour; if (v.setContour) v.setContour(contour); else v.corps.contour.visible = contour; }
 }
 
+const VOILE = 0.62;                  // ce qu'on enlève d'un géant qui se met entre la caméra et nous
+/** Chaque matière d'un personnage a sa propre disparition (la mort) : on y ajoute la nôtre, sans la toucher. → { k } à régler. */
+function voilable(group) {
+  const voile = { k: 0 }, vues = new Set();
+  group.traverse((o) => {
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      const u = m?.userData?.dissolve;
+      if (!u || vues.has(u)) continue;
+      vues.add(u);
+      let sien = u.value;
+      Object.defineProperty(u, 'value', { get: () => (sien > voile.k ? sien : voile.k), set: (v) => { sien = v; } });
+    }
+  });
+  return voile;
+}
+
 export function createVivants(scene) {
   const vues = new Map(), rang = [];          // rang : les mêmes vues, de la plus proche à la plus loin
   const gens = new Map();
@@ -37,6 +53,7 @@ export function createVivants(scene) {
 
   function ajoute(mob) {
     const vue = creeVue(mob);
+    vue.voile = voilable(vue.group);
     vue.group.visible = false;
     scene.add(vue.group);
     vues.set(mob.id, vue); rang.push(vue);
@@ -65,8 +82,17 @@ export function createVivants(scene) {
       const f = createHabitant(p.id).place(p.x, p.z, p.repos, state.map);
       f.group.visible = false;
       scene.add(f.group);
-      gens.set(p.id, { id: p.id, pnj: p, x: p.x, z: p.z, f, d: 0, retard: 0, ombre: null, contour: null });
+      gens.set(p.id, { id: p.id, pnj: p, x: p.x, z: p.z, f, d: 0, retard: 0, ombre: null, contour: null, voile: voilable(f.group), haut: 1.8, large: 0.4 });
     }
+  }
+
+  /** Ce corps est-il entre l'œil et le héros ? Alors il se voile, en douceur. */
+  function devoile(v, x, y, z, h, yh, oeil, dt) {
+    const dx = h.x - oeil.x, dz = h.z - oeil.z, l = Math.hypot(dx, dz) || 1, a = ((x - oeil.x) * dx + (z - oeil.z) * dz) / l;      // a : à combien de mètres devant l'œil
+    const cache = a > 0 && a < l - 0.7 && Math.abs((x - oeil.x) * dz - (z - oeil.z) * dx) / l < v.large + 0.35
+      && oeil.y + ((yh + 0.7 - oeil.y) * a) / l < y + v.haut + 0.15;
+    const but = cache ? VOILE : 0, k = v.voile.k;
+    if (k !== but) v.voile.k = Math.abs(but - k) < 0.01 ? but : k + (but - k) * Math.min(1, dt * 9);
   }
 
   function dansLeChamp(x, y, z, r) {
@@ -94,7 +120,7 @@ export function createVivants(scene) {
     },
     /** Une fois par image, après les règles. Rend true si un ennemi vivant est tout près et à l'écran. */
     update(dt, state, camera) {
-      const h = state.hero, map = state.map;
+      const h = state.hero, map = state.map, yh = map.height(h.x, h.z);
       let pres = false;
       image++;
       champ.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -112,6 +138,7 @@ export function createVivants(scene) {
         const r = Math.max(v.haut, v.large * 2), vu = dansLeChamp(m.x, map.height(m.x, m.z) + (m.haut || 0) + v.haut * 0.5, m.z, r + 0.6);
         v.group.visible = vu;
         if (vu && v.d < 20 && m.mode !== 'dead') pres = true;
+        if (vu) devoile(v, m.x, map.height(m.x, m.z) + (m.haut || 0), m.z, h, yh, camera.position, dt);
         habille(v, v.v, m.id === h.targetId ? 0 : vus);
         const chaque = vu ? (vus++ < VUE.detail || m.id === h.targetId ? 1 : v.d < VUE.moyen ? 2 : 3) : 3;
         if (chaque > 1 && (image + m.id) % chaque) continue;
@@ -122,6 +149,7 @@ export function createVivants(scene) {
         g.d = Math.hypot(g.x - h.x, g.z - h.z);
         g.f.group.visible = g.d < VUE.gens && dansLeChamp(g.x, map.height(g.x, g.z) + 1, g.z, 2);
         if (!g.f.group.visible) continue;
+        if (g.f.parle) g.voile.k = 0; else devoile(g, g.x, map.height(g.x, g.z), g.z, h, yh, camera.position, dt);
         habille(g, g.f);
         g.f.update(dt, state);
       }

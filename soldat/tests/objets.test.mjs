@@ -8,7 +8,7 @@ import {
   EMPLACEMENTS, NOMS_EMPLACEMENTS, ENSEMBLES, OBJETS, baseDe, avecArticle, scoreGlobal, rangeEquipement,
   equiper, retirer, jeter, comparer, butinProche, ramasser,
   RACES, RUBRIQUES, personnageParDefaut, hasard, valide, nettoieNom, trouveChoix,
-  sauve, charge, VERSION_SAUVEGARDE,
+  sauve, charge, VERSION_SAUVEGARDE, XP_NIVEAUX,
 } from '../src/core/index.js';
 
 const MAP = createMap(7), NO = { avance: 0, tourne: 0 }, DT = 1 / 60;
@@ -570,7 +570,7 @@ describe('sauvegarde', () => {
     const d = JSON.parse(sauve(s));
     Object.assign(d, { niveau: 4, xp: 1e9, zone: 'lune', talents: { oeil_vif: 9, pointe_lourde: 3, constructor: 1, brasier: 1 } });
     const lu = charge(JSON.stringify(d));
-    assert.deepEqual([lu.niveau, lu.spe, lu.xp, lu.zone, lu.talents], [4, null, 999, 'foret', { oeil_vif: 2 }]);
+    assert.deepEqual([lu.niveau, lu.spe, lu.xp, lu.zone, lu.talents], [4, null, XP_NIVEAUX[4] - 1, 'foret', { oeil_vif: 2 }]);
     for (const n of [-3, 0, 99, 'dix', null]) assert.ok(charge(JSON.stringify({ ...d, niveau: n })).niveau >= 1 && charge(JSON.stringify({ ...d, niveau: n })).niveau <= 15);
   });
   test('un sac trop rempli est ramené à 30', () => {

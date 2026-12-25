@@ -3,7 +3,7 @@
 
 /** Le soldat. */
 export const SOLDAT = {
-  pv: 160,
+  pv: 188,
   vitesse: 5.4,
   vitesseRecul: 0.6,        // il recule moins vite qu'il n'avance (part de `vitesse`)
   vitesseCote: 0.9,         // et le pas de côté est presque aussi rapide que la course
@@ -86,11 +86,11 @@ export const SORTS = {
   // les deux signatures : une par spécialisation, au niveau 10
   mur_acier: {
     nom: 'Mur d’acier', type: 'garde', niveau: 10, spe: 'rempart',
-    texte: 'Pendant 5 s, tu reçois 60 % de dégâts en moins et tu en renvoies une part.',
-    recharge: 30,
+    texte: 'Pendant 5 s, tu reçois 60 % de dégâts en moins et tu en renvoies la moitié.',
+    recharge: 25,
     duree: 5,
     reduit: 0.6,
-    renvoie: 0.4,           // part du coup reçu que l'attaquant prend en retour
+    renvoie: 0.5,           // part du coup reçu que l'attaquant prend en retour
   },
   coup_de_grace: {
     nom: 'Coup de grâce', type: 'frappe', niveau: 10, spe: 'lame',

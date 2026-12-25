@@ -1,6 +1,7 @@
 # Petit Soldat — contrat technique
 
-Jeu d'action 3e personne pour téléphone (Android d'abord), three.js r170, un seul fichier HTML hors ligne.
+Jeu de rôle et d'action en 3e personne pour téléphone (Android d'abord), three.js r170, un seul fichier HTML hors ligne.
+Ce document : le socle (règles du combat, caméra, interface, assemblage). Le monde, les classes et les quêtes : `docs/MONDE.md`. Les personnages et l'équipement : `docs/PERSONNAGE.md`.
 **Le cœur (`src/core/`) est écrit et testé : on ne le modifie pas sans raison prouvée.** Lire `src/core/data.js` et
 `src/core/game.js` avant de commencer : l'affichage lit `state` et réagit aux événements.
 
@@ -10,12 +11,12 @@ avant = `(sin yaw, cos yaw)`, donc `object.rotation.y = yaw` pour un modèle qui
 La gauche du personnage est du côté **+x** (yaw = 0). Épée main droite (−x), bouclier bras gauche (+x).
 
 ## Cœur (`src/core/index.js`)
-- `createGame({seed})` → `state` ; `update(state, {avance, cote, tourne}, dt)` (−1 à 1 ; cote et tourne > 0 = à droite) → tableau d'événements (gère les sous-pas ; appeler une fois par image).
+- `createGame({seed, classe, perso, zone, niveau, …})` → `state` ; `update(state, {avance, cote, tourne}, dt)` (−1 à 1 ; cote et tourne > 0 = à droite) → tableau d'événements (gère les sous-pas ; appeler une fois par image).
 - `selectTarget(state, id|null)`, `castSpell(state, sort)` → `{ok, queued?, code?, reason?}`, `spellStatus(state, sort)`,
   `revive(state)`, `getTarget(state)`, `targetDistance(state)`, `faitFace(state, marge)`,
   `cycleTarget(state, regard)` (cible suivante), `commandes(gauche, droite, out)` (les deux joysticks `{x, y}` → `{avance, cote, tourne, incline}` ; `incline` va à la caméra).
 - `state.hero` : `x z yaw vx vz speed hp maxHp alive deadT targetId inCombat swingCd blow whirl charge shield cds`.
-- `state.wolves[]` : `id x z yaw speed size coat hp maxHp mode('idle'|'wander'|'alert'|'chase'|'return'|'dead') bite{t,hitAt,dur} bleed{t} hurtT deadT`.
+- `state.mobs[]` (alias `state.wolves[]`, voir `docs/MONDE.md`) : `id x z yaw speed size coat hp maxHp mode('idle'|'wander'|'alert'|'chase'|'return'|'dead') bite{t,hitAt,dur} bleed{t} hurtT deadT`.
 - `state.map` : voir `createMap` (trees, rocks, stumps, glades, trails, height, trailDistance, gladeDistance).
 
 ### Règles à ne pas casser
@@ -41,35 +42,52 @@ La gauche du personnage est du côté **+x** (yaw = 0). Épée main droite (−x
 `hero_death{x,z}` `hero_revive{x,z}`
 
 ## Direction artistique
-Dessin animé soigné, conte d'aventure : **forêt profonde bleu-vert, trouées de lumière dorée**, brume douce. Le soldat ressort :
-tunique et courte cape **rouge brique**, casque et mailles d'acier, cuir, bouclier rond rouge et crème cerclé de métal avec une feuille de chêne.
-Proportions trapues et expressives (environ 3 têtes de haut, taille 1,75 m), grandes mains, grosses bottes.
-Loups gris ardoise au ventre clair, yeux ambrés, silhouette nerveuse (garrot ~0,95 m, longueur ~1,7 m).
+Dessin animé soigné, conte d'aventure, trois régions qui ne se ressemblent pas : forêt profonde bleu-vert trouée de lumière dorée, marais
+ocre et sarcelle noyé de brume, cols de neige bleutée. Personnages d'environ 1,8 m, proportions naturelles ; le héros se détache toujours du décor.
+Tout ce que la Blême a touché a les yeux creux et bleu pâle.
 Univers et dessins **originaux** : ne reprendre ni l'interface, ni les icônes, ni les noms, ni les personnages d'un jeu existant.
 Matières partagées dans `src/render/materials.js` (ombre en paliers, contour sombre des personnages, décor qui s'efface devant la caméra).
 Le décor s'efface entre l'œil et le soldat (`uHero`), et entre l'œil et le loup combattu à moins de 9 m (`uCible`, qui rejoint le soldat hors combat).
-Le contour s'amincit de 12 à 22 m de l'œil, puis n'est plus dessiné. Pelage : peu de mèches, larges, éclairées comme le corps ; seules celles
-de la silhouette ont un trait. Garde : lame relevée et en arrière, jamais devant la tête du loup. Effets de la Charge : bas et sur les côtés.
+Le contour s'amincit de 12 à 22 m de l'œil, puis n'est plus dessiné. Garde : lame relevée et en arrière, jamais devant la tête de la cible.
 
 ## Modules d'affichage
 Chaque module est indépendant, sans état global, et vient avec une démo `demo/<nom>.js` + captures via `scripts/shot.mjs`.
 
 | Fichier | Contenu |
 |---|---|
-| `src/render/materials.js`, `rig.js` | **faits** (personnage en un seul maillage à os rigides, contour, éclair, dissolution) |
-| `src/render/hero.js` | `createHero()` → `{ group, rig, update(dt, state), onEvent(e, state), swordTip(outVec3), swordBase(outVec3), dispose() }` |
-| `src/render/wolf.js` | `createWolf({coat,size})` → `{ group, rig, update(dt, wolf, state), onEvent(e), headPosition(outVec3), dispose() }` |
-| `src/render/scene.js` | `createStage(canvas, {quality})` → `{ renderer, scene, camera, sun, quality, setQuality(q), resize(), follow(x,y,z), render(), setPixelRatioScale(k), dispose() }` |
-| `src/render/forest.js` | `createForest(map, {quality})` → `{ group, update(dt, heroX, heroZ), setQuality(q), dispose() }` |
-| `src/render/camera.js` | `createCameraRig(camera, map)` → `{ yaw, pitch, dist, drag(dxPx,dyPx), release(), incline(v, dt), zoom(facteur), update(dt, state), snap(state), shake(force), orbit(on) }` |
-| `src/render/fx.js` | `createFx(scene, {map, quality, overlay})` → `{ onEvent(e, state, refs), update(dt, state, refs, camera), dispose() }` ; `refs = { hero, wolf(id) }` |
-| `src/render/picking.js` | `pickWolf(state, camera, xPx, yPx, wPx, hPx)` → id ou `null` (tolérance large pour le doigt ; dernier paramètre : la cible actuelle, qui cède à un autre loup placé sous le doigt) |
-| `src/ui/*` | `createUi(root, handlers)`, `createTouch(el, handlers)`, `style.css`, `icons.js` |
-| `src/main.js` | assemblage, boucle, qualité automatique |
+| `src/render/scene.js` | `createStage(canvas, {quality})` → `{ renderer, scene, camera, sun, quality, setQuality(q), resize(), follow(x,y,z), ciel(theme), render(), setPixelRatioScale(k), dispose() }` |
+| `src/render/materials.js` | matières partagées : ombre en paliers, contour, éclair, dissolution, effacement devant l'œil |
+| `src/render/hero.js`, `animation/` | `createHero({perso, equipement})` : le joueur (voir `docs/PERSONNAGE.md`) |
+| `src/render/figurant.js` | `createHabitant` (gens du refuge) et `createEnnemi(mob)` : un humain ou une bête, selon l'espèce |
+| `src/render/betes/`, `wolf.js` | le bestiaire ; `gabarit(espece)` donne hauteur, longueur, rayon |
+| `src/render/decor/`, `forest.js` | `createDecor(map, {quality, theme, stage})` → `{ group, update, setQuality, dispose }` : une région entière |
+| `src/render/fx.js`, `fx/` | `createFx(scene, {map, quality, overlay})` → `{ onEvent, update, setMap(map), clear(), dispose() }` : créé une seule fois, il change de carte |
+| `src/render/camera.js` | `createCameraRig(camera, map)` → `{ yaw, pitch, dist, drag, release, incline, zoom, update, snap, shake, orbit, parle(qui, heros) }` |
+| `src/render/marqueurs.js`, `butin.js` | flammes au-dessus des gens et des lieux ; objets au sol |
+| `src/render/studio.js`, `vignettes.js` | le personnage seul (création, fiche) ; images des objets et portraits |
+| `src/render/picking.js` | quel monstre est sous le doigt (tolérance large, la cible actuelle cède à un autre) |
+| `src/ui/*` | `createUi(root, handlers)` et ses écrans ; `createTouch(el, handlers)` ; `style.css`, `personnage.css`, `icons.js` |
+
+## L'assemblage (`src/main.js`, `src/jeu/`)
+| Fichier | Ce qu'il fait |
+|---|---|
+| `demarrage.js` | l'écran titre d'abord, la 3D pendant qu'on le regarde ; relie l'interface aux règles ; `window.__jeu` pour les essais |
+| `boucle.js` | une image : commandes → règles → événements → tout ce qui se voit. S'arrête sous un écran, un rideau, une page cachée |
+| `ecrans.js` | qui passe quand : titre, création, jeu, fiche, dialogues, rideau de voyage, mort, fin du chapitre |
+| `parties.js` | les 4 places (`petit-soldat.partie.0` à `.3`), enregistrement, copier et coller |
+| `zone.js` | une région à l'écran : décor, bêtes, gens, butin, repères, caméra. `ouvre(state)` et `ferme()` rendent toute la mémoire |
+| `vivants.js` | tous ceux qui bougent, et ce qu'on leur accorde selon leur rang (table `VUE`) : du plus proche, dessiné en entier, au plus lointain, animé une image sur trois, sans ombre ni contour |
+| `chauffe.js` | prépare les matières d'une région derrière le rideau : aucune saccade à la première bête |
+
+- **Rideau** (`ecrans.change`) : enregistrer, fermer l'ancienne région, ouvrir la nouvelle, chauffer, placer la caméra, montrer. Le héros, les effets, la scène et les banques de modèles restent.
+- **Ce qu'on garde** : une partie est enregistrée à chaque étape (quête, niveau, objet, coffre, région, mort…), toutes les 20 s, et quand la page se cache.
+  On reprend sur place si c'est calme, sinon au refuge. Une nouvelle partie ne remplace jamais une autre. Tout est sous try/catch : sans mémoire, on joue quand même.
+- **Coups au ralenti** : un coup mortel arrête le temps un instant (`ARRET`), jamais pour les brûlures ou les flèches lointaines.
 
 Caméra : `yaw = dos + regard`. Le joystick droit tourne le soldat (règles), la caméra suit ; sa part haut/bas passe par `incline`.
 `CAMERA.paysage.monte` décale toute l'image vers le haut (`camera.view`) pour que la barre de sorts, au milieu, ne cache pas le soldat. `dos` suit la direction du soldat ; `regard` vient du doigt, ne revient à zéro que doigt levé et soldat en mouvement (à l'arrêt, jamais plus vite que `retourMax` × la rotation demandée : l'image ne part pas à l'envers du pouce). 
 **La hauteur du regard appartient au joueur** (« je veux toujours contrôler ma caméra comme je veux ») : dès qu'il l'a réglée (plus de `aMoi` degrés), rien ne la change à sa place, ni au combat ni après, jusqu'à « Se relever » ou une nouvelle partie. Avant, la caméra monte seule au corps à corps pour montrer le loup. Sous `angleSol`, elle ne descend plus : elle lève le nez vers le ciel.
+Un monstre bien plus haut que nous (`CAMERA.grand`) la fait reculer et monter moins, pour voir sa tête. Pendant une conversation (`cam.parle`), elle se met de côté pour montrer les deux, puis revient exactement où le joueur l'avait laissée : ses réglages ne bougent pas.
 Elle ne se tourne jamais vers la cible. `loupEnFace(state)` décide seulement de la hauteur au corps à corps. À la mort, elle vise le milieu du corps couché.
 
 Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), z, yaw`) et choisissent l'animation à partir de l'état.
@@ -77,8 +95,9 @@ Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), 
 ## Interface (téléphone tenu à deux pouces, portrait ET paysage)
 - **Deux joysticks**, symétriques : bas gauche (déplacement, pas de côté) et bas droite (tourner et regarder, marqué d'un œil). Chacun se recentre là où
   le pouce se pose ; au ras de l'écran, sa course raccourcit du côté du bord. Fantômes discrets au repos.
+- **Bouton d'action** (Parler, Ramasser, Ouvrir, Lire, Rallumer, Passer) : il n'apparaît que près de quelque chose, entre les joysticks en portrait, à droite en paysage.
 - **Bouton « Cible suivante »** à droite, au-dessus du joystick droit. Pastille « Pas en face » sous la barre de vie de la cible.
-- **Barre de 5 sorts en bas de l'écran**, au milieu entre les deux joysticks en paysage, sur toute la largeur en portrait. Boutons ≥ 54 px (52 px sur les écrans étroits),
+- **Barre de 6 sorts en bas de l'écran** (ceux qu'on n'a pas encore montrent leur niveau), au milieu entre les deux joysticks en paysage, sur toute la largeur en portrait. Boutons ≥ 54 px (52 px sur les écrans étroits),
   recharge en balayage circulaire + secondes, bouton grisé quand le sort ne peut pas partir, durée restante pour Tourbillon et Bouclier,
   courte phrase au-dessus de la barre si le sort est refusé (`reason`). Réaction visuelle **au toucher** (pointerdown), pas au relâchement.
 - Glisser ailleurs (au-dessus des joysticks) fait regarder autour sans tourner le soldat, pincer au même endroit zoome, **toucher un loup** le prend pour cible. Tous les gestes marchent en même temps (multi-touch).
@@ -86,19 +105,24 @@ Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), 
 - Un pouce resté sur un joystick pendant le menu ou la mort le reprend au premier mouvement, chacun le sien.
 - Le clic que le navigateur invente après un toucher est filtré : « Jouer » ou « Se relever » ne lance jamais le sort placé dessous.
 - Cadre du soldat (PV, bouclier par-dessus les PV, en combat ou non), cadre de la cible (nom, PV, distance / à portée, saignement avec temps restant, ✕ pour lâcher).
-- Démarrage : le soldat dans la forêt, le titre, un bouton « Jouer ». Des aides courtes, une à la fois, qui disparaissent une fois le geste fait
-  (d'abord le joystick gauche, puis le droit).
-- Mort : écran sobre et bouton « Se relever ». Petit menu : qualité (Auto / Économie / Belle), plein écran, reprendre.
+- Démarrage : le titre, « Commencer » ou la liste des personnages. Des aides courtes, une à la fois, qui disparaissent une fois le geste fait ; un personnage déjà avancé n'en a plus.
+- En haut à droite : boussole, menu (sac, journal, carte, talents, pause ; un point rouge quand quelque chose attend). Chaque écran arrête le jeu.
+- Mort : écran sobre et bouton « Se relever ». Pause : qualité (Auto / Économie / Belle), plein écran, copier sa partie, écran titre.
 - Image perdue (mémoire reprise par le téléphone) : message, puis bouton « Recharger » après 4 s si elle ne revient pas.
 - Clavier pour essayer sur ordi : ZQSD/WASD pour bouger, flèches pour regarder, 1-5, Tab, souris.
 - Textes en français simple, typographie soignée (espaces insécables, apostrophes ’).
 
 ## Performance (téléphone moyen, objectif 60 images/s)
-≤ 120 appels de dessin et ≤ 220 000 triangles à l'écran, une seule lumière à ombres (1024, qui suit le soldat, demi-taille ~16 m),
+≤ 120 appels de dessin et ≤ 220 000 triangles en pleine bataille (12 monstres : 80 à 100 appels, 170 000 à 215 000 triangles), une seule lumière à ombres (1024, qui suit le héros),
 `InstancedMesh` pour le décor, aucune création d'objet par image, pas de post-traitement. Densité de pixels ≤ 2, réduite automatiquement si ça rame.
 Au plus une image toutes les 10,5 ms (écrans 120 Hz : 60 images/s). Les deux qualités sont préparées au chargement : en changer ne bloque rien.
 Qualité automatique (`src/quality.js`) : après une rechute, l'attente avant de remonter double (triple si elle est rapide), pour ne pas osciller.
 L'interface n'écrit dans le DOM que quand une valeur change, et anime avec `transform`/`opacity`.
+
+## Vérifier
+- `npm test` : les règles et les modules, sans navigateur.
+- `node tests/histoire.mjs` : un robot joue toutes les quêtes. `node tests/balance.mjs` : les combats, classe par classe.
+- `npm run build`, puis `npm run smoke` : la vraie page, hors ligne, avec de vrais doigts (`tests/smoke/` ; une partie seule : `node tests/smoke.mjs zones`). Captures dans `test-output/smoke/`.
 
 ## Hébergement
 Page unique complète (`<!DOCTYPE html>`), tout en ligne, **aucune requête réseau**. Cadre isolé : pas de alert/confirm/prompt, pas de service worker,

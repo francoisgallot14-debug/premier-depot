@@ -14,6 +14,7 @@ import { monstreTue, zone } from './sorts.js';
 import { annule, choisitTechnique, stepTechnique } from './techniques.js';
 
 const RENFORT = { pv: 0.4, degats: 0.6 };   // un renfort appelé par un chef est moins solide et frappe moins fort
+const DISTRAIT = 0.55;            // pendant que le personnage se bat, les groupes voisins le remarquent de bien moins loin : on recule sans voir derrière soi
 const SOMMEIL = 60;               // au-delà, un monstre tranquille ne bouge plus : personne ne le voit
 const COURT = 1.7, CERCLE = 1.45; // distances de combat d'un monstre de la taille d'un loup
 
@@ -222,7 +223,7 @@ export function stepMob(state, w, dt) {
   if (!stepEffets(state, w, dt)) return;
   if (w.mode === 'idle' || w.mode === 'wander') {
     // un monstre bien plus faible ne cherche plus la bagarre ; et pendant qu'un chef se bat, les autres se tiennent à l'écart
-    const vision = state.duel && f.rang !== 'chef' ? Math.min(3, f.vision) : h.niveau - w.niveau >= 5 ? f.vision * 0.4 : f.vision;
+    const vision = state.duel && f.rang !== 'chef' ? Math.min(3, f.vision) : h.niveau - w.niveau >= 5 ? f.vision * 0.4 : h.inCombat ? f.vision * DISTRAIT : f.vision;
     if (h.alive && d < vision && !lieuSur(state, h.x, h.z)) wake(state, w, f.alerte);
   }
 

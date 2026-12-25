@@ -2,6 +2,7 @@
 // `jeu` est ce que partagent tous les morceaux :
 //   canvas, options, ui, stage, touch, autoQ · state (la partie), id (sa place) · heros, monde, vignettes, ecrans
 //   mode 'titre' | 'jeu' | 'studio' · pret, perdu
+import { CAMERA } from '../render/camera.js';
 import { ZONES, castSpell, createGame, cycleTarget, RAISONS, revive, selectTarget } from '../core/index.js';
 import { chargeBetes } from '../render/betes/index.js';
 import { createHero } from '../render/hero.js';
@@ -160,7 +161,7 @@ export async function demarre() {
     /** false : la boucle s'arrête, seul step() fait avancer le jeu. */
     get auto() { return boucle.auto; }, set auto(v) { boucle.auto = v; },
     step: (dt, image, ordres) => boucle.pas(dt, image, ordres),
-    change: () => change(jeu.state),
+    change: () => change(jeu.state), habille: () => habille(), reglages: CAMERA,
   };
 
   // ───────────────────────── Chargement ─────────────────────────

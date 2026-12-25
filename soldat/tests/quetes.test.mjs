@@ -8,7 +8,14 @@ import * as Q from '../src/core/quetes.js';
 import { FIN_CHAPITRE, INTRO, LECTURES, PAGES, PNJS, bavardage, tenueDe } from '../src/core/dialogues.js';
 
 const { QUETES, ORDRE_QUETES } = Q;
-const toutes = Object.values(QUETES), contrats = toutes.filter((q) => q.contrat);
+const toutes = Object.values(QUETES), contrats = toutes.filter((q) => q.contrat), annexes = ORDRE_QUETES.filter((id) => !QUETES[id].histoire);
+const zoneDuPnj = (p) => Object.keys(ZONES).find((z) => ZONES[z].tableau.id === p || ZONES[z].pnj.some((o) => o.id === p));
+/** La zone où se fait un but, et toutes celles où passe une quête. */
+const zoneDuBut = (q, b) => b.zone || (b.pnj ? zoneDuPnj(b.pnj) : q.zone);
+const zonesDe = (q) => [...new Set([zoneDuPnj(q.donneur), q.zone, ...q.buts.map((b) => zoneDuBut(q, b))])];
+/** L'endroit exact d'un but que son repère ne montre qu'à peu près. */
+const vraiLieu = (Z, b) => (b.unique ? Z.meutes.find((m) => m.nom === b.unique) : b.objet ? Z.objets.find((o) => o.objet === b.objet) : Z.points.find((p) => p.id === b.lieu));
+const mort = (b) => ({ type: 'mob_mort', espece: [b.espece].flat()[0], nom: b.unique });
 const partie = (o = {}) => { const s = createGame({ seed: 7, ...o }); s.mobs.length = 0; return s; };
 /** Toutes les chaînes d'un objet, avec leur chemin. */
 const chaines = (o, ou = '') => (typeof o === 'string' ? [[ou, o]] : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => chaines(v, `${ou}.${k}`)) : []);
@@ -18,10 +25,11 @@ function accomplit(s, id) {
   const q = QUETES[id], e = s.quetes.encours[id];
   q.buts.forEach((b, i) => {
     const n = b.n || 1;
-    if (s.zone !== q.zone && b.type !== 'parler') changeZone(s, q.zone);
+    const zone = zoneDuBut(q, b);
+    if (s.zone !== zone) changeZone(s, zone);
     for (let k = 0; k < 400 && e.compte[i] < n; k++) {
-      if (b.type === 'tuer' || b.type === 'butin') surEvenementMonde(s, { type: 'mob_mort', espece: [b.espece].flat()[0] });
-      else if (b.type === 'parler') { changeZone(s, Q.placePnj(s, b.pnj).zone); const d = dialogue(s, b.pnj); assert.equal(d.ecoute, id); assert.ok(d.repliques.length); } else {
+      if (b.type === 'tuer' || b.type === 'butin') surEvenementMonde(s, mort(b));
+      else if (b.type === 'atteindre') { const l = ZONES[zone].lieux.find((o) => o.id === b.lieu); s.hero.x = l.x; s.hero.z = l.z + l.r - 1; for (let t = 0; t < 30; t++) update(s, {}, 1 / 60); } else if (b.type === 'parler') { const d = dialogue(s, b.pnj); assert.equal(d.ecoute, id); assert.ok(d.repliques.length); } else {
         s.monde.change = true; update(s, {}, 1 / 60);
         const Z = ZONES[s.zone], vus = e.vus || [];
         const v = b.type === 'ramasser' ? s.objetsSol.find((o) => o.objet === b.objet) : b.lieu === 'veilleuse' ? Z.veilleuse : Z.points.find((p) => (b.lieux || [b.lieu]).includes(p.id) && !vus.includes(p.id));
@@ -35,21 +43,52 @@ function accomplit(s, id) {
 }
 
 describe('le catalogue', () => {
-  test('25 à 27 quêtes, 9 ou moins par zone, et cinq contrats par tableau', () => {
-    assert.ok(ORDRE_QUETES.length >= 25 && ORDRE_QUETES.length <= 27, `${ORDRE_QUETES.length}`);
-    for (const z in ZONES) { assert.ok(ORDRE_QUETES.filter((id) => QUETES[id].zone === z).length >= 8); assert.equal(contrats.filter((q) => q.zone === z).length, 5); }
+  test('18 quêtes d’histoire, une trentaine d’à-côtés, et cinq contrats par tableau', () => {
+    assert.equal(ORDRE_QUETES.length - annexes.length, 18);
+    assert.ok(annexes.length >= 28 && annexes.length <= 36, `${annexes.length}`);
+    for (const z in ZONES) { assert.ok(ORDRE_QUETES.filter((id) => QUETES[id].zone === z).length >= 14, z); assert.equal(contrats.filter((q) => q.zone === z).length, 5); }
+  });
+
+  test('l’histoire se suit sans les à-côtés, et chaque quête vient après celles qu’elle demande', () => {
+    for (const id of ORDRE_QUETES) for (const k of QUETES[id].requiert) {
+      assert.ok(ORDRE_QUETES.indexOf(k) < ORDRE_QUETES.indexOf(id), `${id} avant ${k}`);
+      if (QUETES[id].histoire) assert.ok(QUETES[k].histoire, `${id} oblige à faire ${k}`);
+    }
+  });
+
+  test('des suites, et des quêtes qui passent d’une zone à l’autre', () => {
+    const suivies = annexes.filter((id) => QUETES[id].requiert.some((k) => annexes.includes(k)));
+    assert.ok(suivies.length >= 8, `${suivies.length} suites`);
+    assert.ok(annexes.filter((id) => zonesDe(QUETES[id]).length > 1).length >= 6);
+    // le journal dit où rendre une quête d'après sa zone : c'est donc celle de la personne à qui on la rapporte
+    for (const q of toutes) assert.equal(zoneDuPnj(q.rend), q.zone, q.id);
+  });
+
+  test('un repère qui ne montre qu’un grand rond : l’endroit exact est bien dedans', () => {
+    let n = 0;
+    for (const q of toutes) for (const b of q.buts) if (b.indice) {
+      const p = vraiLieu(ZONES[zoneDuBut(q, b)], b), d = Math.hypot(p.x - b.indice.x, p.z - b.indice.z);
+      assert.ok(d < b.indice.r - 1.5, `${q.id} : à ${d.toFixed(1)} m du centre`);
+      assert.ok(d > 3 && b.indice.r <= 16 && b.indice.nom, `${q.id} : le rond montre l’endroit, ou n’aide pas`);
+      n++;
+    }
+    assert.ok(n >= 6, `${n}`);
   });
 
   test('ce qu’elles citent existe : personnages, espèces, objets, lieux, emplacements', () => {
     for (const q of toutes) {
-      const Z = ZONES[q.zone];
-      for (const p of [q.donneur, q.rend]) assert.ok(PNJS[p], `${q.id} : ${p}`);
+      const zones = zonesDe(q);
+      for (const p of [q.donneur, q.rend, ...q.buts.map((b) => b.pnj).filter(Boolean)]) assert.ok(PNJS[p], `${q.id} : ${p}`);
       for (const r of q.requiert) assert.ok(QUETES[r]);
       assert.ok(q.titre && q.textes.propose.length && q.textes.encours && q.textes.rendu.length, q.id);
-      assert.ok(q.niveau >= Z.niveaux[0] && q.niveau <= Z.niveaux[1]);
+      // le niveau conseillé est celui d'une des zones où elle passe
+      assert.ok(zones.some((z) => q.niveau >= ZONES[z].niveaux[0] && q.niveau <= ZONES[z].niveaux[1]), q.id);
       for (const b of q.buts) {
+        const Z = ZONES[zoneDuBut(q, b)];
         assert.ok(b.texte, `${q.id} : un but sans texte`);
-        for (const e of [b.espece || []].flat()) { assert.ok(BESTIAIRE[e], e); assert.ok(Z.meutes.some((m) => m.espece === e), `${q.id} : pas de ${e} dans ${q.zone}`); }
+        for (const e of [b.espece || []].flat()) { assert.ok(BESTIAIRE[e], e); assert.ok(Z.meutes.some((m) => m.espece === e), `${q.id} : pas de ${e} dans ${Z.id}`); }
+        if (b.unique) assert.ok(Z.meutes.some((m) => m.nom === b.unique && m.espece === b.espece && m.n === 1), `${q.id} : ${b.unique}`);
+        if (b.type === 'atteindre') { assert.ok(Z.lieux.some((l) => l.id === b.lieu), `${q.id} : ${b.lieu}`); continue; }
         if (b.objet) assert.ok(Q.OBJETS_QUETE[b.objet], b.objet);
         if (b.type === 'ramasser') assert.ok(Z.objets.filter((o) => (b.objet === 'page' ? o.objet.startsWith('page_') : o.objet === b.objet)).length >= b.n, `${q.id} : pas assez de ${b.objet}`);
         for (const l of [b.lieux || b.lieu || []].flat()) assert.ok(l === 'veilleuse' || Z.points.some((p) => p.id === l), `${q.id} : ${l}`);
@@ -114,11 +153,11 @@ describe('les textes', () => {
 });
 
 describe('jouer les quêtes', () => {
-  test('les 27 à la suite, par tous leurs buts, jusqu’à la fin du chapitre', () => {
+  test('toutes à la suite, par tous leurs buts, jusqu’à la fin du chapitre', () => {
     const s = partie({ niveau: 15, graineButin: 5 }), chapitres = [];
     let garde = 0;
     while (s.quetes.faites.length < ORDRE_QUETES.length) {
-      assert.ok(++garde < 60, `bloqué : il reste ${ORDRE_QUETES.filter((id) => !s.quetes.faites.includes(id))}`);
+      assert.ok(++garde < 80, `bloqué : il reste ${ORDRE_QUETES.filter((id) => !s.quetes.faites.includes(id))}`);
       const id = ORDRE_QUETES.find((q) => Q.disponible(s, q));
       assert.ok(id, 'plus rien à prendre avant la fin');
       const donneur = Q.placePnj(s, QUETES[id].donneur);
@@ -140,7 +179,7 @@ describe('jouer les quêtes', () => {
     }
     assert.deepEqual(chapitres, [1]);
     assert.deepEqual(s.veilleuses, ['foret', 'marais', 'cols']);
-    assert.equal(s.quetes.pages.length, 5, 'seules les pages de l’histoire ; les autres se cherchent');
+    assert.equal(s.quetes.pages.length, 9, 'cinq pour l’histoire, quatre pour Lise');
     assert.equal(Q.prochainPas(s), null);
   });
 
@@ -197,11 +236,65 @@ describe('jouer les quêtes', () => {
         if (!Q.prendQuete(s, q.id).ok) break;
         const e = s.quetes.encours[q.id], i = q.buts.indexOf(b);
         let n = 0;
-        while (e.compte[i] < b.n && n < 200) { surEvenementMonde(s, { type: 'mob_mort', espece: [b.espece].flat()[0] }); n++; }
+        while (e.compte[i] < b.n && n < 200) { surEvenementMonde(s, mort(b)); n++; }
         pire = Math.max(pire, n);
       }
       assert.ok(pire <= b.n * 2 + 6, `${q.id} : jusqu’à ${pire} monstres pour ${b.n} ${b.objet}`);
     }
+  });
+
+  test('une bête qui a un nom : elle seule compte, et son nom suffit à la retrouver', () => {
+    const s = partie({ niveau: 5, quetes: { faites: ['f1', 'f2', 'f4', 'f5', 'f8'] } });
+    Q.prendQuete(s, 'f12');
+    surEvenementMonde(s, { type: 'mob_mort', espece: 'loup', nom: 'La Borgne' });
+    assert.deepEqual(s.quetes.encours.f12.compte, [0, 0], 'dans l’ordre : les empreintes d’abord');
+    accomplit(s, 'f12');
+    const t = partie({ niveau: 5, quetes: { faites: ['f1', 'f2', 'f4', 'f5', 'f8'], encours: { f12: { compte: [1, 0] } } } });
+    surEvenementMonde(t, { type: 'mob_mort', espece: 'loup' });
+    assert.equal(t.quetes.encours.f12.compte[1], 0, 'un loup de passage ne compte pas');
+    surEvenementMonde(t, { type: 'mob_mort', espece: 'loup', nom: 'La Borgne' });
+    assert.ok(Q.estPrete(t, 'f12'));
+    // et une chasse ordinaire n'envoie jamais chez elle
+    const u = partie({ niveau: 5, quetes: { faites: ['f1'] } });
+    Q.prendQuete(u, 'f2');
+    const b = ZONES.foret.meutes.find((m) => m.nom === 'La Borgne');
+    Object.assign(u.hero, { x: b.x, z: b.z + 5 }); update(u, {}, 0.3);
+    assert.ok(Math.hypot(Q.suivi(u)[0].ou.x - b.x, Q.suivi(u)[0].ou.z - b.z) > 10);
+  });
+
+  test('la bête qui a un nom, déjà vaincue quand on prend sa quête, revient sans attendre', () => {
+    const s = createGame({ seed: 7, zone: 'marais', niveau: 10, veilleuses: ['foret'], quetes: { faites: ORDRE_QUETES.slice(0, ORDRE_QUETES.indexOf('m13')) } });
+    const w = s.mobs.find((m) => m.nom === 'Le Sonneur');
+    Object.assign(w, { mode: 'dead', hp: 0, deadT: 1 });
+    Object.assign(s.hero, { x: -4, z: -52 });
+    Q.prendQuete(s, 'm13');
+    for (let k = 0; k < 90; k++) update(s, {}, 1 / 60);
+    assert.notEqual(w.mode, 'dead');
+  });
+
+  test('les pages comptent pour la quête de leur zone, et celles qu’on avait déjà aussi', () => {
+    const s = partie({ niveau: 6, quetes: { faites: ['f9', 'm1', 'm2'] } });
+    Q.prendQuete(s, 'm3');
+    Q.trouvePage(s, 1);
+    assert.deepEqual(s.quetes.encours.m3.compte, [0], 'une page de la forêt n’avance pas la quête du marais');
+    Q.trouvePage(s, 3);
+    assert.deepEqual(s.quetes.encours.m3.compte, [1]);
+    s.quetes.faites.push('c1', 'c14');
+    Q.prendQuete(s, 'c18');
+    assert.deepEqual(s.quetes.encours.c18.compte, [1, 0]);
+    Q.trouvePage(s, 9); Q.trouvePage(s, 8); Q.trouvePage(s, 2);
+    assert.ok(Q.estPrete(s, 'c18'));
+  });
+
+  test('les phrases qui changent selon ce qu’on a fait ont toujours leurs deux versions', () => {
+    const voit = (o, ou) => {
+      if (Array.isArray(o)) o.forEach((x, i) => voit(x, `${ou}.${i}`));
+      else if (o && typeof o === 'object') { if ('si' in o) { assert.ok(QUETES[o.si], `${ou} : ${o.si}`); assert.ok(o.t && 'sinon' in o, ou); } else for (const k in o) voit(o[k], `${ou}.${k}`); }
+    };
+    for (const q of toutes) { voit(q.textes, q.id); voit(q.buts, q.id); }
+    for (const k in PNJS) voit(PNJS[k].bavarde, k);
+    // la même personne, avant et après : jamais de réplique vide à l'écran
+    for (const faites of [[], ORDRE_QUETES]) for (const id of ORDRE_QUETES) for (const quand of ['propose', 'encours', 'rendu']) for (const t of Q.textesDe({ quetes: { faites } }, id, quand)) assert.ok(t.length > 5, `${id} ${quand}`);
   });
 
   test('des quêtes abîmées dans une sauvegarde ne bloquent rien', () => {

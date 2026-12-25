@@ -2,7 +2,10 @@
 // Il prouve qu'aucune quête ne bloque, et mesure l'expérience et le temps passé à chaque niveau.
 //   node tests/histoire.mjs                les trois zones à la fois, chacune dans son processus (moins d'une minute)
 //   node tests/histoire.mjs --suite        une seule partie, du début à la fin (plus long, plus juste)
-//   options : --classe soldat|rodeur|mage  --graine 7  --bavard
+//   node tests/histoire.mjs --zone marais  une seule zone (quelques secondes)
+//   options : --classe soldat|rodeur|mage  --spe 1|2|3 (ou le nom de la spécialisation)  --graine 7  --bavard
+//             --annexes toutes|moitie|aucune : combien de quêtes en plus de l'histoire (toutes, si on ne dit rien)
+//             --presse : il n'ouvre aucun coffre (sinon, il fait un crochet pour ceux qu'il voit)
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as R from '../src/core/index.js';
@@ -72,10 +75,31 @@ export const navDe = (map) => { if (!navs.has(map)) navs.set(map, creeNav(map));
 const MARCHE = 1 / 30, COMBAT = 1 / 60;    // le robot se bat au rythme de balance.mjs, et marche deux fois plus grossièrement
 const angle = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 /** Ce qu'un vrai joueur fait en plus du robot : il lit, il fouille son sac, il se perd un peu. En secondes, ajoutées au temps mesuré. */
-export const HUMAIN = { replique: 5, quete: 6, objet: 7, talent: 15, flane: 1.5 };
+export const HUMAIN = { replique: 2, lettre: 1 / 20, quete: 6, objet: 7, talent: 15, indice: 40, flane: 1.5 };
+/** Le temps de lire des répliques : le doigt qui touche l'écran, et vingt lettres par seconde (une réplique de cent lettres : 7 s). */
+export const lit = (...textes) => textes.flat().reduce((t, x) => t + HUMAIN.replique + (x?.length || 0) * HUMAIN.lettre, 0);
 
-export function creeJoueur(s, { bavard = false } = {}) {
-  const robot = { t: 0, lecture: 0, morts: 0, niveaux: { [s.hero.niveau]: 0 }, quetes: {}, xp: {}, tues: {}, coffres: 0, journal: [] };
+const RANG_ZONE = Object.keys(ZONES), zoneDuPnj = (p) => RANG_ZONE.find((z) => ZONES[z].tableau.id === p || ZONES[z].pnj.some((o) => o.id === p));
+/** À quelle étape du voyage se fait une quête : la zone la plus lointaine où elle mène, elle ou celles qu'il faut avoir rendues avant. */
+export function etapeDe(id) {
+  const q = Q.QUETES[id], z = [q.zone, zoneDuPnj(q.donneur), ...q.buts.map((b) => b.zone || (b.pnj ? zoneDuPnj(b.pnj) : q.zone)), ...q.requiert.map(etapeDe)];
+  return z.sort((a, b) => RANG_ZONE.indexOf(b) - RANG_ZONE.indexOf(a))[0];
+}
+/** Les quêtes que ce joueur-là fait : l'histoire, et des à-côtés (toutes, moitie, aucune). Il ne saute jamais le début d'une suite. */
+export function programme(annexes = 'toutes') {
+  const garde = new Set();
+  let vues = 0, prises = 0;
+  for (const id of Q.ORDRE_QUETES) {
+    if (Q.QUETES[id].histoire) { garde.add(id); continue; }
+    vues++;
+    if (annexes === 'aucune' || !Q.QUETES[id].requiert.every((k) => garde.has(k)) || (annexes === 'moitie' && prises * 2 >= vues)) continue;
+    garde.add(id); prises++;
+  }
+  return Q.ORDRE_QUETES.filter((id) => garde.has(id));
+}
+
+export function creeJoueur(s, { bavard = false, spe, annexes, presse = false } = {}) {
+  const robot = { t: 0, lecture: 0, morts: 0, niveaux: { [s.hero.niveau]: 0 }, quetes: {}, auNiveau: {}, xp: {}, tues: {}, coffres: 0, refaits: 0, journal: [] };
   const input = { avance: 0, cote: 0, tourne: 0 };
   let champ = null, cle = '', bloque = 0, bx = 0, bz = 0, detour = 0;
   let coince = 0, butte = 0, ox = 0, oz = 0, prudent = 0;
@@ -94,14 +118,14 @@ export function creeJoueur(s, { bavard = false } = {}) {
       else if (e.type === 'xp') robot.xp[e.source] = (robot.xp[e.source] || 0) + e.amount;
       else if (e.type === 'mob_mort') robot.tues[e.espece] = (robot.tues[e.espece] || 0) + 1;
       else if (e.type === 'hero_death') { robot.morts++; dit('mort :', autour, `à ${Math.round(s.hero.x)}, ${Math.round(s.hero.z)}`); }
-      else if (e.type === 'quete_rendue') { robot.quetes[e.id] = horloge(); if (Q.QUETES[e.id].contrat) robot.contratsFaits = faits() + 1; dit('rendue', e.id, e.xp, 'xp', 'puissance', Math.round(s.hero.puissance)); }
+      else if (e.type === 'quete_rendue') { robot.quetes[e.id] = horloge(); robot.auNiveau[e.id] = s.hero.niveau; if (Q.QUETES[e.id].contrat) { robot.contratsFaits = faits() + 1; if (contratsVus.has(e.id)) robot.refaits++; contratsVus.add(e.id); } dit('rendue', e.id, e.xp, 'xp', 'puissance', Math.round(s.hero.puissance)); }
       else if (e.type === 'quete_prise') dit('prise', e.id);
-      else if (e.type === 'lecture' || e.type === 'veilleuse') robot.lecture += HUMAIN.replique;
+      else if (e.type === 'lecture') robot.lecture += lit(e.texte);
     }
   }
   function grandit() {
     const h = s.hero, spes = CLASSES[h.classe].specialisations;
-    if (h.niveau >= 5 && !h.spe && !h.inCombat) T.choisisSpe(s, spes[0]);
+    if (h.niveau >= 5 && !h.spe && !h.inCombat) T.choisisSpe(s, spes.includes(spe) ? spe : spes[Math.min(spes.length, Math.max(1, Number(spe) || 1)) - 1]);
     // comme quelqu'un qui a une idée en tête : la spécialisation d'abord, et un talent jusqu'au bout avant le suivant
     const suite = Object.values(T.TALENTS).filter((t) => t.classe === h.classe).sort((a, b) => (b.spe === h.spe) - (a.spe === h.spe));
     for (let encore = true; encore && h.points > 0;) {
@@ -189,20 +213,46 @@ export function creeJoueur(s, { bavard = false } = {}) {
     let fait = false;
     for (const id of Q.quetesDuPnj(s, pnj).pretes) {
       const c = Q.recompenseDe(s, id).choix, rang = c.map((o) => R.comparer(s, o.uid) ?? o.score - (s.equipement[R.baseDe(o).emplacement]?.score || 0));
-      robot.lecture += HUMAIN.quete + HUMAIN.replique * Q.textesDe(s, id, 'rendu').length;
+      robot.lecture += HUMAIN.quete + lit(Q.textesDe(s, id, 'rendu'));
       fait = Q.rendQuete(s, id, rang.indexOf(Math.max(...rang))).ok || fait;
     }
     for (const id of Q.quetesDuPnj(s, pnj).proposees) {
-      if (Q.QUETES[id].contrat ? !robot.contrats : Q.QUETES[id].niveau > s.hero.niveau + 1) continue;
-      robot.lecture += HUMAIN.quete + HUMAIN.replique * Q.textesDe(s, id, 'propose').length;
+      if (Q.QUETES[id].contrat ? !robot.contrats : !aSaPortee(id) || !voulues.includes(id)) continue;
+      robot.lecture += HUMAIN.quete + lit(Q.textesDe(s, id, 'propose'));
       fait = Q.prendQuete(s, id).ok || fait;
     }
     habille();
     return fait;
   }
 
+  let voulues = [];
+  /** Une quête de son niveau, ou un de plus. Celles qui mènent dans une autre zone se prennent en passant : on les fera là-bas. */
+  const faisable = (id) => Q.QUETES[id].niveau <= s.hero.niveau + 1;
+  const aSaPortee = (id) => faisable(id) || etapeDe(id) !== zoneDuPnj(Q.QUETES[id].donneur);
+  /** La zone où se fait la suite d'une quête en cours. */
+  function zoneDe(id) {
+    const q = Q.QUETES[id], v = Q.butsDe(s, id);
+    if (Q.estPrete(s, id)) return Q.placePnj(s, q.rend).zone;
+    const ouverts = q.buts.filter((b, k) => !v[k].fait && !v[k].ferme).map((b) => b.zone || (b.pnj ? Q.placePnj(s, b.pnj).zone : q.zone));
+    return ouverts.includes(s.zone) ? s.zone : ouverts[0];
+  }
+  /** Un coffre à deux pas du chemin, dans un coin qui n'est pas trop dangereux : il fait le crochet, une fois par coffre. */
+  const vusCoffres = new Set();
+  function crochet() {
+    const h = s.hero, sur = (c) => ZONES[s.zone].meutes.every((m) => Math.hypot(m.x - c.x, m.z - c.z) > 14 || (m.niveaux[1] <= h.niveau + 1 && m.rang !== 'chef'));
+    const c = s.coffres.find((o) => !o.ouvert && !vusCoffres.has(o.id) && Math.hypot(o.x - h.x, o.z - h.z) < 22 && sur(o));
+    if (!c) return false;
+    vusCoffres.add(c.id);
+    if (vers({ x: c.x, z: c.z, assez: 1.7 }, 60) !== 'la' || M.interactionProche(s)?.type !== 'coffre') return true;
+    if (M.interagit(s).ok) { robot.coffres++; pas(); butin(); }
+    return true;
+  }
+  /** Marche vers la porte qui mène à une autre zone, et la passe. */
+  const VERS = { foret: { marais: 'marais', cols: 'marais' }, marais: { foret: 'foret', cols: 'cols' }, cols: { foret: 'marais', marais: 'marais' } };
+  const voyage = (zone) => passe(ZONES[s.zone].passages.find((p) => p.vers === VERS[s.zone][zone]));
+
   // après deux échecs de suite, il fait autre chose et revient plus fort : au niveau suivant, ou après deux contrats
-  const echecs = {};
+  const echecs = {}, cherches = new Set(), contratsVus = new Set();
   const rate = (id) => { const e = echecs[id] ||= { n: 0, jusqua: 0, contrats: 0 }; if (++e.n % 2 === 0) { e.jusqua = s.hero.niveau + 1; e.contrats = faits() + 2; } };
   const faits = () => robot.contratsFaits || 0;
   const remise = (id) => { const e = echecs[id]; return !!e && s.hero.niveau < e.jusqua && faits() < e.contrats; };
@@ -214,11 +264,19 @@ export function creeJoueur(s, { bavard = false } = {}) {
     // le robot ne suit qu'une quête : on l'épingle, puis on lit le repère que voit le joueur
     if (s.quetes.epingles[0] !== id) { s.quetes.epingles = [id]; s.monde.change = true; }
     input.avance = input.cote = input.tourne = 0; pas();
-    const v = Q.suivi(s).find((x) => x.id === id), ou = v?.ou;
+    const v = Q.suivi(s).find((x) => x.id === id);
+    let ou = v?.ou;
     if (!ou) throw new Error(`pas de repère pour ${id}`);
     if (!ou.ici) { passe(ou); return; }
     if (v.prete) { parle(Q.QUETES[id].rend); return; }
     const buts = Q.QUETES[id].buts, avant = JSON.stringify(e.compte);
+    // un repère qui ne montre qu'un grand rond : un vrai joueur relit la phrase et cherche, le robot connaît l'endroit mais compte ce temps-là
+    const flou = buts.find((b, k) => b.indice && !v.buts[k].fait && !v.buts[k].ferme && b.indice.x === ou.x && b.indice.z === ou.z);
+    if (flou) {
+      const Z = ZONES[s.zone], vrai = flou.unique ? Z.meutes.find((m) => m.nom === flou.unique) : flou.objet ? Z.objets.find((o) => o.objet === flou.objet) : Z.points.find((p) => p.id === flou.lieu);
+      ou = { ...ou, x: vrai.x, z: vrai.z, r: flou.unique ? vrai.r : 2 };
+      if (!cherches.has(`${id}${flou.lieu || flou.objet || flou.unique}`)) { cherches.add(`${id}${flou.lieu || flou.objet || flou.unique}`); robot.lecture += HUMAIN.indice; }
+    }
     // le repère montre le but ouvert le plus proche : on en déduit ce qu'on est venu faire
     const chasse = buts.some((b, k) => (b.type === 'tuer' || b.type === 'butin') && !v.buts[k].fait && !v.buts[k].ferme && [b.espece].flat().some((x) => ZONES[s.zone].meutes.some((m) => m.espece === x && m.x === ou.x && m.z === ou.z)));
     const chef = chasse && ZONES[s.zone].meutes.some((m) => m.x === ou.x && m.z === ou.z && m.rang === 'chef');
@@ -248,7 +306,7 @@ export function creeJoueur(s, { bavard = false } = {}) {
         if (p.type === 'passage') break;
         const o = M.interagit(s);
         if (!o.ok) throw new Error(`${id} : ${p.type} ${p.id} refuse (${o.reason})`);
-        robot.lecture += HUMAIN.replique * (o.dialogue?.repliques.length || 0);
+        robot.lecture += lit(o.dialogue?.repliques || []);
         pas();
         if (JSON.stringify(s.quetes.encours[id]?.compte) !== avant) break;
       }
@@ -267,26 +325,28 @@ export function creeJoueur(s, { bavard = false } = {}) {
 
   /** Joue jusqu'à ce que toutes les quêtes de ces zones soient rendues. heures : on arrête là, c'est qu'une quête bloque. */
   robot.joue = (zones, heures = 6) => {
-    const voulues = Q.ORDRE_QUETES.filter((id) => zones.includes(Q.QUETES[id].zone));
+    voulues = programme(annexes).filter((id) => zones.includes(etapeDe(id)));
     let vide = 0;
     grandit(); habille();
     while (robot.t < heures * 3600) {
       const reste = voulues.filter((id) => !s.quetes.faites.includes(id));
       if (!reste.length) { pas(); return true; }
-      const cours = Object.keys(s.quetes.encours);
-      const pretes = cours.filter((id) => Q.estPrete(s, id));
+      if (!presse && s.hero.alive && crochet()) continue;
+      const cours = Object.keys(s.quetes.encours), iciDabord = (a, b) => (zoneDe(b) === s.zone) - (zoneDe(a) === s.zone);
+      const pretes = cours.filter((id) => Q.estPrete(s, id) && zoneDe(id) === s.zone);
       if (pretes.length) { avance(pretes[0]); continue; }
       // d'abord prendre ce qu'on propose ici et qui est à notre portée
-      const h = s.hero, prend = reste.find((id) => Q.disponible(s, id) && Q.QUETES[id].niveau <= h.niveau + 1 && Q.placePnj(s, Q.QUETES[id].donneur)?.zone === s.zone);
+      const offre = (id) => Q.disponible(s, id) && aSaPortee(id), ouest = (id) => Q.placePnj(s, Q.QUETES[id].donneur)?.zone;
+      const prend = reste.find((id) => offre(id) && ouest(id) === s.zone);
       if (prend) { parle(Q.QUETES[prend].donneur); continue; }
-      // puis la quête la plus facile
-      const facile = cours.filter((id) => !Q.QUETES[id].contrat && !remise(id)).sort((a, b) => Q.QUETES[a].niveau - Q.QUETES[b].niveau)[0];
-      if (facile && Q.QUETES[facile].niveau <= h.niveau + 1) { avance(facile); vide = 0; continue; }
+      // puis la quête la plus facile, d'abord dans la zone où on est ; rapporter une réponse au loin se fait quand il n'y a plus rien ici
+      const facile = cours.filter((id) => !Q.QUETES[id].contrat && !remise(id) && (faisable(id) || Q.estPrete(s, id))).sort((a, b) => iciDabord(a, b) || Q.QUETES[a].niveau - Q.QUETES[b].niveau)[0];
+      if (facile) { if (zoneDe(facile) === s.zone) avance(facile); else voyage(zoneDe(facile)); vide = 0; continue; }
       for (const id of cours) if (Q.QUETES[id].contrat && Q.QUETES[id].zone !== s.zone) Q.abandonneQuete(s, id);    // on ne refait pas toute la route pour un contrat
       const k = cours.find((id) => Q.QUETES[id].contrat && s.quetes.encours[id]);
       if (k) { avance(k); continue; }
-      const ailleurs = reste.find((id) => Q.disponible(s, id) && Q.QUETES[id].niveau <= h.niveau + 1);
-      if (ailleurs) { const p = Q.placePnj(s, Q.QUETES[ailleurs].donneur); const porte = Q.prochainPas(s); if (p.zone !== s.zone && porte) { passe(porte); continue; } }
+      const ailleurs = reste.find(offre);
+      if (ailleurs && ouest(ailleurs) !== s.zone) { voyage(ouest(ailleurs)); continue; }
       // pas le niveau : le tableau d'affichage est là pour ça
       robot.contrats = true; robot.nbContrats = (robot.nbContrats || 0) + 1;
       const t = `tableau_${s.zone}`;
@@ -308,9 +368,9 @@ export function creeJoueur(s, { bavard = false } = {}) {
 // ───────────────────────── Parties toutes prêtes ─────────────────────────
 
 /** Une partie au début d'une zone, avec l'histoire d'avant déjà faite et un équipement normal pour ce niveau. */
-export function partieA(zone, { classe = 'soldat', graine = 7 } = {}) {
+export function partieA(zone, { classe = 'soldat', graine = 7, annexes } = {}) {
   const avant = { foret: [], marais: ['foret'], cols: ['foret', 'marais'] }[zone], niveau = { foret: 1, marais: 5, cols: 10 }[zone];
-  const faites = Q.ORDRE_QUETES.filter((id) => avant.includes(Q.QUETES[id].zone));
+  const faites = programme(annexes).filter((id) => avant.includes(etapeDe(id)));
   // la première quête d'une zone se prend chez un personnage de la zone d'avant : on part donc de là
   const s = R.createGame({ seed: graine, graineButin: graine * 31, classe, niveau, zone, quetes: { faites }, veilleuses: avant });
   if (niveau > 1) {
@@ -329,18 +389,18 @@ const minutes = (t) => (t < 3600 ? `${(t / 60).toFixed(1)} min` : `${Math.floor(
 export function joueZone(zone, opts = {}) {
   const s = partieA(zone, opts), r = creeJoueur(s, opts), t0 = performance.now(), depart = s.hero.niveau;
   r.joue([zone], opts.heures || 5);
-  return { zone, depart, fin: s.hero.niveau, xp: s.hero.xp, temps: r.t, humain: r.horloge(), lecture: r.lecture, morts: r.morts, contrats: r.nbContrats || 0, niveaux: r.niveaux, quetes: r.quetes, sources: r.xp, tues: r.tues, puissance: s.hero.puissance, calcul: performance.now() - t0 };
+  return { zone, depart, fin: s.hero.niveau, xp: s.hero.xp, temps: r.t, humain: r.horloge(), lecture: r.lecture, morts: r.morts, contrats: r.contratsFaits || 0, refaits: r.refaits, coffres: r.coffres, niveaux: r.niveaux, quetes: r.quetes, auNiveau: r.auNiveau, sources: r.xp, tues: r.tues, puissance: s.hero.puissance, calcul: performance.now() - t0 };
 }
 
 /** Le tableau de marche : combien de temps à chaque niveau, d'où vient l'expérience. */
 function raconte(l) {
   let total = 0;
   for (const z of l) {
-    console.log(`\n═══ ${ZONES[z.zone]?.nom || z.zone} : niveau ${z.depart} → ${z.fin} en ${minutes(z.humain)} (robot : ${minutes(z.temps)}, lecture ${minutes(z.lecture)}), ${z.morts} mort(s), ${z.contrats} contrat(s), puissance ${Math.round(z.puissance)}, calcul ${(z.calcul / 1000).toFixed(1)} s`);
+    console.log(`\n═══ ${ZONES[z.zone]?.nom || z.zone} : niveau ${z.depart} → ${z.fin} en ${minutes(z.humain)} (robot : ${minutes(z.temps)}, lecture ${minutes(z.lecture)}), ${z.morts} mort(s), ${z.contrats} contrat(s) dont ${z.refaits} refait(s), ${z.coffres} coffre(s), puissance ${Math.round(z.puissance)}, calcul ${(z.calcul / 1000).toFixed(1)} s`);
     const x = Object.values(z.sources).reduce((a, b) => a + b, 0);
     console.log('    expérience :', Object.entries(z.sources).map(([k, v]) => `${k} ${v} (${Math.round(v / x * 100)} %)`).join(', '));
     console.log('    niveaux    :', Object.entries(z.niveaux).filter(([, t]) => t).map(([n, t]) => `${n} à ${minutes(total + t)}`).join(', '));
-    console.log('    quêtes     :', Object.entries(z.quetes).map(([id, t]) => `${id} ${minutes(t)}`).join(', '));
+    console.log('    quêtes     :', Object.entries(z.quetes).map(([id, t]) => `${id} ${minutes(t)} (niv ${z.auNiveau[id]}, conseillé ${Q.QUETES[id].niveau})`).join(', '));
     console.log('    monstres   :', Object.entries(z.tues).map(([k, n]) => `${k} ${n}`).join(', '));
     total += z.humain;
   }
@@ -349,14 +409,14 @@ function raconte(l) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
-  const opts = { classe: opt('classe', 'soldat'), graine: Number(opt('graine', 7)), bavard: args.includes('--bavard') };
+  const opts = { classe: opt('classe', 'soldat'), graine: Number(opt('graine', 7)), spe: opt('spe'), annexes: opt('annexes', 'toutes'), presse: args.includes('--presse'), bavard: args.includes('--bavard') };
   if (process.send) {
     process.send(joueZone(args[0], opts));
   } else if (opt('zone')) raconte([joueZone(opt('zone'), opts)]);
   else if (args.includes('--suite')) {
     const s = partieA('foret', opts), r = creeJoueur(s, opts), t0 = performance.now();
     r.joue(Object.keys(ZONES), 12);
-    raconte([{ zone: 'Tout', depart: 1, fin: s.hero.niveau, temps: r.t, humain: r.horloge(), lecture: r.lecture, morts: r.morts, contrats: r.nbContrats || 0, niveaux: r.niveaux, quetes: r.quetes, sources: r.xp, tues: r.tues, puissance: s.hero.puissance, calcul: performance.now() - t0 }]);
+    raconte([{ zone: 'Tout', depart: 1, fin: s.hero.niveau, temps: r.t, humain: r.horloge(), lecture: r.lecture, morts: r.morts, contrats: r.contratsFaits || 0, refaits: r.refaits, coffres: r.coffres, niveaux: r.niveaux, quetes: r.quetes, auNiveau: r.auNiveau, sources: r.xp, tues: r.tues, puissance: s.hero.puissance, calcul: performance.now() - t0 }]);
   } else {
     const l = await Promise.all(Object.keys(ZONES).map((z) => new Promise((ok, ko) => {
       const p = fork(fileURLToPath(import.meta.url), [z, ...args]);

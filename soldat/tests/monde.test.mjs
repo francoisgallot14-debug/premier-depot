@@ -70,6 +70,24 @@ describe('les trois zones', () => {
     for (const Z of Object.values(ZONES)) for (const c of Z.meutes) if (c.rang === 'chef') for (const m of Z.meutes) if (m !== c) assert.ok(loin(m, c) >= 28, `${c.espece} : ${m.espece} à ${loin(m, c).toFixed(0)} m`);
   });
 
+  test('des bêtes qui ont un nom dans chaque zone : seules, jamais deux fois le même nom, avec un vrai détour pour les trouver', () => {
+    const noms = zones.flatMap((z) => z.meutes.filter((m) => m.nom).map((m) => {
+      assert.equal(m.rang, 'elite', m.nom); assert.equal(m.n, 1, m.nom);
+      assert.ok(loin(m, z.refuge) > 30, `${m.nom} : trop près du refuge`);
+      return m.nom;
+    }));
+    assert.equal(new Set(noms).size, noms.length);
+    for (const z of zones) assert.ok(z.meutes.filter((m) => m.nom).length >= 2, z.id);
+  });
+
+  test('sept coffres par zone, dont deux au moins loin de tout sentier', () => {
+    for (const z of zones) {
+      assert.equal(z.coffres.length, 7, z.id);
+      const map = createMap(z.id, 7);
+      assert.ok(z.coffres.filter((c) => map.trailDistance(c.x, c.z) > 10).length >= 2, z.id);
+    }
+  });
+
   test('plus on s’éloigne du refuge, plus c’est dur', () => {
     for (const z of zones) {
       const l = z.meutes.map((m) => ({ d: loin(m, z.refuge), n: m.niveaux[1] })).sort((a, b) => a.d - b.d), k = Math.floor(l.length / 3), moy = (t) => t.reduce((a, m) => a + m.n, 0) / t.length;

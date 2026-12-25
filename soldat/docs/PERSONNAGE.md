@@ -22,7 +22,7 @@ pieceDe(objet) → pièce prête à dessiner seule (vignettes, butin)
 - `equipement` = `{ emplacement: { base, score, rarete } | null }` ; `OBJETS[base]` (dans `src/core/objets.js`) dit quel modèle et quelle teinte montrer. Emplacement vide : tenue de toile (jamais nu).
 - `figurant` (personnages du refuge, brigands, gardes déchus) : ≤ 5 000 triangles, mêmes tenues, mêmes animations.
 - Une teinte de tenue = la même texture recolorée au chargement : ajouter un ensemble d'armure ne doit coûter qu'une ligne de données.
-- Armes : épée et bouclier existants (`src/render/races/prises.js`, `pieceDe` de `src/render/races/`), plus des **arcs** et des **bâtons**, plusieurs modèles de chaque par niveau de rareté. Un objet garde sa vraie taille : ce sont les doigts, le poignet et le coude qui s'arrangent.
+- Armes : épée et bouclier existants (`src/render/humains/prises.js`, `pieceDe` de `src/render/humains/`), plus des **arcs** et des **bâtons**, plusieurs modèles de chaque par niveau de rareté. Un objet garde sa vraie taille : ce sont les doigts, le poignet et le coude qui s'arrangent.
 
 ## `src/render/hero.js`
 `createHero({ perso, equipement })` → `{ group, update(dt, state), onEvent(e, state), step, swordTip(out), swordBase(out), dispose() }` comme avant, plus

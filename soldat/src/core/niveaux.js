@@ -8,7 +8,7 @@ import { emit } from './outils.js';
 const { niveauMax, parNiveau, parPuissance, puissanceDepart, niveauSignature } = PROGRESSION;
 
 /** Expérience à gagner DANS chaque niveau pour passer au suivant : XP_NIVEAUX[1] mène du niveau 1 au niveau 2. */
-export const XP_NIVEAUX = [0, 150, 350, 600, 1000, 1300, 1550, 1800, 2100, 2450, 2800, 3150, 3650, 4050, 4500, 0];
+export const XP_NIVEAUX = [0, 240, 620, 1100, 1750, 2050, 2400, 2800, 3250, 3750, 4500, 5200, 6000, 6800, 7600, 0];
 
 /** Ce que donne un monstre normal de chaque niveau (un élite 5 fois plus, un chef 16 fois : voir RANGS). */
 export const XP_MONSTRE = [0, 10, 13, 16, 19, 22, 25, 28, 31, 34, 37, 40, 43, 46, 49, 52];
@@ -18,7 +18,7 @@ export const XP_ECART = [1, 0.9, 0.7, 0.45, 0.2, 0];
 /** Un monstre plus fort rapporte un peu plus : +5 % par niveau, jusqu'à 4. */
 const XP_AUDACE = 0.05;
 
-/** Repère pour écrire une quête : environ 30 % du niveau (une grande quête : 0,45 ; une petite : 0,2). */
+/** Repère pour écrire une quête : 30 % du niveau pour l'histoire, 10 à 14 % pour un à-côté (son vrai salaire, c'est l'objet et ce qu'on y apprend). */
 export const xpQuete = (niveau, part = 0.3) => Math.round((XP_NIVEAUX[Math.min(niveau, niveauMax - 1)] * part) / 5) * 5;
 
 /**

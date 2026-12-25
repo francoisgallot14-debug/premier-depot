@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { createGame, update, selectTarget, castSpell, getTarget } from '../src/core/index.js';
 import { createWolf } from '../src/render/wolf.js';
 import { createHero } from '../src/render/hero.js';
+import { chargeHumains } from '../src/render/humains/index.js';
 import { createStage } from '../src/render/scene.js';
 import { createForest } from '../src/render/forest.js';
 import { shared } from '../src/render/materials.js';
@@ -11,6 +12,7 @@ const DT = 1 / 60, state = createGame({ seed: 7 }), map = state.map;
 const stage = createStage(document.getElementById('c'), { quality: 'belle', renderer: { preserveDrawingBuffer: true } });
 const foret = createForest(map, { quality: 'belle' });
 stage.scene.add(foret.group);
+await chargeHumains();
 const hero = createHero();
 stage.scene.add(hero.group);
 state.mobs = state.mobs.filter((m) => m.espece === 'loup').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).slice(0, 4);   // les loups seuls, les plus proches (les autres bêtes : demo/betes-jeu.js)

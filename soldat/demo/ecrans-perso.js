@@ -12,7 +12,7 @@ import { RARETES } from '../src/core/data.js';
 import { personnageParDefaut, trouveChoix, valide } from '../src/core/perso.js';
 import { createStage } from '../src/render/scene.js';
 import { shared } from '../src/render/materials.js';
-import { pieceDe } from '../src/render/races/index.js';
+import { chargeHumains, pieceDe } from '../src/render/humains/index.js';
 import { prepare, createLibre } from '../test-output/libre/perso-libre.js';
 import { peint } from './interface-decor.js';
 

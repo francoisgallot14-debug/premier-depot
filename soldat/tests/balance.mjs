@@ -1,19 +1,25 @@
 // Fait jouer des robots pour mesurer la difficulté : « npm run balance ».
 // Un robot joue comme un joueur moyen : il se tourne à la main, laisse 0,7 s entre deux sorts, garde ses distances s'il tire de loin,
 // et ne sort que 3 fois sur 4 des attaques annoncées, une demi-seconde après les avoir vues.
+// Deux robots : l'HABITUÉ (JOUEUR), et le MALADROIT, plus lent, qui se trompe une fois sur deux et recule sans regarder derrière lui.
+// Les chefs et les groupes sont réglés sur le maladroit : c'est lui, le joueur moyen, à son premier essai.
 //   node tests/balance.mjs            tout (moins d'une minute)
 //   node tests/balance.mjs mage 10    une classe ou une spécialisation, un niveau, espèce par espèce
+//   node tests/balance.mjs terrain marais   le maladroit attaque chaque groupe de la zone là où il vit, sur la vraie carte (une à deux minutes)
+//                                            ensuite, au choix : une spécialisation (ou « toutes »), et le nombre d'essais (4)
 import {
   createGame, createMap, update, selectTarget, castSpell, spellStatus, getTarget, targetDistance, poseMob, creeMobs, recalcule, prendTalent,
-  BESTIAIRE, CLASSES, SPECIALISATIONS, SORTS, SOLDAT, RANGS, scoreNormal, EMPLACEMENTS, equiper, createRng,
+  BESTIAIRE, CLASSES, SPECIALISATIONS, SORTS, ZONES, scoreNormal, EMPLACEMENTS, equiper, createRng,
 } from '../src/core/index.js';
 import { dansForme } from '../src/core/techniques.js';
 
 const DT = 1 / 60;
-export const JOUEUR = { reaction: 0.5, adresse: 0.75, entreSorts: 0.7 };
+/** reaction : secondes avant de réagir. adresse : part des annonces qu'il comprend. regarde : chance de remarquer un groupe tranquille derrière lui. */
+export const JOUEUR = { reaction: 0.5, adresse: 0.75, entreSorts: 0.7, regarde: 0.7 };
+export const MALADROIT = { reaction: 0.8, adresse: 0.5, entreSorts: 1.2, regarde: 0.3 };
 
 /** Les talents qu'il prend, dans l'ordre. */
-const TALENTS_ROBOT = {
+export const TALENTS_ROBOT = {
   rempart: 'main_ferme main_ferme cuir_tanne bois_double bois_double bois_double riposte riposte eclats tourbillon_de_fer tourbillon_de_fer second_souffle forteresse epaule_en_avant',
   lame: 'main_ferme main_ferme cuir_tanne fil_aiguise fil_aiguise fil_aiguise plaie_ouverte plaie_ouverte sang_chaud sang_chaud elan_rouge soif_de_fer danse_des_lames soif_de_fer',
   traqueur: 'jambes_legeres jambes_legeres tir_en_marchant pointe_lourde pointe_lourde pointe_lourde au_defaut au_defaut fleche_traversante proie_marquee dernier_souffle dernier_souffle fleche_suivante patience',
@@ -41,7 +47,7 @@ export function personnage({ classe, spe = null, niveau, seed = 1, score = score
 
 // ───────────────────────── Le robot ─────────────────────────
 
-export function creeRobot(seed, joueur = JOUEUR) { return { des: createRng(seed * 97 + 5), vu: new Map(), attente: 0, cote: 1, coteT: 0, perdu: 0, fuite: -1, fuiteT: 0, formes: [], garde: [], gardeT: 0, joueur }; }
+export function creeRobot(seed, joueur = JOUEUR) { return { des: createRng(seed * 97 + 5), vu: new Map(), attente: 0, cote: 1, coteT: 0, perdu: 0, fuite: -1, fuiteT: 0, recul: Math.PI, reculT: 0, formes: [], garde: [], gardeT: 0, joueur }; }
 
 /** Ce qu'il lance, du plus urgent au moins urgent. d : distance de la cible ; n : monstres au contact ; vie : de 0 à 1 ; gros : élite ou chef. */
 const PRIORITES = {
@@ -76,6 +82,32 @@ function parOu(map, h, formes, contact) {
     if (l / v < bt - 0.01) { bt = l / v; best = a; }
   }
   return best;
+}
+
+/** De quel côté prendre ses distances ? Droit en arrière, ou en biais s'il y a derrière un tronc, de l'eau ou un groupe tranquille qu'il a remarqué. */
+const ARRIERE = [Math.PI, 2.3, -2.3], AUTOUR = [1.72, -1.72, 1.2, -1.2];
+function choisitRecul(s, r, w, cotes) {
+  const h = s.hero;
+  let best = cotes[0], bp = 1e9;
+  for (const a of cotes) {
+    const sx = Math.sin(h.yaw) * Math.cos(a) - Math.cos(h.yaw) * Math.sin(a), sz = Math.cos(h.yaw) * Math.cos(a) + Math.sin(h.yaw) * Math.sin(a), x = h.x + sx * 6, z = h.z + sz * 6;
+    let p = (a === cotes[0] ? 0 : 0.6) + (a === r.recul ? 0 : 0.5) + (s.map.profondeur(x, z) > 0.1 ? 1.5 : 0) + Math.max(0, Math.hypot(x, z) + 3 - s.map.radius);
+    _mur = false;
+    for (let q = 0.75; q <= 3; q += 0.75) { _px = h.x + sx * q; _pz = h.z + sz * q; s.map.forNear(_px, _pz, 3, touche); }
+    if (_mur) p += 3;
+    for (const m of s.mobs) {
+      if (m === w || m.mode === 'dead') continue;
+      const d = Math.hypot(m.x - x, m.z - z);
+      if (m.mode === 'chase') { if (d < 4) p += 0.5; continue; }
+      if (d > 14 || (m.mode !== 'idle' && m.mode !== 'wander')) continue;
+      const cle = `m${m.id}`;
+      let v = r.vu.get(cle);
+      if (v === undefined) r.vu.set(cle, v = r.des.next() < (r.joueur.regarde ?? 1));
+      if (v) p += Math.max(0, m.fiche.vision + 3 - d);
+    }
+    if (p < bp) { bp = p; best = a; }
+  }
+  r.recul = best; r.reculP = bp;
 }
 
 const _i = { avance: 0, cote: 0, tourne: 0 };
@@ -123,7 +155,10 @@ export function joue(s, r) {
     if (d > 13) _i.avance = 1; else if (d < 10 && w.mode === 'chase' && (gele || d < 5) && !tireur) _i.avance = -1;
     if (tireur) { if ((r.coteT -= DT) < 0) { r.coteT = r.des.range(0.8, 1.8); r.cote = -r.cote; } _i.cote = r.cote; }
     // il ne recule pas jusqu'à perdre son adversaire : loin de chez le monstre, il tourne autour de lui au lieu de reculer
-    if (_i.avance < 0 && Math.hypot(w.homeX - h.x, w.homeZ - h.z) > w.trace.laisse * 0.5) { _i.avance = -0.15; _i.cote = 1; }
+    if (_i.avance < 0) {
+      if ((r.reculT -= DT) <= 0) { r.reculT = 0.4; choisitRecul(s, r, w, Math.hypot(w.homeX - h.x, w.homeZ - h.z) > w.trace.laisse * 0.5 ? AUTOUR : ARRIERE); }
+      _i.avance = Math.cos(r.recul); _i.cote = Math.sin(r.recul);
+    }
   } else {
     if (Math.abs(ecart) < 0.8 && d > 2) _i.avance = 1;
   }
@@ -194,6 +229,69 @@ function tout() {
   console.table(chefs);
   console.log(`${((performance.now() - debut) / 1000).toFixed(0)} s de calcul`);
 }
+/**
+ * Sur le vrai terrain, avec ses arbres, son eau et ses voisins : le robot arrive par le chemin, à 17 m du groupe, et se bat.
+ * Les groupes qu'il aurait dû vaincre avant d'arriver là sont déjà couchés. Un combat qui n'en finit pas (il recule jusqu'au refuge) ne compte pas comme perdu.
+ */
+export function surPlace({ zone, k, spe, seed, joueur = MALADROIT, nav }) {
+  const z = ZONES[zone], m = z.meutes[k], classe = SPECIALISATIONS[spe].classe, niveau = m.niveaux[0], modele = personnage({ classe, spe, niveau, seed });
+  const s = createGame({ seed, zone, classe, niveau, spe: niveau >= 5 ? spe : null }), h = s.hero, n = nav(s.map), champ = n.vers(z.refuge.x, z.refuge.z, 5);
+  h.talents = { ...modele.hero.talents }; s.equipement = modele.equipement;
+  recalcule(s);
+  h.hp = h.maxHp;
+  const largeur = Math.sqrt(champ.length), loin = (c, o) => Math.hypot(n.x(c) - o.x, n.z(c) - o.z);
+  let c = n.pres(m.x, m.z, 6);
+  for (let i = 0; i < 400 && loin(c, m) < 17 && loin(c, z.refuge) > z.refuge.r + 2; i++) {
+    let b = c;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (champ[c + dj * largeur + di] < champ[b]) b = c + dj * largeur + di;
+    if (b === c) break;
+    c = b;
+  }
+  Object.assign(h, { x: n.x(c), z: n.z(c) });
+  h.yaw = Math.atan2(m.x - h.x, m.z - h.z);
+  const camp = s.mobs.find((w) => w.meute === m).camp, siens = s.mobs.filter((w) => w.camp === camp), r = creeRobot(seed, joueur), voisins = new Set();
+  for (const o of s.mobs) if (o.camp !== camp && Math.hypot(o.homeX - h.x, o.homeZ - h.z) < 14) { o.mode = 'dead'; o.hp = 0; }
+  let debut = null, t = 0;
+  for (; t < 150 && h.alive; t += DT) {
+    let w = null, d = 18;
+    for (const o of s.mobs) {
+      if (o.mode !== 'chase' && o.mode !== 'alert') continue;
+      if (o.camp !== camp && !o.renfort) voisins.add(o.camp);
+      const e = Math.hypot(o.x - h.x, o.z - h.z);
+      if (e < d) { d = e; w = o; }
+    }
+    w ||= siens.filter((o) => o.mode !== 'dead' || o.seReleve > 0).sort((a, b) => Math.hypot(a.x - h.x, a.z - h.z) - Math.hypot(b.x - h.x, b.z - h.z))[0];
+    if (!w) break;
+    if (h.targetId !== w.id) selectTarget(s, w.id);
+    const i = joue(s, r);
+    if (s.map.estRefuge(h.x, h.z)) { i.avance = 1; i.cote = 0; }           // rentré au refuge : il en ressort
+    update(s, i, DT);
+    if (debut === null && h.inCombat) debut = t;
+  }
+  return { gagne: h.alive, long: t >= 150, t: t - (debut || 0), vie: h.hp / h.maxHp, voisins: voisins.size };
+}
+/** Tous les groupes d'une zone : { groupe, taille, chef, [spé]: [combats] }. */
+export async function mesureTerrain(zone, spes, essais = 4, joueur = MALADROIT) {
+  const { navDe } = await import('./histoire.mjs'), vus = new Set(), lignes = [];
+  ZONES[zone].meutes.forEach((m, k) => {
+    const cle = m.groupe || k;
+    if (vus.has(cle)) return;
+    vus.add(cle);
+    const camp = m.groupe ? ZONES[zone].meutes.filter((o) => o.groupe === m.groupe) : [m];
+    const l = { groupe: `${camp.map((o) => `${o.n} ${o.espece}`).join(' + ')}, niveau ${m.niveaux[0]}`, taille: camp.reduce((a, o) => a + o.n, 0), chef: m.rang === 'chef' };
+    for (const spe of spes) l[spe] = Array.from({ length: essais }, (_, i) => surPlace({ zone, k, spe, seed: i + 1, joueur, nav: navDe }));
+    lignes.push(l);
+  });
+  return lignes;
+}
+async function terrain(zone, qui, essais) {
+  const spes = SPECIALISATIONS[qui] ? [qui] : Object.keys(SPECIALISATIONS), l = await mesureTerrain(zone, spes, essais), moy = (t, f) => t.reduce((a, x) => a + f(x), 0) / (t.length || 1);
+  const dit = (c) => `${pc(moy(c, (x) => +x.gagne))} · ${sec(moy(c.filter((x) => x.gagne && !x.long), (x) => x.t))} · vie ${pc(moy(c, (x) => x.vie))}`;
+  console.table(l.map((o) => Object.fromEntries([['groupe', o.groupe], ...spes.map((s) => [s, dit(o[s])])])));
+  const genre = (o) => (o.chef ? 'un chef' : ['', 'contre un', 'contre deux'][o.taille] || 'contre trois');
+  console.table(spes.map((s) => Object.fromEntries([['qui', s], ...['contre un', 'contre deux', 'contre trois', 'un chef'].map((g) => [g, dit(l.filter((o) => genre(o) === g).flatMap((o) => o[s]))]), ['groupes attirés', l.flatMap((o) => o[s]).reduce((a, x) => a + x.voisins, 0)]])));
+}
+
 function detail(qui, niveau) {
   const spe = SPECIALISATIONS[qui], classe = spe ? spe.classe : qui, lignes = [];
   const especes = Object.values(BESTIAIRE).filter((f) => f.niveaux[0] <= niveau && f.niveaux[1] >= niveau).map((f) => f.id);
@@ -203,4 +301,4 @@ function detail(qui, niveau) {
   }
   console.table(lignes);
 }
-if (process.argv[1]?.endsWith('balance.mjs')) { if (process.argv[2]) detail(process.argv[2], +process.argv[3] || 1); else tout(); }
+if (process.argv[1]?.endsWith('balance.mjs')) { const [, , quoi, a, b, n] = process.argv; if (quoi === 'terrain') terrain(a || 'foret', b, +n || 4); else if (quoi) detail(quoi, +a || 1); else tout(); }

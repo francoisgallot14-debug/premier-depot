@@ -3,6 +3,7 @@ import { createGame, update, selectTarget, castSpell, commandes } from '../src/c
 import { createStage } from '../src/render/scene.js';
 import { createForest } from '../src/render/forest.js';
 import { createHero } from '../src/render/hero.js';
+import { chargeHumains } from '../src/render/humains/index.js';
 import { createWolf } from '../src/render/wolf.js';
 import { createCameraRig } from '../src/render/camera.js';
 import { createFx } from '../src/render/fx.js';
@@ -17,6 +18,7 @@ const foret = createForest(state.map, { quality: 'belle' });
 stage.scene.add(foret.group);
 const cam = createCameraRig(stage.camera, state.map);
 const fx = createFx(stage.scene, { map: state.map, overlay: ui.overlay });
+await chargeHumains();
 let heros = createHero(), loups = new Map();
 stage.scene.add(heros.group);
 const refs = { get hero() { return heros; }, wolf: (id) => loups.get(id) };

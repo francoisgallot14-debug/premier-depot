@@ -6,6 +6,7 @@ import { createGame, update } from '../src/core/index.js';
 import { BESTIAIRE } from '../src/core/bestiaire.js';
 import { createBete, chargeBetes, estBete } from '../src/render/betes/index.js';
 import { createHero } from '../src/render/hero.js';
+import { chargeHumains } from '../src/render/humains/index.js';
 import { createStage } from '../src/render/scene.js';
 import { createDecor } from '../src/render/decor/index.js';
 import { createCameraRig } from '../src/render/camera.js';
@@ -88,4 +89,4 @@ const VUES = [
   scene('vouivre-souffle', 'cols', 14, 'vouivre', 9, (m) => m.technique?.id === 'souffle' && m.technique.t > 1.0),
   scene('vouivre-morte', 'cols', 14, 'vouivre', 8, tue(1.6)),
 ];
-chargeBetes().then(() => { window.__shots = VUES.filter((v) => !QUI || QUI.includes(v.name)); });
+Promise.all([chargeBetes(), chargeHumains()]).then(() => { window.__shots = VUES.filter((v) => !QUI || QUI.includes(v.name)); });

@@ -358,7 +358,7 @@ function arrive(state, tir, w) {
   const h = state.hero, m = h.mods, id = tir.sort;
   if (id === 'auto') {
     inflige(state, w, CLASSES[h.classe].degats, 'auto');
-    if (m.flammeche && h.classe === 'mage' && ++h.etincelles >= m.flammeche) { h.etincelles = 0; h.flammeche = true; emit(state, 'flammeche', {}); }
+    if (m.flammeche && h.classe === 'mage' && ++h.etincelles >= m.flammeche) { h.etincelles = 0; h.flammeche = true; h.cds.boule_braise = 0; emit(state, 'flammeche', {}); }
     if (m.rebond && !tir.rebond) {
       const o = voisin(state, w, 7);
       if (o) {
@@ -566,6 +566,7 @@ export function monstreTue(state, w, source) {
   const h = state.hero, m = h.mods;
   if (!h.alive) return;
   if (m.elanTue) { h.elan = 3; h.cds.charge = 0; }
+  if (m.curee) soin(state, h.maxHp * m.curee);
   if (source === 'coup_de_grace' || (m.tireRelance && (source === 'tir_appuye' || source === 'perce_coeur'))) h.cds[source] = 0;
   const p = w.effets.poison;
   if (m.contagion && p) {

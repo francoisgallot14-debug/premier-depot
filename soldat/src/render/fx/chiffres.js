@@ -180,7 +180,7 @@ export function createChiffres(overlay, map, monstre) {
       const k = w.hp / w.maxHp;
       if (bar.ghost > k + 0.001) { if (w.hurtT > 0.28) bar.ghost = Math.max(k, bar.ghost - dt * 0.9); } else bar.ghost = k;
       if (bar.a <= 0) { bar.id = 0; }
-      const depth = bar.a > 0 ? toScreen(w.x, map.height(w.x, w.z) + sommetDe(w) + 0.23, w.z) : -1;
+      const depth = bar.a > 0 ? toScreen(w.x, map.height(w.x, w.z) + sommetDe(w) + 0.48, w.z) : -1;
       if (depth < 0 || v3.x < -60 || v3.x > ui.size.w + 60 || v3.y < -20 || v3.y > ui.size.h + 20) {
         if (!bar.hide) { bar.hide = true; bar.el.style.opacity = '0'; }
         continue;

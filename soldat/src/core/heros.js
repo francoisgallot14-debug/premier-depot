@@ -190,7 +190,7 @@ function moveHero(state, input, dt) {
   if (force > 1) { av /= force; co /= force; }
   // en diagonale, la vitesse passe en douceur de celle d'un sens à celle de l'autre
   const part = force ? Math.abs(co) / Math.hypot(av, co) : 0;
-  const v = vitesse(state) * (part * part * SOLDAT.vitesseCote + (1 - part * part) * (av < 0 ? SOLDAT.vitesseRecul : 1));
+  const v = vitesse(state) * (part * part * SOLDAT.vitesseCote + (1 - part * part) * (av < 0 ? CLASSES[h.classe].recul ?? SOLDAT.vitesseRecul : 1));
   const s = Math.sin(h.yaw), c = Math.cos(h.yaw);
   let ix = (s * av - c * co) * v, iz = (c * av + s * co) * v;   // sa droite est (−cos, sin)
   if (t && !h.whirl && !(t.haut > 2)) {

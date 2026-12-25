@@ -141,7 +141,7 @@ export function sceneryMaterial({ wind = 0, fade = true, sway = false, ...rest }
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         ${DITHER}
         ${fade ? `{
-          float hide = max(max(cone(uHero, 0.7), cone(uCible.xyz, mix(0.7, 0.2, uCible.w))), 1.0 - smoothstep(0.6, 1.8, distance(vWorldP, uEye)));
+          float hide = max(max(cone(uHero, 0.7), cone(uCible.xyz, mix(0.7, 0.2, uCible.w))), 1.0 - smoothstep(1.8, 3.8, distance(vWorldP, uEye)));
           if (hide * uFade * 0.97 > dither4(gl_FragCoord.xy)) discard;
         }` : ''}`);
     hoistDither(s);

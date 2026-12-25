@@ -24,8 +24,8 @@ export const CAMERA = {
   distMin: 4.5, distMax: 13,
   tourTitre: [0.07, 0.36], // rad/s : lent quand on voit son visage, plus vite dans son dos
   // corps à corps : la caméra monte (sinon le soldat cache le loup devant lui) et regarde entre lui et la meute
-  duelPaysage: { angle: 15, meute: 0.45, monte: 0.05 },
-  duelPortrait: { angle: 16, meute: 0.55, monte: 0 },
+  duelPaysage: { angle: 21, meute: 0.45, monte: 0.05 },
+  duelPortrait: { angle: 22, meute: 0.55, monte: 0 },
   // un monstre bien plus haut que nous (de `de` à `a` mètres) : elle recule de `recul` pour voir sa tête, et monte moins,
   // puisqu'on le voit déjà par-dessus le personnage
   grand: { de: 2, a: 3.3, recul: 0.4, reculPortrait: 0.1, angle: 0.65, monte: -0.06, loin: 11 },

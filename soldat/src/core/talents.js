@@ -55,7 +55,7 @@ const LISTE = {
     [1, 1, 'patience', 'Patience', { patience: [0.08, 0.16] }, (a) => `Immobile depuis une demi-seconde, tes flèches font ${pc(a)} de dégâts en plus.`],
     [2, 0, 'fleche_traversante', 'Flèche traversante', { traverse: [6] }, (a) => `Le Tir appuyé traverse sa cible et touche tout ce qui se trouve derrière, sur ${n(a)} m.`, 'pointe_lourde'],
     [2, 1, 'au_defaut', 'Au défaut de l’armure', { decisif: [0.07, 0.14] }, (a) => `${pc(a)} de tes coups sont décisifs (dégâts × 1,8).`],
-    [3, 0, 'proie_marquee', 'Proie marquée', { plombeeMarque: [1.12] }, (a) => `La Flèche plombée marque aussi sa cible : elle reçoit ${pc(a - 1)} de dégâts en plus tant qu’elle est ralentie.`],
+    [3, 0, 'proie_marquee', 'Proie marquée', { plombeeMarque: [1.15] }, (a) => `La Flèche plombée marque aussi sa cible : elle reçoit ${pc(a - 1)} de dégâts en plus tant qu’elle est ralentie.`],
     [3, 1, 'dernier_souffle', 'Dernier souffle', { acheve: [0.12, 0.24] }, (a) => `Tu fais ${pc(a)} de dégâts en plus aux monstres sous 35 % de vie.`],
     [4, 0, 'fleche_suivante', 'Flèche suivante', { tireRelance: [1] }, () => 'Si un Tir appuyé ou un Perce-cœur tue sa cible, il est aussitôt prêt à repartir.', 'proie_marquee'],
   ],
@@ -80,12 +80,12 @@ const LISTE = {
     [1, 1, 'mots_presses', 'Mots pressés', { incanteVite: [0.15, 0.3] }, (a) => `La Boule de braise s’incante ${n(a)} s plus vite.`],
     [2, 0, 'cendres_volantes', 'Cendres volantes', { braiseEclate: [0.5] }, (a) => `La Boule de braise éclate : ${pc(a)} de ses dégâts, et sa brûlure, à tout ce qui est à moins de 3,5 m de la cible.`, 'braises_vives'],
     [2, 1, 'coeur_de_forge', 'Cœur de forge', { decisif: [0.06, 0.12] }, (a) => `${pc(a)} de tes coups sont décisifs (dégâts × 1,8).`],
-    [3, 0, 'flammeche', 'Flammèche', { flammeche: [4] }, (a) => `Toutes les ${n(a)} étincelles, ta prochaine Boule de braise part sans incanter.`],
+    [3, 0, 'flammeche', 'Flammèche', { flammeche: [4] }, (a) => `Toutes les ${n(a)} étincelles, ta Boule de braise est aussitôt prête, et part sans incanter.`],
     [3, 1, 'sol_brulant', 'Sol brûlant', { solBrulant: [3, 6] }, (a) => `Ta Colonne de feu laisse des flammes au sol pendant ${n(a)} s.`],
     [4, 0, 'brasier', 'Brasier', { brasier: [1] }, () => 'Un monstre qui meurt en brûlant explose, aussi fort qu’une Boule de braise, à 4 m autour de lui.', 'flammeche'],
   ],
   givre: [
-    [1, 0, 'froid_mordant', 'Froid mordant', { eclat: [0.15, 0.3, 0.45] }, (a) => `Ton Éclat de givre et ton Onde froide font ${pc(a)} de dégâts en plus.`],
+    [1, 0, 'froid_mordant', 'Froid mordant', { eclat: [0.2, 0.4, 0.6] }, (a) => `Ton Éclat de givre et ton Onde froide font ${pc(a)} de dégâts en plus.`],
     [1, 1, 'gel_tenace', 'Gel tenace', { ondeDuree: [0.5, 1] }, (a) => `L’Onde froide gèle ${n(a)} s de plus.`],
     [2, 0, 'eclats_de_givre', 'Une pluie d’éclats', { eclatMultiple: [2] }, (a) => `L’Éclat de givre part aussi vers ${n(a)} autres monstres à moins de 7 m de ta cible.`, 'froid_mordant'],
     [2, 1, 'cuirasse_de_glace', 'Cuirasse de glace', { cuirasse: [0.25, 0.5] }, (a) => `Ce qui te frappe au contact se déplace ${pc(a)} moins vite pendant 2,5 s.`],
@@ -111,7 +111,7 @@ for (const [arbre, lignes] of Object.entries(LISTE)) {
 /** Tous les effets possibles, à zéro : mods.clé existe toujours. */
 const RIEN = {
   // présents aussi dans les avantages des spécialisations (classes.js)
-  recu: 0, garde: 0, decisif: 0, saigne: 0, acharne: 0, empoisonne: 0, brule: 0, surBrulant: 0, surGele: 0,
+  recu: 0, garde: 0, decisif: 0, saigne: 0, acharne: 0, empoisonne: 0, brule: 0, surBrulant: 0, surGele: 0, curee: 0,
 };
 for (const t of Object.values(TALENTS)) for (const cle in t.effets) RIEN[cle] = 0;
 

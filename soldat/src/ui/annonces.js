@@ -103,10 +103,11 @@ export function createAnnonces({ regles: R, reduit }) {
       }
       case 'zone_entree': {
         const z = R.ZONES[ev.zone];
-        if (performance.now() - rideauA > 6000) grande({ titre: z.nom, sous: z.sousTitre, rang: 1 });   // sinon le rideau l'a déjà dit
+        file = file.filter((x) => !x.lieu);        // les endroits d'où l'on vient ne comptent plus
+        if (performance.now() - rideauA > 6000) grande({ titre: z.nom, sous: z.sousTitre, rang: 1, lieu: true });   // sinon le rideau l'a déjà dit
         break;
       }
-      case 'decouverte': grande({ sur: 'Lieu découvert', titre: ev.nom, duree: 2300 }); break;
+      case 'decouverte': grande({ sur: 'Lieu découvert', titre: ev.nom, duree: 2300, lieu: true }); break;
       case 'quete_prete': petite({ sur: 'Quête à rendre', titre: R.QUETES[ev.id].titre, dessin: icones.flamme('bleue'), duree: 2600, rang: 1 }); break;
       case 'coffre_ouvert': {
         if (ev.rare) grande({ sur: 'Coffre rare', titre: ev.objets?.[0] ? nomObjet(ev.objets[0]) : 'Une belle trouvaille', couleur: teinte(ev.objets?.[0]), sous: (ev.objets || []).slice(1).map(nomObjet).join(' · '), dessin: icones.icone('ouvrir'), rang: 2, lueur: 'or', duree: 3400 });

@@ -158,6 +158,20 @@ describe('chacun sa façon de se battre', () => {
 });
 const hurt = (s, m, n) => hurtMob(s, m, n, 'auto');
 
+describe('on peut toujours s’en aller', () => {
+  test('dos tourné, en courant : tous finissent par lâcher, même à trois, et on y laisse moins du quart de sa vie', () => {
+    for (const [e, f] of Object.entries(BESTIAIRE)) for (const classe of ['soldat', 'mage']) {
+      const s = personnage({ classe, spe: classe === 'mage' ? 'braise' : 'lame', niveau: f.niveaux[1], seed: 2 }), h = s.hero, l = [];
+      for (let i = 0; i < (f.rang === 'normal' ? 3 : 1); i++) { const m = poseMob(s, e, (i - 1) * 2.2, 4, { niveau: f.niveaux[1], camp: 1 }); m.mode = 'chase'; l.push(m); }
+      h.yaw = Math.PI;
+      let t = 0;
+      for (; t < 25 && h.alive && l.some((m) => m.mode === 'chase'); t += DT) R.update(s, { avance: 1, cote: 0, tourne: 0 }, DT);
+      assert.ok(h.alive && t < 25, `${e} ne lâche pas ${classe}`);
+      assert.ok(h.hp > h.maxHp * 0.75, `${e} : ${classe} fuit avec ${Math.round(h.hp / h.maxHp * 100)} % de sa vie`);
+    }
+  });
+});
+
 describe('les chefs', () => {
   const chefs = ESPECES.filter((e) => BESTIAIRE[e].rang === 'chef');
   test('au moins un chef par zone, chacun avec ses étapes', () => {
@@ -201,10 +215,10 @@ describe('les chefs', () => {
   test('pendant qu’un chef se bat, les monstres voisins restent à l’écart', () => {
     const scene = (chef) => {
       const { s, m } = duel(chef ? 'croc_gris' : 'cerf', { pvHero: 1e6, pvMob: 1e7, d: 3, niveau: 5 });
-      const v = poseMob(s, 'brigand', 6, 0, { niveau: 4 });
+      const v = poseMob(s, 'brigand', 4, 0, { niveau: 4 });        // 4 m : en plein combat, un voisin ne te remarque que de près (DISTRAIT, mobs.js)
       v.id = 999; v.camp = 77; v.x = 60;
       R.update(s, IMMOBILE, DT);                       // le combat contre le chef commence d'abord
-      joue(s, 4, IMMOBILE, () => { reste(m)(); if (v.mode === 'idle' || v.mode === 'wander') { v.x = 6; v.z = 0; } });
+      joue(s, 4, IMMOBILE, () => { reste(m)(); if (v.mode === 'idle' || v.mode === 'wander') { v.x = 4; v.z = 0; } });
       return v.mode;
     };
     assert.ok(['chase', 'alert'].includes(scene(false)), 'd’habitude, il vient');

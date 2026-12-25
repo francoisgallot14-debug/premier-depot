@@ -399,6 +399,130 @@ describe('des talents qui changent la façon de jouer', () => {
   });
 });
 
+// ───────────────────────── Chaque talent sert à quelque chose ─────────────────────────
+// Une petite scène par talent, jouée avec les vraies règles, au rang 0, puis 1, 2, 3 : le nombre mesuré doit s'améliorer à chaque rang.
+// Une scène reçoit la partie et renvoie [ce qu'on mesure, dans quel sens c'est mieux]. `min` : l'écart le plus petit qui se sent (5 % par défaut).
+
+const RONDE = [[0, 1.6], [1.3, 1], [-1.3, 1]];                    // trois monstres au contact
+const FACE = (s, x = 0, z = 12, o = {}) => { const m = sac(s, x, z, o); if (s.hero.targetId == null) R.selectTarget(s, m.id); return m; };
+/** Lance ce sort chaque fois qu'il est prêt, pendant t secondes. */
+const enBoucle = (s, id, t, input = IMMOBILE) => { const f = fige(s); return joue(s, t, input, () => { f(); if (R.spellStatus(s, id).usable && !s.hero.queued) R.castSpell(s, id); }); };
+const auto = (s, t = 60) => joue(s, t, IMMOBILE, fige(s));
+const partDecisifs = (s) => { FACE(s, 0, s.hero.classe === 'soldat' ? 2 : 10); const l = auto(s, 900).filter((e) => e.type === 'hit' && e.source === 'auto'); return l.filter((e) => e.decisif).length / l.length; };
+const soins = (ev) => ev.filter((e) => e.type === 'soin').reduce((a, e) => a + e.amount, 0);
+const recus = (ev) => ev.filter((e) => e.type === 'hit' && e.target === 'hero').reduce((a, e) => a + e.amount, 0);
+const chemin = (s, t, input) => { const x = s.hero.x, z = s.hero.z; joue(s, t, input); return Math.hypot(s.hero.x - x, s.hero.z - z); };
+const pieges = (s) => s.zonesSol.filter((z) => z.genre === 'piege');
+
+const SCENES = {
+  // ── Soldat
+  cuir_tanne: [(s) => s.hero.maxHp, 0.03],
+  main_ferme: (s) => { FACE(s, 0, 2); return degats(auto(s), 'auto'); },
+  deuxieme_corde: (s) => { FACE(s); FACE(s, 4, 12); lance(s, 'bolas'); joue(s, 1.5, IMMOBILE, fige(s)); return s.mobs.filter((m) => m.effets.ralenti).length; },
+  epaule_en_avant: (s) => { const m = FACE(s); lance(s, 'charge'); joue(s, 0.9); return m.effets.etourdi ? 1 : 0; },
+  // ── Rempart
+  bois_double: (s) => { lance(s, 'bouclier'); return s.hero.shield.max; },
+  pied_ferme: (s) => { FACE(s, 0, 1.6, { force: 6 }); s.hero.hp = s.hero.maxHp = 1e6; return -recus(auto(s)); },
+  eclats: (s) => { FACE(s, 0, 1.6, { force: 3 }); lance(s, 'bouclier'); return degats(auto(s, 9), 'eclats'); },
+  riposte: (s) => { FACE(s, 0, 1.6, { force: 1 }); s.hero.hp = s.hero.maxHp = 1e6; return degats(enBoucle(s, 'bouclier', 60), 'auto'); },
+  tourbillon_de_fer: (s) => { for (const [x, z] of RONDE) sac(s, x, z, { force: 6 }); s.hero.hp = s.hero.maxHp = 1e6; lance(s, 'tourbillon'); return -recus(joue(s, 2.9, IMMOBILE, fige(s))); },
+  second_souffle: (s) => { FACE(s, 0, 1.6, { force: 1 }); s.hero.hp = s.hero.maxHp * 0.31; return soins(auto(s, 8)); },
+  forteresse: (s) => { FACE(s, 0, 1.6, { force: 0.2 }); s.hero.hp = s.hero.maxHp * 0.4; lance(s, 'mur_acier'); auto(s, 8); return s.hero.hp; },
+  // ── Lame
+  fil_aiguise: partDecisifs,
+  plaie_ouverte: (s) => { FACE(s, 0, 2); lance(s, 'entaille'); return degats(auto(s, 14), 'saignement'); },
+  entaille_large: (s) => { for (const [x, z] of RONDE) FACE(s, x, z); lance(s, 'entaille'); return degats(auto(s, 10), 'saignement'); },
+  sang_chaud: (s) => { FACE(s, 0, 2); return enBoucle(s, 'entaille', 60).filter((e) => e.type === 'hit' && e.source === 'auto').length; },
+  elan_rouge: (s) => { const m = FACE(s, 0, 2, { pv: 1 }); s.hero.cds.charge = 9; joue(s, 1, IMMOBILE, fige(s)); assert.equal(m.mode, 'dead'); return chemin(s, 1.5, { avance: 1, cote: 0, tourne: 0 }) + (s.hero.cds.charge === 0 ? 9 : 0); },
+  soif_de_fer: (s) => { FACE(s, 0, 2); s.hero.hp = s.hero.maxHp * 0.2; return soins(auto(s, 40)); },
+  danse_des_lames: (s) => { for (const [x, z] of RONDE) FACE(s, x, z); lance(s, 'tourbillon'); const ev = auto(s, 12); return degats(ev, 'tourbillon') + degats(ev, 'saignement'); },
+  // ── Rôdeur
+  oeil_vif: (s) => { let loin = 0; for (let d = 16; d <= 24; d += 0.25) { s.mobs = []; s.hero.targetId = null; s.hero.cds.fleche_plombee = 0; FACE(s, 0, d); if (R.spellStatus(s, 'fleche_plombee').usable) loin = d; } return loin; },
+  jambes_legeres: [(s) => chemin(s, 4, { avance: 1, cote: 0, tourne: 0 }), 0.025],
+  tir_en_marchant: (s) => { FACE(s); lance(s, 'tir_appuye'); return chemin(s, 1, { avance: 0, cote: 1, tourne: 0 }); },
+  plume_au_vent: (s) => { FACE(s); poseEffet(s, s.hero, 'racine', { duree: 9 }); if (!R.castSpell(s, 'derobade').ok) return 0; joue(s, 0.5, IMMOBILE, fige(s)); lance(s, 'tir_appuye'); return degats(joue(s, 0.8, IMMOBILE, fige(s)), 'tir_appuye'); },
+  // ── Traqueur
+  pointe_lourde: (s) => { FACE(s); return degats(enBoucle(s, 'tir_appuye', 90), 'tir_appuye'); },
+  patience: (s) => { FACE(s); return degats(auto(s), 'auto'); },
+  fleche_traversante: (s) => { FACE(s, 0, 10); const b = sac(s, 0, 14); lance(s, 'tir_appuye'); return degats(joue(s, 2, IMMOBILE, fige(s)), 'tir_appuye', b.id); },
+  au_defaut: partDecisifs,
+  proie_marquee: (s) => { FACE(s); const ev = enBoucle(s, 'fleche_plombee', 90); return degats(ev); },
+  dernier_souffle: (s) => { const m = FACE(s); m.hp = m.maxHp * 0.3; return degats(auto(s, 90), 'auto'); },
+  fleche_suivante: (s) => { FACE(s, 0, 12, { pv: 5 }); s.hero.swingCd = 9; lance(s, 'tir_appuye'); joue(s, 1.7); return -s.hero.cds.tir_appuye; },
+  // ── Trappeur
+  machoires: (s) => { const m = sac(s, 0, 0.5); lance(s, 'piege'); return degats(joue(s, 1.2, IMMOBILE, fige(s)), 'piege', m.id); },
+  fioles: (s) => { FACE(s); lance(s, 'fleche_plombee'); return degats(auto(s, 14), 'poison'); },
+  deux_pieges: (s) => { let n = 0; for (let k = 0; k < 3; k++) { s.hero.z += 6; if (R.castSpell(s, 'piege').ok) n++; joue(s, 9.2); } return n + 9 * (pieges(s).length - 1); },
+  venin_lent: (s) => { const m = sac(s, 0, 0.5); lance(s, 'piege'); joue(s, 5, IMMOBILE, fige(s)); assert.ok(m.effets.poison && !m.effets.racine); return -vitesseDe(m); },
+  cadeau_de_depart: (s) => { lance(s, 'derobade'); joue(s, 0.8); return pieges(s).length; },
+  pluie_epaisse: (s) => { FACE(s); lance(s, 'pluie_fleches'); return degats(joue(s, 8, IMMOBILE, fige(s)), 'pluie_fleches'); },
+  contagion: (s) => { const a = FACE(s, 0, 12, { pv: 60 }), b = sac(s, 3, 12); poseEffet(s, a, 'poison', { parSeconde: 50, duree: 9 }); s.hero.swingCd = 99; return degats(joue(s, 9, IMMOBILE, fige(s)), 'poison', b.id); },
+  // ── Mage
+  esprit_clair: [(s) => { FACE(s); return degats(enBoucle(s, 'boule_braise', 120), 'boule_braise'); }, 0.03],
+  voile_epais: (s) => { lance(s, 'voile'); return s.hero.shield.max; },
+  etincelle_joueuse: (s) => { FACE(s); const b = sac(s, 3, 12); return degats(auto(s, 30), 'auto', b.id); },
+  pas_de_brume: (s) => { const m = sac(s, 0, 1.5); lance(s, 'saut_brume'); joue(s, 1.5, IMMOBILE, fige(s)); return -vitesseDe(m); },
+  // ── Braise
+  braises_vives: (s) => { FACE(s); lance(s, 'boule_braise'); return degats(auto(s, 9), 'brulure'); },
+  mots_presses: (s) => { FACE(s); lance(s, 'boule_braise'); let t = 0; while (!joue(s, DT, IMMOBILE, fige(s)).some((e) => e.type === 'tir' && e.genre === 'boule_braise')) t += DT; return -t; },
+  cendres_volantes: (s) => { FACE(s); const b = sac(s, 2, 12); lance(s, 'boule_braise'); return degats(joue(s, 9, IMMOBILE, fige(s)), null, b.id); },
+  coeur_de_forge: partDecisifs,
+  flammeche: (s) => { FACE(s); return enBoucle(s, 'boule_braise', 60).filter((e) => e.type === 'tir' && e.genre === 'boule_braise').length; },
+  sol_brulant: (s) => { FACE(s); lance(s, 'colonne_feu'); return degats(auto(s, 9), 'flammes'); },
+  brasier: (s) => { const a = FACE(s, 0, 12, { pv: 20 }), b = sac(s, 2.5, 12); poseEffet(s, a, 'brule', { parSeconde: 50, duree: 6 }); s.hero.swingCd = 99; return degats(joue(s, 3, IMMOBILE, fige(s)), null, b.id); },
+  // ── Givre
+  froid_mordant: (s) => { FACE(s); return degats(enBoucle(s, 'eclat_givre', 90), 'eclat_givre'); },
+  gel_tenace: (s) => { const m = sac(s, 0, 3); lance(s, 'onde_froide'); let t = 0; joue(s, 6, IMMOBILE, () => { m.x = 0; m.z = 3; if (m.effets.racine) t += DT; }); return t; },
+  eclats_de_givre: (s) => { FACE(s); sac(s, 3, 12); sac(s, -3, 13); lance(s, 'eclat_givre'); joue(s, 1.5, IMMOBILE, fige(s)); return s.mobs.filter((m) => m.effets.ralenti).length; },
+  cuirasse_de_glace: (s) => { const m = FACE(s, 0, 1.6, { force: 1 }); let v = 0; joue(s, 20, IMMOBILE, () => { m.x = 0; m.z = 1.6; v += vitesseDe(m); }); return -v; },
+  briser: (s) => { const m = FACE(s); poseEffet(s, m, 'racine', { duree: 9 }); lance(s, 'boule_braise'); return degats(joue(s, 2.2, IMMOBILE, fige(s)), 'boule_braise'); },
+  main_froide: (s) => { FACE(s); return enBoucle(s, 'eclat_givre', 90).filter((e) => e.type === 'sort').length; },
+  grand_hiver: (s) => { const m = sac(s, 0, 11); lance(s, 'saut_brume'); return degats(joue(s, 0.8, IMMOBILE, fige(s)), 'onde_froide', m.id); },
+};
+
+describe('chacun des 54 talents se sent en jeu', () => {
+  for (const t of Object.values(TALENTS)) test(`${t.nom} (${t.id})`, () => {
+    assert.ok(SCENES[t.id], 'il manque une scène pour ce talent');
+    const [scene, min] = [SCENES[t.id]].flat(), spe = t.spe || CLASSES[t.classe].specialisations[0];
+    const l = Array.from({ length: t.rangs + 1 }, (_, rang) => scene(pre({ classe: t.classe, spe, niveau: 15, talents: rang ? { [t.id]: rang } : {} })));
+    for (let r = 1; r < l.length; r++) {
+      assert.ok(Number.isFinite(l[r]) && l[r] > l[r - 1] && l[r] - l[r - 1] >= Math.abs(l[r - 1]) * (min ?? 0.05), `rang ${r} : ${l.map((v) => Math.round(v * 100) / 100).join(' → ')}`);
+    }
+  });
+});
+
+describe('chaque signature vaut sa place', () => {
+  /** Une minute de combat contre `n` monstres increvables, avec ou sans la signature : [dégâts infligés, dégâts reçus]. */
+  const minute = (spe, avec, n) => {
+    const s = pre({ classe: SPECIALISATIONS[spe].classe, spe, niveau: 12 }), sig = SPECIALISATIONS[spe].signature, contact = s.hero.classe === 'soldat';
+    for (let i = 0; i < n; i++) contact ? FACE(s, ...RONDE[i], { force: 3 }) : FACE(s, (i - (n - 1) / 2) * 1.5, 11);
+    s.hero.hp = s.hero.maxHp = 1e6;
+    const f = fige(s), sorts = [...(avec ? [sig] : []), ...{ soldat: ['entaille', 'tourbillon'], rodeur: ['tir_appuye', 'pluie_fleches'], mage: ['boule_braise', 'eclat_givre'] }[s.hero.classe]];
+    let attente = 0;
+    const ev = joue(s, 60, IMMOBILE, () => { f(); if ((attente -= DT) <= 0) for (const id of sorts) if (R.spellStatus(s, id).usable) { R.castSpell(s, id); attente = 0.7; break; } });
+    return [degats(ev), recus(ev)];
+  };
+  for (const [spe, n, mieux, quoi] of [['lame', 1, 0.12, 'dégâts'], ['traqueur', 1, 0.08, 'dégâts'], ['trappeur', 3, 0.08, 'dégâts'], ['braise', 2, 0.12, 'dégâts'], ['givre', 1, 0.08, 'dégâts']]) {
+    test(`${SORTS[SPECIALISATIONS[spe].signature].nom} : plus de ${quoi}`, () => {
+      const [a] = minute(spe, false, n), [b] = minute(spe, true, n);
+      assert.ok(b > a * (1 + mieux), `${a} → ${b} (+${Math.round((b / a - 1) * 100)} %)`);
+    });
+  }
+  test('Mur d’acier : un coup sur dix en moins sur une minute, et des coups rendus', () => {
+    const [d0, r0] = minute('rempart', false, 3), [d1, r1] = minute('rempart', true, 3);
+    assert.ok(r1 < r0 * 0.93 && d1 > d0, `reçus ${r0} → ${r1}, infligés ${d0} → ${d1}`);
+  });
+  test('la Nasse et le Tombeau retiennent vraiment : la cible ne bouge plus', () => {
+    for (const [classe, spe, id, t] of [['rodeur', 'trappeur', 'nasse', 2.5], ['mage', 'givre', 'tombeau_glace', 3.5]]) {
+      const s = pre({ classe, spe, niveau: 10 }), m = FACE(s);
+      s.hero.swingCd = 99;
+      lance(s, id); joue(s, 1);
+      const z = m.z; joue(s, t - 1);
+      assert.ok(Math.hypot(m.x, m.z - z) < 0.6, `${id} : il a bougé`);
+    }
+  });
+});
+
 test('le détail d’un sort donne des chiffres à la hauteur du personnage', () => {
   const petit = pre({ classe: 'mage' }), grand = pre({ classe: 'mage', niveau: 10, spe: 'givre' });
   for (const s of [petit, grand]) for (const id of s.hero.sorts) {
