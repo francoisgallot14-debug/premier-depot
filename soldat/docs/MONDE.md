@@ -15,13 +15,14 @@ Ton : sobre, chaleureux, un peu d'humour chez les gens du refuge, jamais de disc
 ## Règles de progression (`src/core/niveaux.js`)
 Niveau max 15. L'XP vient surtout des quêtes (environ 60 %), puis des monstres (moins s'ils sont trop faibles : rien à partir de 5 niveaux d'écart), un peu des découvertes. Niveau 2 après 4 à 5 minutes, niveau 5 vers 45 minutes, niveau 10 vers 2 heures, niveau 15 entre 3 h 15 et 4 h 15 (temps estimé d'après un robot qui joue tout, lecture comprise).
 Chaque niveau : plus de PV et de dégâts, même sans changer de tenue.
-**L'équipement compte vraiment**, avec une seule règle (`forcesDe` dans `niveaux.js`, chiffres dans `PROGRESSION`, pas de feuille de statistiques) : à chaque niveau on attend un score (`scoreAttendu` : 3, 8, 14 aux niveaux 1 à 3, puis celui des monstres du niveau, plus 1). Le porter donne la force normale, celle sur laquelle les monstres sont réglés ; chaque point d'écart change la force de presque 2 %, de moins en moins vite loin du score attendu.
+**L'équipement compte vraiment**, avec une seule règle (`forcesDe` dans `niveaux.js`, chiffres dans `PROGRESSION`, pas de feuille de statistiques) : à chaque niveau on attend un score (`scoreAttendu`, mesuré sur ce que portent les robots qui font l'histoire et la moitié des à-côtés : 2 à 5 points de mieux qu'un objet courant du niveau à partir du niveau 4, car on finit par porter une bonne moitié de pièces rares). Le porter donne la force normale, celle sur laquelle les monstres sont réglés (`repere`) ; chaque point d'écart change la force d'environ 1,5 %, de moins en moins vite loin du score attendu.
 | Tenue au niveau 10 | Dégâts | Vie |
 |---|---|---|
 | tout l'équipement de départ | −44 % | −28 % |
+| tout en objets courants | −6 % | −4 % |
 | le score attendu | normal | normal |
-| tout en rare / tout en légendaire | +20 % / +29 % | +20 % / +29 % |
-| une arme de 10 points de mieux | +8 % | +2 % |
+| tout en rare / tout en légendaire | +14 % / +24 % | +14 % / +24 % |
+| une arme de 10 points de mieux | +7,5 % | +1,5 % |
 
 L'arme fait la moitié des dégâts et un dixième de la vie ; les autres pièces se partagent le reste à parts égales. La **puissance** montrée est la moyenne des deux. Bonus de score : soigné +5, rare +14, légendaire +22. La fiche et le choix des récompenses disent ce qu'un objet change (`effetObjet` : « Dégâts +8 %, Vie +30 »), avec les vrais chiffres.
 Le soldat a un petit élan de vie aux niveaux 1 à 5 (+15 % puis de moins en moins, `elan` dans `classes.js`).

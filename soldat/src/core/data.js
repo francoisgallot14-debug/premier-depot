@@ -165,14 +165,14 @@ export const BUTIN = {
 export const PROGRESSION = {
   niveauMax: 15,
   parNiveau: 0.12,          // la force normale : +12 % de vie et de dégâts par niveau…
-  parPuissance: 0.01,       // …et +1 % par point de score attendu à ce niveau
+  parPuissance: 0.01,       // …et +1 % par point de score courant à ce niveau (repere, dans niveaux.js)
   puissanceDepart: 4,
   // part de l'arme dans chaque force ; le reste vient des autres pièces, à parts égales
   arme: { degats: 0.5, vie: 0.1 },
   // plus, large : au mieux +45 %, et la montée ralentit vers 28 points d'avance. moins, loin : la même chose pour le retard.
   ecart: {
-    degats: { plus: 0.45, large: 28, moins: 0.5, loin: 31 },
-    vie: { plus: 0.45, large: 28, moins: 0.3, loin: 26 },
+    degats: { plus: 0.45, large: 30, moins: 0.5, loin: 33 },
+    vie: { plus: 0.45, large: 30, moins: 0.3, loin: 27 },
   },
   niveauSpe: 5,             // on choisit sa spécialisation
   niveauSignature: 10,      // et on reçoit son sort signature

@@ -35,10 +35,14 @@ const borne = (n) => Math.max(1, Math.min(niveauMax, Math.round(n) || 1));
 /** Le score d'un objet courant laissé par un monstre de ce niveau. */
 export const scoreNormal = (niveau) => SCORE.niveau1 + SCORE.parNiveau * (borne(niveau) - 1);
 
-/** Les trois premiers niveaux, on s'habille : la tenue de départ, puis pièce par pièce. Ensuite, un petit peu mieux que ce que laissent les monstres. */
-const ATTENDU_DEBUT = [0, 3, 8, 14], ATTENDU_AVANCE = 1;
-/** Le score qu'on attend d'un personnage de ce niveau, mesuré sur les robots qui font l'histoire et la moitié des à-côtés (tests/histoire.mjs). */
-export const scoreAttendu = (niveau) => ATTENDU_DEBUT[borne(niveau)] || scoreNormal(niveau) + ATTENDU_AVANCE;
+/**
+ * Le score qu'on attend d'un personnage de ce niveau : ce que portent vraiment les robots qui font l'histoire et la moitié des à-côtés
+ * (tests/histoire.mjs). Les premiers niveaux, on s'habille pièce par pièce ; ensuite, à force de belles pièces, on prend de l'avance sur les objets courants.
+ */
+const ATTENDU_DEBUT = [0, 3, 8.5, 15, 22];
+export const scoreAttendu = (niveau) => ATTENDU_DEBUT[borne(niveau)] || scoreNormal(niveau) + 3 + 0.2 * (borne(niveau) - 5);
+/** Les points qui comptent dans la force normale d'un niveau : c'est sur elle que les monstres sont réglés, ne pas y toucher sans refaire « npm run balance ». */
+const REPERE_DEBUT = [0, 3, 8, 14], repere = (n) => REPERE_DEBUT[n] || scoreNormal(n) + 1;
 
 /** Ce que valent `d` points d'avance (ou de retard) sur le score attendu : 1.2 = 20 % de mieux. Doux aux deux bouts. */
 const penche = (d, { plus, large, moins, loin }) => (d > 0 ? 1 + plus * Math.tanh(d / large) : 1 - moins * Math.tanh(-d / loin));
@@ -49,7 +53,7 @@ const penche = (d, { plus, large, moins, loin }) => (d > 0 ? 1 + plus * Math.tan
  */
 export function forcesDe(classe, niveau, equipement) {
   const n = borne(niveau), a = scoreAttendu(n), porte = scoresDe(equipement), normal = n > 1 ? { degats: a, vie: a } : scoresDe(equipementDepart(classe));
-  const base = (1 + parNiveau * (n - 1)) * (1 + parPuissance * Math.max(0, a - puissanceDepart));
+  const base = (1 + parNiveau * (n - 1)) * (1 + parPuissance * Math.max(0, repere(n) - puissanceDepart));
   return { degats: base * penche(porte.degats - normal.degats, ecart.degats), vie: base * penche(porte.vie - normal.vie, ecart.vie) * (1 + (CLASSES[classe].elan?.[n - 1] || 0)) };
 }
 

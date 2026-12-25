@@ -9,7 +9,7 @@
 //                                            ensuite, au choix : une spécialisation (ou « toutes »), et le nombre d'essais (4)
 import {
   createGame, createMap, update, selectTarget, castSpell, spellStatus, getTarget, targetDistance, poseMob, creeMobs, recalcule, prendTalent,
-  BESTIAIRE, CLASSES, SPECIALISATIONS, SORTS, ZONES, scoreNormal, EMPLACEMENTS, equiper, createRng,
+  BESTIAIRE, CLASSES, SPECIALISATIONS, SORTS, ZONES, scoreAttendu, EMPLACEMENTS, equiper, createRng,
 } from '../src/core/index.js';
 import { dansForme } from '../src/core/techniques.js';
 
@@ -32,7 +32,7 @@ for (const k in TALENTS_ROBOT) TALENTS_ROBOT[k] = TALENTS_ROBOT[k].split(' ');
 const PRE = { ...createMap('foret', 7), forNear: () => {}, estRefuge: () => false, profondeur: () => 0, radius: 200 };
 
 /** Un personnage de ce niveau, avec un équipement normal pour ce niveau (au niveau 1 : la tenue de départ), au milieu d'un pré. */
-export function personnage({ classe, spe = null, niveau, seed = 1, score = scoreNormal(niveau) }) {
+export function personnage({ classe, spe = null, niveau, seed = 1, score = scoreAttendu(niveau) }) {
   const s = createGame({ seed, map: PRE, classe, spe: niveau >= 5 ? spe : null, niveau });
   s.mobs = []; s.pnj = []; s.coffres = [];
   if (niveau > 1) for (const e of EMPLACEMENTS) s.equipement[e] = e === 'bouclier' && !CLASSES[classe].bouclier ? null : { ...(s.equipement[e] || { base: 'cape_nuit', rarete: 'commun' }), score };

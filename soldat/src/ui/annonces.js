@@ -145,7 +145,7 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
         grande({ sur: 'Lieu découvert', titre: ev.nom, duree: 2300, lieu: true, avant: performance.now() + LIEU.reste * 1000, vaut: l && (() => Math.hypot(h.x - l.x, h.z - l.z) < l.r + LIEU.marge) });
         break;
       }
-      case 'quete_prete': petite({ sur: 'Quête à rendre', titre: R.QUETES[ev.id].titre, dessin: icones.flamme('bleue'), duree: 2600, rang: 1 }); break;
+      case 'quete_prete': petite({ sur: 'Quête à rendre', titre: R.QUETES[ev.id].titre, dessin: icones.flamme('bleue'), duree: 2600, rang: 1, vaut: () => !state?.quetes || !!state.quetes.encours[ev.id] }); break;   // rendue entre-temps : rien à dire
       case 'coffre_ouvert': {
         const [o, ...autres] = ev.objets || [];
         if (ev.rare) avecImage(grande, o, { sur: 'Coffre rare', titre: o ? nomObjet(o) : 'Une belle trouvaille', teinte: teinte(o), mieux: o && gainDe(R, state, o), sous: autres.map(nomObjet).join(' · '), dessin: icones.icone('ouvrir'), classe: 'coffre-rare', rang: 2, lueur: 'or', duree: 3400 });

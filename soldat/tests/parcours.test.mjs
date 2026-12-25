@@ -539,7 +539,7 @@ describe('aller trop loin, trop tôt', () => {
   // dans l'histoire, on rencontre chaque chef un niveau plus bas que lui, et l'équipement a un peu de retard : c'est là qu'il faut les mesurer
   test('un chef, un niveau trop tôt : dur pour un joueur maladroit, jamais un mur ; un habitué passe', () => {
     for (const [espece, niveauMob, classe, spe] of [['croc_gris', 5, 'soldat', null], ['roi_vesse', 10, 'soldat', 'rempart'], ['roi_vesse', 10, 'soldat', 'lame'], ['capitaine', 15, 'soldat', 'lame']]) {
-      const o = { classe, spe, niveau: niveauMob - 1, espece, niveauMob, score: R.scoreNormal(niveauMob - 1) - 3 };
+      const o = { classe, spe, niveau: niveauMob - 1, espece, niveauMob, score: R.scoreAttendu(niveauMob - 1) - 3 };
       const lui = mesure({ ...o, joueur: MALADROIT }, 16).gagne, habitue = mesure({ ...o, joueur: JOUEUR }, 8).gagne;
       assert.ok(lui >= 0.25, `${espece}, ${spe || classe} : le maladroit gagne ${Math.round(lui * 100)} % du temps`);
       assert.ok(habitue >= 0.7, `${espece}, ${spe || classe} : l’habitué gagne ${Math.round(habitue * 100)} % du temps`);

@@ -1,7 +1,7 @@
 // Prépare la carte graphique : une image cachée avec TOUS les objets et effets, pour que rien ne bloque en plein jeu.
 //   await compile(stage)            fabrique les programmes ; en parallèle quand le téléphone sait le faire, sans bloquer la page
-//   await chauffe(stage, { deux })  la même chose, puis une image cachée. deux : prépare aussi l'autre qualité, pour en changer sans arrêt
-import { programmesPrets } from '../render/attente.js';
+//   await chauffe(stage, { deux })  la même chose, puis une image cachée. deux : prépare aussi l'autre qualité, pour en changer sans arrêt (derrière, si le téléphone sait le faire)
+import { enParallele, programmesPrets } from '../render/attente.js';
 
 /** Fait f avec ou sans les ombres portées (belle qualité, économie), puis remet tout comme c'était. */
 function avecOmbres({ renderer, sun }, oui, f) {
@@ -23,7 +23,17 @@ async function demande(stage, qualites) {
 }
 
 export async function chauffe(stage, { deux = false } = {}) {
-  const ombres = stage.renderer.shadowMap.enabled, qualites = deux ? [!ombres, ombres] : [ombres];       // la qualité en cours passe en dernier : c'est la sienne qui reste prête
+  const { renderer, scene, camera } = stage, ombres = renderer.shadowMap.enabled;
+  if (deux && enParallele(renderer)) {
+    await chauffe(stage);
+    if (renderer.getContext().isContextLost()) return;
+    // l'autre qualité seulement ensuite, et sans l'attendre : elle se termine derrière, pendant qu'on joue. Demandée avant, elle ferait la queue
+    // devant les programmes d'ombre, que three.js ne réclame qu'au premier dessin. Celle en cours repasse en dernier : c'est elle qui reste prête.
+    for (const o of [!ombres, ombres]) avecOmbres(stage, o, () => renderer.compile(scene, camera));
+    garde(stage);
+    return;
+  }
+  const qualites = deux ? [!ombres, ombres] : [ombres];
   if (!await demande(stage, qualites)) return;
   for (const o of qualites) avecOmbres(stage, o, () => imageCachee(stage));
   garde(stage);

@@ -407,10 +407,12 @@ describe('équiper, retirer, jeter, comparer', () => {
       entre(a(3).degats, -0.2, 0, `${classe}, dégâts au niveau 3`);
     }
   });
-  test('une tenue entière rare ou légendaire du bon niveau : 20 à 30 % de mieux que la normale', () => {
+  // la normale, c'est ce que portent les robots : déjà une bonne moitié de pièces rares. Tout en rare ne peut donc pas valoir autant que tout en légendaire.
+  test('une tenue entière du bon niveau : en rare 10 à 20 % de mieux que la normale, en légendaire 20 à 30 %', () => {
     for (const classe of Object.keys(CLASSES)) for (const n of NIVEAUX15.slice(3)) for (const rarete of ['rare', 'legendaire']) {
       const a = parRapport(classe, n, complete(classe, scoreNormal(n) + RARETES[rarete].bonus));
-      entre(a.degats, 0.195, 0.3, `${classe} niveau ${n} ${rarete}, dégâts`); entre(a.vie, 0.195, 0.3, `${classe} niveau ${n} ${rarete}, vie`);
+      const [min, max] = rarete === 'rare' ? [0.1, 0.2] : [0.2, 0.3];
+      entre(a.degats, min, max, `${classe} niveau ${n} ${rarete}, dégâts`); entre(a.vie, min, max, `${classe} niveau ${n} ${rarete}, vie`);
     }
   });
   test('une arme de 10 points de mieux se sent tout de suite dans les dégâts, une armure dans la vie ; pareil pour les trois classes', () => {

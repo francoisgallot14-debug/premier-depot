@@ -78,7 +78,7 @@ Chaque module est indépendant, sans état global, et vient avec une démo `demo
 | `garde.js` | quand on enregistre, et ce que le joueur voit si ça rate ou si un autre onglet a joué la partie |
 | `zone.js` | une région à l'écran : décor, bêtes, gens, butin, repères, caméra. `ouvre(state)` et `ferme()` rendent toute la mémoire |
 | `vivants.js` | tous ceux qui bougent, et ce qu'on leur accorde selon leur rang (table `VUE`) : du plus proche, dessiné en entier, au plus lointain, animé une image sur trois, sans ombre ni contour. Celui qui passe entre l'œil et le héros devient à moitié transparent |
-| `chauffe.js` | prépare les matières d'une région derrière le rideau : aucune saccade à la première bête. Prépare aussi l'autre qualité en mode Auto. Garde les programmes de la carte graphique d'une région à l'autre (environ 135, les deux qualités comprises) : sans ça, un voyage est trois fois plus long |
+| `chauffe.js` | prépare les matières d'une région derrière le rideau : aucune saccade à la première bête. En mode Auto, prépare aussi l'autre qualité : derrière, sans la faire attendre, si le téléphone sait fabriquer les programmes en parallèle. Garde les programmes de la carte graphique d'une région à l'autre (environ 135, les deux qualités comprises) : sans ça, un voyage est trois fois plus long |
 
 - **Rideau** (`ecrans.change`) : enregistrer, fermer l'ancienne région, ouvrir la nouvelle, chauffer, placer la caméra, montrer. Le héros, les effets, la scène et les banques de modèles restent.
 - **Ce qu'on garde** : une partie est enregistrée à chaque étape (quête, niveau, objet, coffre, région, mort…), toutes les 20 s, et quand la page se cache.
