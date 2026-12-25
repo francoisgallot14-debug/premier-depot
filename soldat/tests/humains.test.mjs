@@ -5,6 +5,9 @@ import { readFileSync } from 'node:fs';
 import { OBJETS, ENSEMBLES } from '../src/core/objets.js';
 import { RACES, personnageParDefaut, valide } from '../src/core/perso.js';
 
+/** Le temps de calcul, en ms : le plus petit de l'horloge et du processeur. Une machine chargée fait mentir la première. */
+const chrono = () => { const t = performance.now(), u = process.cpuUsage(); return () => { const d = process.cpuUsage(u); return Math.min(performance.now() - t, (d.user + d.system) / 1000); }; };
+
 globalThis.createImageBitmap = undefined;   // pas d'images sous Node : seules les formes sont lues
 console.warn = () => {};
 const { chargeHumains, createHumain, pieceDe, pose, laBanque } = await import('../src/render/humains/index.js');
@@ -69,7 +72,7 @@ describe('humains', () => {
 
   test('on change de tenue sans refaire les os, et vite', () => {
     const c = createHumain({ perso: personnageParDefaut(), equipement: ensemble('cuir', 'epee') }), os = c.os.hand_r, T = [];
-    for (let i = 0; i < 36; i++) { const [n, f] = TENUES[i % 9], t = performance.now(); c.habille({ equipement: ensemble(n, f) }); T.push(performance.now() - t); }
+    for (let i = 0; i < 36; i++) { const [n, f] = TENUES[i % 9], fin = chrono(); c.habille({ equipement: ensemble(n, f) }); T.push(fin()); }
     assert.equal(c.os.hand_r, os); T.sort((a, b) => a - b); console.log(`  changement de tenue : ${T[18].toFixed(1)} ms (le pire ${T[35].toFixed(1)})`); assert.ok(T[18] < 25, `${T[18].toFixed(1)} ms`);
   });
 

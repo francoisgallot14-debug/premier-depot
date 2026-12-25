@@ -205,6 +205,26 @@ describe('les chefs', () => {
       assert.ok(vues.length === n - 1, `${e} : étapes ${vues} sur ${n}`);
     }
   });
+  test('réclamé par une quête, un chef déjà vaincu revient, même si on l’attend chez lui', () => {
+    for (const zone in ZONES) ZONES[zone].meutes.forEach((m, k) => {
+      if (m.rang !== 'chef' && !m.nom) return;
+      for (const attendu of [true, false]) {
+        const s = R.createGame({ seed: 3 + k, zone, niveau: 15 }), h = s.hero, w = s.mobs.find((o) => o.meute === m), qui = `${w.nom} (${zone})`;
+        s.mobs = [w];
+        Object.assign(h, { x: m.x, z: m.z });
+        hurtMob(s, w, 1e9, 'auto'); if (w.seReleve > 0) { w.seReleve = 0; w.releve = true; }
+        assert.equal(w.mode, 'dead', qui);
+        w.deadT = attendu ? 1e6 : 0;                                         // ce que fait monde.js quand la quête le vise
+        let vu = null, t = 0;
+        for (; t < 45 && w.mode !== 'chase'; t += DT) {
+          h.hp = h.maxHp;
+          for (const e of R.update(s, IMMOBILE, DT)) if (e.type === 'wolf_respawn') vu = Math.hypot(w.x - h.x, w.z - h.z);
+        }
+        if (attendu) assert.ok(vu > 9 && w.mode === 'chase', `${qui} : ${vu === null ? 'ne revient pas' : `revient à ${vu.toFixed(0)} m, puis « ${w.mode} »`}`);
+        else assert.equal(vu, null, `${qui} : sans quête, il ne revient pas sous les yeux`);
+      }
+    });
+  });
   test('les renforts sont moins solides, ne rapportent rien, et partent avec leur maître', () => {
     const { s, m } = duel('roi_vesse', { pvHero: 1e6, d: 3 });
     hurt(s, m, m.maxHp * 0.35);

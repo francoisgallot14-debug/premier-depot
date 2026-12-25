@@ -9,6 +9,9 @@ import { prendQuete, QUETES, ORDRE_QUETES } from '../src/core/quetes.js';
 import { PAGES } from '../src/core/dialogues.js';
 import { navDe } from './histoire.mjs';
 
+/** Le temps de calcul, en ms : le plus petit de l'horloge et du processeur. Une machine chargée fait mentir la première. */
+const chrono = () => { const t = performance.now(), u = process.cpuUsage(); return () => { const d = process.cpuUsage(u); return Math.min(performance.now() - t, (d.user + d.system) / 1000); }; };
+
 const zones = Object.values(ZONES);
 const loin = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const partie = (o = {}) => { const s = createGame({ seed: 7, ...o }); s.mobs.length = 0; return s; };
@@ -23,7 +26,7 @@ describe('les trois zones', () => {
   test('se dessinent vite, toujours pareil pour la même graine', () => {
     for (const z of zones) {
       let mieux = Infinity;
-      for (let g = 100; g < 104; g++) { const t = performance.now(); createMap(z.id, g); mieux = Math.min(mieux, performance.now() - t); }
+      for (let g = 100; g < 104; g++) { const fin = chrono(); createMap(z.id, g); mieux = Math.min(mieux, fin()); }
       assert.ok(mieux < 150, `${z.id} : ${mieux.toFixed(0)} ms`);
       assert.equal(createMap(z.id, 7), createMap(z.id, 7));
     }

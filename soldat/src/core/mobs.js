@@ -268,6 +268,22 @@ function part(state, w) {
   emit(state, 'mob_part', { id: w.id, x: w.x, z: w.z });
 }
 
+/**
+ * Une quête réclame ce monstre (monde.js met alors son `deadT` à un million), et on l'attend chez lui, là où mène le repère :
+ * sans ceci il ne reviendrait jamais, puisqu'un monstre ne réapparaît que loin des yeux. Il revient donc à pied, d'une vingtaine de mètres.
+ */
+const RECLAME = 1e6;
+function arrive(state, w) {
+  const { map, hero: h, rng } = state, a0 = rng.range(0, 6.28);
+  for (let k = 0; k < 24; k++) {
+    const a = a0 + k * 2.4, d = 21 - (k >> 3) * 3, x = w.homeX + Math.sin(a) * d, z = w.homeZ + Math.cos(a) * d;
+    if (Math.hypot(x, z) > map.radius - 2 || map.profondeur(x, z) > 0.1 || map.estRefuge(x, z) || Math.hypot(x - h.x, z - h.z) < 12) continue;
+    collide(map, Object.assign(w, { x, z }), w.rayon);
+    w.mode = 'return';
+    return;
+  }
+}
+
 function stepMort(state, w, dt) {
   const h = state.hero, f = w.fiche;
   w.deadT += dt;
@@ -283,8 +299,9 @@ function stepMort(state, w, dt) {
   }
   if (w.renfort) { if (w.deadT > f.cadavre) w.parti = true; return; }
   const far = Math.hypot(h.x - w.homeX, h.z - w.homeZ) > f.distanceReapparition;
-  if (w.deadT > f.reapparition && far) {
+  if (w.deadT > f.reapparition && (far || (h.alive && w.deadT > RECLAME + 8))) {
     naissance(state, w, w.id);
+    if (!far) arrive(state, w);
     emit(state, 'wolf_respawn', { id: w.id });
   }
 }
