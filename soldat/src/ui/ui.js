@@ -110,13 +110,17 @@ export function createUi(root, on = {}) {
   // il reste allumé tant qu'on ne le touche pas encore : éteint, « frappe », « loin » ou « tourne » (allumé, mais ça ne peut pas frapper)
   const attaque = bouton('attaque', 'Attaque', `<span class="onde"></span><span class="reste"><i class="d">${icones.demiAnneau()}</i><i class="g">${icones.demiAnneau()}</i></span>
     <span class="medaillon">${icones.medaillonAttaque()}<span class="dessin"></span></span><span class="fleche avance">${icones.flecheAvance()}</span><span class="fleche tourne">${icones.flecheTourne()}</span><small></small>`);
-  // la vue de la caméra : un petit bouton sous le menu, son nom s'affiche un instant
-  const vues = on.vues || [], btnVue = bouton('rond btn-vue', 'Changer de vue', icones.iconeVue()), nomVue = el('b', 'vue-nom', { role: 'status' });
-  btnVue.hidden = vues.length < 2;
+  // le sac et la carte, à un doigt : à côté du menu
+  const btnSac = bouton('rond raccourci btn-sac', 'Sac', `<span>${icones.icone('sac')}</span><i class="pastille"></i>`), btnCarte = bouton('rond raccourci btn-carte', 'Carte', `<span>${icones.icone('carte')}</span>`);
+  // changer de vue se fait dans la pause (ou avec V) : son nom s'affiche un instant
+  const vues = on.vues || [], nomVue = el('b', 'vue-nom', { role: 'status' });
   // à droite, sous le pouce : passer à l'ennemi suivant
   const echange = bouton('echange', 'Cible suivante', `<span class="medaillon">${icones.medaillonCible()}</span>`);
+  // au-dessus du pouce gauche : manger, seulement quand on est blessé et tranquille
+  const manger = bouton('manger', 'Manger', `<span class="medaillon">${icones.medaillonAction()}</span><i>${icones.icone('repas')}</i><span class="reste"><i class="d">${icones.demiAnneau()}</i><i class="g">${icones.demiAnneau()}</i></span><b></b><small>Manger</small>`);
+  manger.inert = true;
   const tiroir = createTiroir(ouvrePage);
-  jeu.append(cadre, cible, ami, nomVue, btnVue, tiroir.tiroir, tiroir.bouton, echange, attaque);
+  jeu.append(cadre, cible, ami, nomVue, btnSac, btnCarte, manger, tiroir.tiroir, tiroir.bouton, echange, attaque);
   // un doigt posé ailleurs referme le tiroir
   addEventListener('pointerdown', (e) => { if (tiroir.ouvert && !tiroir.tiroir.contains(e.target) && !tiroir.bouton.contains(e.target)) tiroir.bascule(false); }, { signal: stop.signal, capture: true });
 
@@ -499,9 +503,22 @@ export function createUi(root, on = {}) {
   auToucher(lacher, () => on.onReleaseTarget?.());
   auToucher(quitter, () => on.onReleaseTarget?.());
   auToucher(amiParle, parleAmi);
-  auToucher(btnVue, vueSuivante);
+  auToucher(btnSac, () => ouvrePage('sac'));
+  auToucher(btnCarte, () => ouvrePage('carte'));
+  auToucher(manger, presseManger);
   const rebond = (b, creux = 0.88) => joue(b, [{ transform: `scale(${creux})` }, { transform: 'scale(1.05)', offset: 0.55 }, { transform: 'scale(1)' }], { duration: 240, easing: 'ease-out' });
   const attente = horloge(un(attaque, '.reste .d svg'), un(attaque, '.reste .g svg'), null);      // ce qui reste avant le prochain coup
+  const bouchees = horloge(un(manger, '.reste .d svg'), un(manger, '.reste .g svg'), null);      // ce qui reste du repas
+  const mangerVisible = memo((v) => { manger.classList.toggle('la', v); manger.inert = !v; }), mangerEnCours = classe(manger, 'mange'), mangerVide = classe(manger, 'vide');
+  const mangerCompte = texte(un(manger, 'b')), mangerDit = memo((n) => manger.setAttribute('aria-label', `Manger, il te reste ${n} repas`));
+  /** Le bouton Manger (ou F). */
+  function presseManger() {
+    if (ecran !== 'jeu' || !dernier) return null;
+    const res = on.onMange?.() || { ok: false };
+    if (res.ok) { if (!res.deja) { rebond(manger); aideFaite('manger'); } } else { secoue(manger, 6, 300); if (res.reason) dit(res.reason); }
+    force = true;
+    return res;
+  }
   let attaqueT = -1e9, coupMax = 0, coupAvant = 0;
   /** Le bouton Attaque (doigt ou barre d'espace) : il s'allume, il s'éteint, ou il dit pourquoi il refuse. */
   function pressAttaque() {
@@ -537,12 +554,11 @@ export function createUi(root, on = {}) {
 
   // ───────────────────────── La vue ─────────────────────────
   let vueAnim = null;
-  /** Le petit bouton (ou V) : la vue suivante, et son nom à côté. */
+  /** La touche V : la vue suivante, et son nom un instant. */
   function vueSuivante() {
     if (ecran !== 'jeu' || vues.length < 2) return;
     const v = vues[(vues.findIndex((x) => x.id === on.vue?.()) + 1) % vues.length];
     on.onVue?.(v.id);
-    rebond(btnVue, 0.8);
     nomVue.textContent = `Vue${nb}: ${v.nom}`;
     vueAnim?.cancel();
     vueAnim = nomVue.animate([{ opacity: 0, transform: 'translateX(8px)' }, { opacity: 1, transform: 'none', offset: 0.07 }, { opacity: 1, transform: 'none', offset: 0.85 }, { opacity: 0, transform: 'none' }], { duration: 2000 });
@@ -573,11 +589,15 @@ export function createUi(root, on = {}) {
     cible: { texte: 'Ce bouton passe<br>à l’ennemi suivant', tant: 7, quand: () => moment.combat && !!moment.loup && moment.autour > 1 },
     loup: { texte: 'Touche un ennemi<br>pour le choisir', tant: 7, quand: () => !moment.loup && moment.vu && (moment.proche < 15 || moment.chasse) },
     butin: { texte: 'Touche Ramasser<br>pour prendre ton butin', tant: 7, quand: () => devant?.type === 'butin' },
-    mieux: { texte: 'Tu as trouvé un meilleur objet.<br>Ouvre le menu, puis Sac.', tant: 8, calme: true, quand: () => trouveMieux },
+    mieux: { texte: 'Tu as trouvé un meilleur objet.<br>Ouvre ton sac.', tant: 8, calme: true, quand: () => trouveMieux },
+    manger: { texte: 'Ta vie ne remonte pas toute seule.<br>Arrête-toi et touche Manger.', tant: 9, calme: true, quand: () => dernier.hero.hp < dernier.hero.maxHp * 0.7 && dernier.repas > 0 },
+    vendre: { texte: '', tant: 9, calme: true, quand: () => dernier.sac.length >= 12 && !dernier.pieces && (marchand(R.marchandDe(dernier.zone)), true) },
     talent: { texte: 'Tu as un point de talent.<br>Ouvre le menu, puis Talents.', tant: 8, calme: true, quand: () => dernier.hero.points > 0 },
     fiche: { texte: 'Garde le doigt sur un sort<br>pour lire sa fiche', tant: 7, calme: true, quand: () => sorts.some((x) => x.neuf) },
     quetes: { texte: 'Touche une quête<br>pour la passer en premier', tant: 7, calme: true, quand: () => entrees.length > 1 && !plie },
   };
+  /** L'aide « vendre » nomme celui qui achète ici. */
+  const marchand = memo((id) => { un(aides.vendre, 'span').innerHTML = `Ton sac se remplit.<br>Vends le surplus à ${propre(R.PNJS[id]?.nom || '')}, au refuge.`; });
   const AIDE = { mini: 2.5, souffle: 0.3, calme: 3 };    // secondes : elle reste au moins, et attend après la précédente (plus longtemps au calme)
   const aides = Object.fromEntries(Object.entries(AIDES).map(([id, a]) => [id, el('div', `aide aide-${id}`, {}, `${id === 'loup' ? icones.iconeMain() : ''}<span>${a.texte}</span>`)]));
   const faites = new Set(on.aides || []);
@@ -592,8 +612,10 @@ export function createUi(root, on = {}) {
     barre.classList.toggle('invite', nom === 'sort');
     echange.classList.toggle('invite', nom === 'cible');
     attaque.classList.toggle('invite', nom === 'attaque');
-    tiroir.bouton.classList.toggle('invite', nom === 'mieux' || nom === 'talent');
-    tiroir.tiroir.dataset.montre = { mieux: 'sac', talent: 'talents' }[nom] || '';
+    tiroir.bouton.classList.toggle('invite', nom === 'talent');
+    tiroir.tiroir.dataset.montre = nom === 'talent' ? 'talents' : '';
+    btnSac.classList.toggle('invite', nom === 'mieux');
+    manger.classList.toggle('invite', nom === 'manger');
   });
   /** Son geste est fait, ou elle a assez duré : elle ne reviendra pas. */
   function aideFaite(nom) {
@@ -661,11 +683,14 @@ export function createUi(root, on = {}) {
   const journal = createJournal({ ...outils, surCarte: (quete) => carnet.ouvre('carte', dernier, quete), surSuit: () => { lentT = -1; } });
   const carte = createCarte(outils), talents = createTalents(outils);
   const carnet = createCarnet({ pages: [journal, carte, talents], onFerme: () => va('jeu') });
-  /** Un choix du tiroir. */
+  const sacNeuf = classe(btnSac, 'neuf');
+  /** Point rouge : il y a quelque chose à voir. */
+  function pastille(id, oui) { if (id === 'sac') sacNeuf(oui); else tiroir.pastille(id, oui); }
+  /** Un bouton de l'écran, un choix du tiroir, une touche. */
   function ouvrePage(id, quoi) {
     if (id === 'talents') aideFaite('talent');
     if (id === 'pause') ouvreMenu();
-    else if (id === 'sac') { if (ecran === 'jeu') { tiroir.pastille('sac', false); aideFaite('mieux'); trouveMieux = false; on.onSac?.(); } }
+    else if (id === 'sac') { if (ecran === 'jeu') { pastille('sac', false); aideFaite('mieux'); trouveMieux = false; on.onSac?.(); } }
     else if (ecran === 'carnet' && carnet.page === id && quoi === undefined) va('jeu');      // la même touche ouvre et referme
     else if ((ecran === 'jeu' || ecran === 'carnet') && dernier) { va('carnet'); carnet.ouvre(id, dernier, quoi); }
   }
@@ -1024,6 +1049,12 @@ export function createUi(root, on = {}) {
     coupAvant = h.swingCd;
     attente.suis(h.attaque && h.swingCd > 0 ? coupMax - h.swingCd : -1, avance, coupMax);
 
+    // le bouton Manger : blessé et tranquille, ou en train de manger
+    mangerVisible(h.alive && (!!h.repas || (!h.inCombat && part < 0.9)));
+    mangerEnCours(!!h.repas); mangerVide(!h.repas && !state.repas);
+    mangerCompte(String(state.repas)); mangerDit(state.repas);
+    bouchees.suis(h.repas ? h.repas.t : -1, avance, R.REPAS.duree);
+
     // sorts
     for (const s of sorts) {
       if (!s.connu) continue;
@@ -1066,7 +1097,7 @@ export function createUi(root, on = {}) {
         break;
       case 'quete_avance': case 'quete_prise': case 'quete_prete': case 'quete_rendue': case 'quete_abandonnee': {
         lentT = -1; force = true;
-        if (e.objets?.length) tiroir.pastille('sac', true);
+        if (e.objets?.length) pastille('sac', true);
         noteTrouvaille(e.objets, state);
         const i = e.type === 'quete_avance' ? entrees.findIndex((q) => q.id === e.id) : -1;
         if (i >= 0 && i < 3) joue(lignesSuivi[i].e, [{ filter: 'brightness(1.8)', transform: 'translateX(5px)' }, { filter: 'none', transform: 'none' }], { duration: 520, easing: 'ease-out' });
@@ -1075,7 +1106,8 @@ export function createUi(root, on = {}) {
       case 'lecture': lis(e, state); break;
       case 'chapitre': chapitre = true; if (ecran !== 'dialogue') finitChapitre(); break;
       case 'loot_take': aideFaite('butin');              // sans « break » : c'est aussi un objet de plus
-      case 'coffre_ouvert': tiroir.pastille('sac', true); noteTrouvaille(e.objets, state); break;
+      case 'vente': aideFaite('vendre'); break;
+      case 'coffre_ouvert': pastille('sac', true); noteTrouvaille(e.objets, state); break;
       case 'pas_en_face': deDos = true; break;
       case 'swing': if (e.kind === 'auto') joue(un(attaque, '.dessin'), [{ transform: 'none' }, { transform: 'rotate(-24deg) scale(1.1)', offset: 0.3 }, { transform: 'rotate(16deg) scale(1.04)', offset: 0.55 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' }); break;
       case 'hero_death': lecon.hidden = true; break;
@@ -1096,8 +1128,8 @@ export function createUi(root, on = {}) {
     onEvent,
     /** Lance un sort comme si on touchait son bouton (index 0-5 ou nom). */
     pressSpell,
-    /** Le bouton Attaque (barre d'espace), la vue suivante (V). */
-    pressAttack: pressAttaque, nextView: vueSuivante,
+    /** Le bouton Attaque (barre d'espace), le bouton Manger (F), la vue suivante (V). */
+    pressAttack: pressAttaque, pressEat: presseManger, nextView: vueSuivante,
     /** Le bouton d'action (touche E). */
     interact: agit,
     /** Joysticks : `stick.zone` et `stick.draw` se branchent sur createTouch. */
@@ -1120,8 +1152,8 @@ export function createUi(root, on = {}) {
     openPage: ouvrePage,
     /** Ouvre la conversation : ce que renvoie dialogue(state, pnj) du cœur. */
     talk: parle,
-    /** Point rouge dans le tiroir : pastille('sac', true). */
-    badge: (id, oui) => tiroir.pastille(id, oui),
+    /** Point rouge sur le sac ou dans le tiroir : badge('sac', true). */
+    badge: pastille,
     /** Image du personnage dans son cadre (vignettes.portrait) ; sans argument, le dessin de sa classe. */
     portrait(url) { photo = url || ''; classeH(''); if (photo) un(cadre, '.peint').innerHTML = `${icones.cadreVide()}<img alt="" src="${propre(photo)}">`; },
     /** Annonces à la main : annonces.grande({ sur, titre, sous, dessin }), annonces.petite({ sur, titre, dessin }). */

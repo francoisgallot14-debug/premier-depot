@@ -5,12 +5,13 @@
 //   hero.vitrine(dt, { pose, x, y })      le même, vivant, sans partie en cours (création, fiche) ; x, y : où il regarde (radians, vers sa gauche et vers le haut)
 //   hero.swordTip(v) · swordBase(v)       le tranchant de l'épée, le haut du bâton ou de l'arc, dans le monde, juste après update
 //   hero.foyer(v) · mainLibre(v) · buste(v) · tete(v)   d'où partent flèches et sorts, où naît la magie, où l'on touche, où l'on écrit
+//   hero.pain(m)                          ce qui reste du pain qu'il mange (0 : rien en main, 1 : entier) ; m reçoit sa place dans le monde (z : le bout qu'on mord, y : la croûte)
 //   hero.step                             { n, x, z, side } : le dernier pied posé (n augmente à chaque pas)
 import { SORTS, EQUIPEMENT_DEPART } from '../core/data.js';
 import { OBJETS } from '../core/objets.js';
 import { valide } from '../core/perso.js';
 import { createHumain } from './humains/index.js';
-import { createActeur } from './animation/acteur.js';
+import { createActeur, FAMILLES } from './animation/acteur.js';
 
 /** Sort → geste, quand le sort ne le dit pas lui-même (champ « geste »). Les noms sont ceux de epee.js, arc.js et baton.js. */
 const GESTES = {
@@ -43,7 +44,8 @@ export function createHero({ perso = null, equipement = null, niveauDetail = 'he
   function update(dt, state) {
     const h = state.hero, F = acteur.famille;
     A.x = h.x; A.z = h.z; A.yaw = h.yaw; A.map = state.map; A.vivant = h.alive !== false; A.deadT = h.deadT || 0;
-    A.combat = !!h.inCombat || h.targetId != null || !!h.blow || !!h.incante; A.regardX = null; A.attitude = null; A.flaner = true;
+    A.repas = h.repas ? h.repas.t : -1;
+    A.combat = !h.repas && (!!h.inCombat || h.targetId != null || !!h.blow || !!h.incante); A.regardX = null; A.attitude = null; A.flaner = true;
     if (h.blow && h.blow !== blow) acteur.frappe(choisit(h.blow.kind, h.blow.variant), h.blow.hitAt);
     blow = h.blow || null; A.coupT = blow ? blow.t : -1;
     const inc = h.incante; A.incante = null;
@@ -67,7 +69,7 @@ export function createHero({ perso = null, equipement = null, niveauDetail = 'he
   /** Vivant, sans partie : il respire, cligne des yeux et suit du regard. */
   function vitrine(dt, vue = {}) {
     A.x = group.position.x; A.z = group.position.z; A.yaw = group.rotation.y; A.map = null; A.vivant = true; A.deadT = 0; A.combat = vue.pose === 'garde'; A.coupT = -1;
-    A.incante = A.tourbillon = A.bond = A.attitude = null; A.charge = A.tient = false; A.sonne = 0; A.regardX = vue.x ?? null; A.regardY = vue.y || 0; A.flaner = vue.x === undefined && vue.flane !== false;
+    A.incante = A.tourbillon = A.bond = A.attitude = null; A.charge = A.tient = false; A.sonne = 0; A.repas = -1; A.regardX = vue.x ?? null; A.regardY = vue.y || 0; A.flaner = vue.x === undefined && vue.flane !== false;
     acteur.anime(dt);
   }
 
@@ -82,6 +84,7 @@ export function createHero({ perso = null, equipement = null, niveauDetail = 'he
     /** D'où partent les tirs : la pointe de la flèche, le foyer du bâton ; à l'épée, la main libre. */
     foyer(out) { const a = corps.arme; return a?.foyer ? point(out, a.os, a.foyer) : a?.famille === 'arc' ? point(out, 'bouclier', [0, 0, 0.12]) : point(out, 'hand_l', PAUME); },
     mainLibre: (out) => point(out, corps.arme?.famille === 'arc' ? 'hand_r' : 'hand_l', PAUME),
+    pain(out) { const k = acteur.pain; if (k > 0) pantin.pain(acteur.famille === FAMILLES.baton, out); return k; },
     buste: (out) => point(out, 'spine_03', CENTRE),
     /** Juste au-dessus de la tête. */
     tete(out) { point(out, 'Head', CENTRE); out.y += (corps.M.taille - corps.M.tete + 0.12) * group.scale.y; return out; },

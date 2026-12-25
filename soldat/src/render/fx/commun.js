@@ -5,7 +5,7 @@ import { gabarit } from '../betes/especes.js';
 // Couleurs directement en couleurs d'écran (les effets ne passent pas par la lumière).
 export const rgb = (hex) => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
 
-/** La palette. Une idée = une couleur, partout : rouge = « sors de là », or = toi, bleu pâle = givre ou Blême, vert = poison. */
+/** La palette. Une idée = une couleur, partout : rouge = « sors de là », or = toi, bleu pâle = givre ou Blême, vert = poison (des bulles) ou soin (des croix). */
 export const C = {
   creme: rgb(0xfff4d8), or: rgb(0xffc53d), ambre: rgb(0xff9f1c), sang: rgb(0xd3122f), rose: rgb(0xff6a6a),
   glace: rgb(0x9fdcff), bleu: rgb(0x4fb0f5), terre: rgb(0xd9c49a), terreSombre: rgb(0x9a7a52), fumee: rgb(0xe6e2d3),
@@ -13,7 +13,7 @@ export const C = {
   feu: rgb(0xff7a1c), feuVif: rgb(0xffb52e), braise: rgb(0xe8431a), cendre: rgb(0x5b4a48),
   givre: rgb(0xbfeaff), givreVif: rgb(0x6fc6f7), neige: rgb(0xf1f8ff),
   brume: rgb(0xcfd4f2), lilas: rgb(0xa9b2f0),
-  feuille: rgb(0xb7d968), poison: rgb(0x8fd23a), poisonSombre: rgb(0x4f8f2c), corde: rgb(0xd8b06a),
+  feuille: rgb(0xb7d968), soin: rgb(0x7fe36a), croute: rgb(0xe2a04c), poison: rgb(0x8fd23a), poisonSombre: rgb(0x4f8f2c), corde: rgb(0xd8b06a),
   danger: rgb(0xff4326), blafard: rgb(0xbfe9ff), suie: rgb(0x3a3350), ame: rgb(0x5a6fd8), spores: rgb(0xb98ad6), sporesClair: rgb(0xe3c46a),
 };
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { OBJETS } from '../src/core/objets.js';
 import { valide } from '../src/core/perso.js';
-import { SORTS } from '../src/core/data.js';
+import { SORTS, REPAS } from '../src/core/data.js';
 import * as R from '../src/core/index.js';
 import { BESTIAIRE } from '../src/core/bestiaire.js';
 import { hurtMob } from '../src/core/mobs.js';
@@ -16,6 +16,9 @@ const { RANGEES } = await import('../src/render/humains/matiere.js');
 const { createHero } = await import('../src/render/hero.js');
 const { createEnnemi, createHabitant, estHumain, HABITUDES } = await import('../src/render/figurant.js');
 const { TECHNIQUES } = await import('../src/render/animation/annonces.js');
+const { BOUCHEES } = await import('../src/render/animation/repas.js');
+const { POSEE, BOUCHE } = await import('../src/render/animation/posture.js');
+const { PAIN } = await import('../src/render/animation/marionnette.js');
 
 const DT = 1 / 60, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), HAUT = V(0, 1, 0);
 const CORPS = ['homme', 'femme'].flatMap((genre) => ['fine', 'moyenne', 'large'].map((carrure) => ({ genre, carrure })));
@@ -61,7 +64,8 @@ function joue(perso, famille) {
       if (plat && pied[i]) note('glisse', Math.hypot(b.x - pied[i].x, b.z - pied[i].z)); pied[i] = plat ? pied[i] || b : null; note('pied sous terre', 0.015 - b.y);
     }
     const [bas, haut] = famille === 'arc' ? [a.pointes[1], a.pointes[0]] : [famille === 'baton' ? a.base : [0, 0.12, 0], a.pointe], p = os(c, a.os, bas), q = os(c, a.os, haut), m = os(c, a.os);
-    note('arme sous terre', -Math.min(p.y, q.y));
+    note(A.P[POSEE] > 0 ? 'épée plantée trop bas' : 'arme sous terre', -Math.min(p.y, q.y));
+    if (h.repas) { note('genou sous terre', 0.05 - Math.min(os(c, 'calf_l').y, os(c, 'calf_r').y)); note('fesses sous terre', 0.13 - os(c, 'pelvis').y); }
     for (const [de, vers, r] of [['pelvis', 'spine_03', 0.12], ['neck_01', 'Head', 0.07], ['thigh_r', 'calf_r', 0.06], ['thigh_l', 'calf_l', 0.06], ['calf_r', 'foot_r', 0.045], ['calf_l', 'foot_l', 0.045]]) { const u = os(c, de), w = os(c, vers); note('arme dans le corps', r - (famille === 'arc' ? Math.min(ecart(p, m, u, w), ecart(m, q, u, w)) : ecart(p, q, u, w))); }
     if (famille === 'arc' && A.P[46] > 0.995) { const k = c.os.corde.position, r = hero.corps.repos.corde.lp; note('corde de travers', Math.hypot(k.x - r.x, k.y - r.y)); }   // elle suit les doigts : ils ne doivent pas la tirer hors du plan de l'arc
     for (const b of hero.pantin.bras) note('poignet', b.plie);
@@ -69,7 +73,7 @@ function joue(perso, famille) {
   /** t secondes à la vitesse (vx : vers sa gauche, vz : devant lui). vif : charge et bond, trop brusques pour parler de secousse. */
   const va = (nom, t, vx = 0, vz = 0, w = 0, vif = false) => {
     scene = nom; image = 0; for (let n = Math.round(t / DT); n > 0; n--) { image++;
-      const sy = Math.sin(h.yaw), cy = Math.cos(h.yaw); h.x += (vx * cy + vz * sy) * DT; h.z += (vz * cy - vx * sy) * DT; h.yaw += w * DT; for (const k of ['blow', 'whirl', 'bond', 'incante']) if (h[k] && (h[k].t += DT) >= h[k].dur) h[k] = null; if (!h.alive) h.deadT += DT;
+      const sy = Math.sin(h.yaw), cy = Math.cos(h.yaw); h.x += (vx * cy + vz * sy) * DT; h.z += (vz * cy - vx * sy) * DT; h.yaw += w * DT; for (const k of ['blow', 'whirl', 'bond', 'incante', 'repas']) if (h[k] && (h[k].t += DT) >= h[k].dur) h[k] = null; if (!h.alive) h.deadT += DT;
       hero.update(DT, state); mesure(vif);
     }
   };
@@ -85,6 +89,21 @@ function joue(perso, famille) {
   }
   h.mur = {}; va('mur', 0.8); va('mur en marchant', 0.6, 0, 1.5); h.mur = null; va('garde baissée', 0.5);
   coup('auto', 0, 0.2, 0.5); va('coup en courant', 0.7, 0, 5.4); va('arrêt', 0.5);
+  // le repas : entier, enchaîné sur un autre, quitté pour marcher, pour frapper, à peine commencé ; en se tournant ; puis tout est comme avant
+  const haut = () => os(c, 'pelvis').y, pain = new THREE.Matrix4(), assied = () => { h.repas = { t: 0, dur: REPAS.duree }; };
+  h.inCombat = false; va('repos avant le repas', 1.5); const debout = haut(); let bas = 9, n = 0;
+  /** Secondes avant que le bassin passe `y`. */
+  const passe = (nom, y, monte, vz = 0) => { for (n = 0; n < 90 && (monte ? haut() < y : haut() > y); n++) va(nom, DT, 0, vz); return n * DT; };
+  assied(); passe('repas, il se baisse', debout * 0.7, false); assied(); for (const b of BOUCHEES) {
+    va('repas', b - h.repas.t); assert.ok(hero.pain(pain) > 0, 'pas de pain à la bouche'); note('pain loin de la bouche', V(0, 0, PAIN.bout).applyMatrix4(pain).distanceTo(os(c, 'bouche_l').lerp(os(c, 'bouche_r'), 0.5)));
+  }
+  va('repas', 0.6); bas = haut(); assert.equal(hero.pain(pain), 0, 'le pain est fini'); va('repas, la fin', REPAS.duree - h.repas.t + DT / 2); assert.ok(!h.repas);
+  note('se relever', passe('repas, il se relève', debout - 0.03, true)); va('repos après le repas', 0.6); note('pas revenu debout', Math.abs(haut() - debout)); note('pas revenu debout', A.P[POSEE] + Math.abs(A.P[BOUCHE]));
+  if (famille === 'epee') note('épée mal reprise', c.os.arme.position.distanceTo(c.repos.arme.lp) + c.os.arme.quaternion.angleTo(c.repos.arme.lq)); mains();
+  assied(); note('se baisser', passe('repas, il se baisse', bas + 0.03, false)); va('repas en se tournant', 1.6, 0, 0, 1.2); assied(); va('repas enchaîné', 2);
+  h.repas = null; note('partir', passe('repas quitté pour marcher', debout - 0.08, true, 5.4)); va('repas quitté pour marcher', 0.7, 0, 5.4); va('arrêt', 0.5);
+  assied(); va('repas', 3); h.repas = null; h.inCombat = true; coup('auto', 0, 0.2, 0.5); va('repas quitté pour frapper', 0.2); mains(); va('repas quitté pour frapper', 0.8);
+  assied(); va('repas à peine commencé', 0.25); h.repas = null; va('repas à peine commencé', 0.8); assied(); va('repas', 2); hero.onEvent({ type: 'hit', target: 'hero' }, state); h.repas = null; va('repas, touché', 0.7);
   hero.onEvent({ type: 'hit', target: 'hero' }, state); va('touché', 0.6); h.alive = false; va('mort', 2); h.alive = true; h.deadT = 0; va('se relève', 1.6);
   hero.dispose(); return pire;
 }
@@ -106,6 +125,15 @@ describe('Les animations du héros', () => {
   borne('l\'arme reste hors de terre (2,5 cm)', 'arme sous terre', 0.025);
   borne('l\'arme ne fait qu\'effleurer le corps (5 cm sous la peau, le temps d\'un coup)', 'arme dans le corps', 0.05);
   borne('aucun poignet cassé (70 degrés)', 'poignet', 1.22);
+  borne('le repas : à chaque bouchée le pain est à la bouche (2 cm)', 'pain loin de la bouche', 0.02);
+  borne('le repas : le genou se pose sans s\'enfoncer', 'genou sous terre', 0.01);
+  borne('le repas : il s\'assied sur son talon, pas dans la terre', 'fesses sous terre', 0);
+  borne('le repas : l\'épée est plantée de quelques centimètres', 'épée plantée trop bas', 0.07);
+  borne('le repas : il se baisse en moins de 0,45 s', 'se baisser', 0.45);
+  borne('le repas : il se relève en moins de 0,45 s', 'se relever', 0.45);
+  borne('le repas : il part aussitôt (0,25 s)', 'partir', 0.25);
+  borne('le repas : il revient debout comme avant (2 cm)', 'pas revenu debout', 0.02);
+  borne('le repas : l\'épée revient exactement dans la main', 'épée mal reprise', 0.001);
 });
 
 describe('Les figurants', () => {

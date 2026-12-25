@@ -95,7 +95,7 @@ export default async function attaque(o) {
   await capture(`vue-${vues[0]}`);
   for (let i = 0; i < 3; i++) {
     const loin = await ev(() => __jeu.cam.dist);
-    await appuie('.btn-vue'); await attends(250); e = await avance(1.5);
+    await ev(() => __jeu.ui.nextView()); await attends(250); e = await avance(1.5);
     vues.push(e.vue);
     assert.match(await texte('.vue-nom'), /^Vue/);
     assert.ok(Math.abs(await ev(() => __jeu.cam.dist) - loin) > 0.5, `${e.vue} : la caméra bouge`);
@@ -105,10 +105,10 @@ export default async function attaque(o) {
   await appuie('.btn-menu'); await attends(300); await appuie('.tiroir [data-id="pause"]'); await attends(400);
   const nom = () => texte('.vues [aria-checked="true"]'), avant = await nom();
   await capture('pause');
-  await appuie('.vues button', 'Très haute'); await attends(200);
-  assert.notEqual(avant, 'Très haute'); assert.equal(await nom(), 'Très haute');
-  await appuie('.menu .gros'); await attends(300); assert.equal((await avance(0.5)).vue, 'tres_haute');
+  await appuie('.vues button', 'Haute'); await attends(200);
+  assert.notEqual(avant, 'Haute'); assert.equal(await nom(), 'Haute');
+  await appuie('.menu .gros'); await attends(300); assert.equal((await avance(0.5)).vue, 'haute');
   await o.recharge(); await avance(0.3); await appuie('.pe-titre .p-gros', 'Jouer'); await jusquEcran('jeu');
-  assert.equal((await avance(0.5)).vue, 'tres_haute', 'gardée par le téléphone');
+  assert.equal((await avance(0.5)).vue, 'haute', 'gardée par le téléphone');
   dit(`les vues (${vues.join(', ')}), gardées : ok`);
 }

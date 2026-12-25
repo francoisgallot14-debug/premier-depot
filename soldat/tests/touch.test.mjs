@@ -200,10 +200,10 @@ test('Attaque : au premier contact, joystick tenu ; s’allume, s’éteint, dit
   assert.deepEqual(erreurs, []);
 });
 
-test('la vue : le petit bouton passe à la suivante et dit son nom ; la pause montre la même', { skip }, async () => {
+test('la vue : V passe à la suivante et dit son nom ; la pause montre la même, et la change au doigt', { skip }, async () => {
   const appuie = async (sel) => { await pose(9, ...(await centre(sel))); await leve(9); await page.waitForTimeout(60); };
   for (const [id, nom] of [['tres_haute', 'Très haute'], ['ciel', 'Du ciel'], ['proche', 'Proche']]) {
-    await appuie('.btn-vue');
+    await page.keyboard.press('v'); await page.waitForTimeout(60);
     assert.deepEqual((await lis()).journal.at(-1), { t: 'vue', id });
     assert.equal(await page.evaluate(() => document.querySelector('.vue-nom').textContent.replace(/\s/g, ' ')), `Vue : ${nom}`);
   }
@@ -370,14 +370,14 @@ test('un toucher ne traverse jamais l’écran qui se ferme', { skip }, async ()
 test('boutons : taille, écart, tout tient à l’écran, dans les 8 formats', { skip }, async () => {
   for (const [w, h] of [[390, 844], [360, 640], [360, 800], [844, 390], [667, 375], [915, 412], [800, 360], [780, 320]]) {
     await ouvre(w, h);
-    await page.evaluate(() => { const w0 = __partie(6.5, { doux: true }); __etat().hero.targetId = w0.id; __avance(0.2); });
+    await page.evaluate(() => { const w0 = __partie(6.5, { doux: true }); __etat().hero.targetId = w0.id; __etat().hero.hp *= 0.5; __avance(0.2); });
     await page.waitForTimeout(400);
     const g = await page.evaluate(() => {
       const r = (s) => [...document.querySelectorAll(s)].map((e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; });
-      return { sorts: r('.sort'), ronds: r('.jeu .rond'), cadres: r('.cadre:not(.ami)'), manches: r('.manche'), echange: r('.echange')[0], attaque: r('.attaque')[0], vue: r('.btn-vue')[0], action: r('.action')[0], menu: r('.btn-menu')[0] };
+      return { sorts: r('.sort'), ronds: r('.jeu .rond'), cadres: r('.cadre:not(.ami)'), manches: r('.manche'), echange: r('.echange')[0], attaque: r('.attaque')[0], sac: r('.btn-sac')[0], carte: r('.btn-carte')[0], manger: r('.manger')[0], boussole: r('.boussole')[0], suivi: r('.suivi')[0] || [0, 0, 0, 0], action: r('.action')[0], menu: r('.btn-menu')[0] };
     });
     const nom = `${w}x${h}`;
-    for (const [l, t, r, b] of [...g.sorts, ...g.ronds, ...g.cadres, ...g.manches, g.echange, g.attaque, g.action]) assert.ok(l >= 0 && t >= 0 && r <= w && b <= h, `${nom} dépasse ${[l, t, r, b]}`);
+    for (const [l, t, r, b] of [...g.sorts, ...g.ronds, ...g.cadres, ...g.manches, g.echange, g.attaque, g.action, g.manger]) assert.ok(l >= 0 && t >= 0 && r <= w && b <= h, `${nom} dépasse ${[l, t, r, b]}`);
     assert.equal(g.sorts.length, 6);
     for (const [l, t, r, b] of g.sorts) assert.ok(r - l >= 48 && b - t >= 48, `${nom} sort trop petit ${r - l}`);
     for (let i = 1; i < 6; i++) assert.ok(g.sorts[i][0] - g.sorts[i - 1][2] >= 5.5, `${nom} écart ${g.sorts[i][0] - g.sorts[i - 1][2]}`);
@@ -394,7 +394,11 @@ test('boutons : taille, écart, tout tient à l’écran, dans les 8 formats', {
     assert.ok(al > w / 2 && w - ar < 20 && ab <= g.manches[1][1] && g.manches[1][1] - ab < 40, `${nom} Attaque loin du pouce`);
     for (const b of [...g.sorts, ...g.ronds, ...g.cadres, g.echange, g.action]) assert.ok(!croise(g.attaque, b), `${nom} Attaque sous ${b}`);
     for (const b of [...g.sorts, ...g.ronds, ...g.cadres, g.echange]) assert.ok(!croise(g.action, b), `${nom} Parler sous ${b}`);
-    assert.ok(!croise(g.vue, g.menu) || g.vue[1] >= g.menu[3] - 4, `${nom} la vue sous le menu`);
+    // le sac et la carte : à côté du menu, rien ne les touche
+    for (const [i, b] of [g.sac, g.carte].entries()) for (const c of [g.menu, [g.carte, g.sac][i], g.boussole, ...g.cadres, g.echange, g.attaque, g.action, ...g.manches]) assert.ok(!croise(b, c), `${nom} : ${i ? 'la carte' : 'le sac'} ${b} sur ${c}`);
+    // Manger : près du pouce gauche, ni sur le joystick, ni sur les sorts, ni sur les quêtes suivies
+    for (const b of [...g.sorts, ...g.ronds, ...g.cadres, ...g.manches, g.echange, g.attaque, g.action, g.suivi]) assert.ok(!croise(g.manger, b), `${nom} : Manger ${g.manger} sur ${b}`);
+    assert.ok(g.manger[2] - g.manger[0] >= 56 && Math.min(Math.abs(g.manger[1] - g.manches[0][1]), Math.abs(g.manger[3] - g.manches[0][1])) < 90, `${nom} Manger loin du pouce`);
     // un ami choisi : son cadre prend la place, tient à l'écran, et assez haut pour le doigt
     const ami = await page.evaluate(async () => {
       const s = __etat(), p = s.pnj.find((q) => q.id === 'brune'); Object.assign(s.hero, { targetId: null, amiId: 'brune', x: p.x + 1.5, z: p.z }); __avance(0.05);
@@ -402,13 +406,13 @@ test('boutons : taille, écart, tout tient à l’écran, dans les 8 formats', {
       const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
       return { cadre: r(document.querySelector('.ami')), bouton: r(document.querySelector('.ami-parle')), croix: r(document.querySelector('.ami .lacher')), portee: document.querySelector('.ami .portee').textContent, ennemi: getComputedStyle(document.querySelector('.cible:not(.ami)')).visibility };
     });
-    for (const q of [ami.cadre, ami.bouton, ami.croix]) { assert.ok(q[0] >= 0 && q[1] >= 0 && q[2] <= w && q[3] <= h, `${nom} l’ami dépasse ${q}`); for (const b of [g.cadres[0], g.attaque, g.echange, g.action, g.vue]) assert.ok(!croise(q, b), `${nom} l’ami ${q} sur ${b}`); }
+    for (const q of [ami.cadre, ami.bouton, ami.croix]) { assert.ok(q[0] >= 0 && q[1] >= 0 && q[2] <= w && q[3] <= h, `${nom} l’ami dépasse ${q}`); for (const b of [g.cadres[0], g.attaque, g.echange, g.action, g.sac, g.carte]) assert.ok(!croise(q, b), `${nom} l’ami ${q} sur ${b}`); }
     assert.ok(ami.bouton[3] - ami.bouton[1] >= 44 && !croise(ami.bouton, ami.croix), `${nom} toucher l’ami`);
     assert.deepEqual([ami.portee, ami.ennemi], ['Parle-lui', 'hidden']);
     near(g.manches[0][0], w - g.manches[1][2], 1, `${nom} symétriques`);
     // le soldat, autour du centre, reste dégagé
     const soldat = [w / 2 - 45, h * 0.3, w / 2 + 45, h * 0.66];
-    for (const b of [...g.sorts, ...g.cadres, ...g.ronds, g.echange, g.attaque, ...g.manches]) assert.ok(!croise(b, soldat), `${nom} cache le soldat ${b}`);
+    for (const b of [...g.sorts, ...g.cadres, ...g.ronds, g.echange, g.attaque, g.manger, ...g.manches]) assert.ok(!croise(b, soldat), `${nom} cache le soldat ${b}`);
   }
 });
 
@@ -477,5 +481,24 @@ test('au calme, aucune écriture dans la page', { skip }, async () => {
     return k;
   });
   assert.equal(n, 0);
+  assert.deepEqual(erreurs, []);
+});
+
+test('Manger, le sac et la carte : au doigt, sans lâcher ce qu’on faisait', { skip }, async () => {
+  await ouvre(390, 844);
+  const appuie = async (sel) => { await pose(9, ...(await centre(sel))); await leve(9); await page.waitForTimeout(60); };
+  const visible = () => page.evaluate(() => getComputedStyle(document.querySelector('.manger')).visibility === 'visible');
+  await page.evaluate(() => { __partie(60, { doux: true }); __avance(0.2); }); await page.waitForTimeout(350);
+  assert.equal(await visible(), false, 'pleine vie : rien de plus à l’écran');
+  await page.evaluate(() => { const h = __etat().hero; h.hp = h.maxHp * 0.4; __avance(0.2); }); await page.waitForTimeout(350);
+  assert.equal(await visible(), true);
+  await appuie('.manger');
+  assert.deepEqual((await lis()).journal.at(-1), { t: 'mange', ok: true });
+  await page.evaluate(() => __avance(0.5));
+  assert.equal(await page.evaluate(() => document.querySelector('.manger').classList.contains('mange')), true);
+  await page.keyboard.press('f'); await page.waitForTimeout(40);
+  assert.equal(await page.evaluate(() => __etat().repas), 4, 'appuyer encore ne gâche rien');
+  await appuie('.btn-sac'); assert.deepEqual((await lis()).journal.at(-1), { t: 'sac' });
+  await appuie('.btn-carte'); await page.waitForTimeout(200); assert.equal((await lis()).ecran, 'carnet');
   assert.deepEqual(erreurs, []);
 });

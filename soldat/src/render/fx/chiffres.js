@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { smooth, sommetDe } from './commun.js';
 
+// une petite miche fendue, la même que sur le bouton Manger
+const MICHE = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 4 32 26"><path d="M3.4 17.6C2 11 8 6.6 16 6.6S30 11 28.6 17.6C28 20.4 26.6 21.6 26.6 23.4C26.6 26 24 27 16 27S5.4 26 5.4 23.4C5.4 21.6 4 20.4 3.4 17.6Z" fill="#d98d3c" stroke="#1a1420" stroke-width="4" stroke-linejoin="round" paint-order="stroke"/><path d="M5 14.6C6.4 10.4 11 8.6 16 8.6S25.6 10.4 27 14.6C24 12.4 20.4 11.8 16 11.8S8 12.4 5 14.6Z" fill="#f6c479"/><path d="M9 12.6L12.4 19.4L10.8 20.2L7.2 13.6ZM15 11.8L18.4 19.2L16.8 20L13.2 12.4ZM21 12L24.2 18.4L22.6 19.2L19.2 12.2Z" fill="#fff0c4"/></svg>')}")`;
+
 export const FX_CSS = `
 .fx-calque{position:absolute;inset:0;overflow:hidden;pointer-events:none;contain:strict;user-select:none;-webkit-user-select:none}
 .fx-n,.fx-b{position:absolute;left:0;top:0;opacity:0;will-change:transform,opacity}
@@ -20,6 +23,8 @@ export const FX_CSS = `
 .fx-n.fx-poison{color:#a9e04c}
 .fx-n.fx-critique{color:#ffd02e;text-shadow:2.5px 0 #7a1410,-2.5px 0 #7a1410,0 2.5px #7a1410,0 -2.5px #7a1410,2px 2px #7a1410,-2px 2px #7a1410,2px -2px #7a1410,-2px -2px #7a1410,0 5px 4px rgba(10,6,14,.5)}
 .fx-n.fx-soin{color:#8dea77}
+.fx-n.fx-repas{color:#ffe2b0}
+.fx-n.fx-repas::after{content:'';display:inline-block;width:1.25em;height:1.02em;margin:0 0 -.18em .16em;background:${MICHE} 0/100% 100% no-repeat}
 .fx-n.fx-xp{color:#ffe9a8;letter-spacing:0}
 .fx-b{width:46px;height:7px;margin:-3.5px 0 0 -23px;border-radius:4px;background:#1b1620;box-shadow:0 0 0 1.5px #1b1620,0 2px 4px rgba(8,6,12,.4);overflow:hidden}
 .fx-b i{position:absolute;inset:0;transform-origin:0 50%;border-radius:3px}
@@ -43,6 +48,7 @@ const STYLE = {
   morsure: { s: 0.92, vie: 1, monte: -26 },
   absorbe: { s: 0.76, vie: 0.9, monte: -22 },
   soin: { s: 0.80, vie: 1.1, monte: 30 },
+  repas: { s: 0.84, vie: 1.7, monte: 30 },
   xp: { s: 0.64, vie: 1.5, monte: 40 },
   alerte: { s: 1, vie: 0.95, monte: 6 },
 };

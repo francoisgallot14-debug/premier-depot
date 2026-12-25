@@ -9,6 +9,7 @@ import { enleveEffets, poseEffet, sansEffet, stepEffets, vitesseDe } from './eff
 import { fight, hurtHero, nextTarget } from './heros.js';
 import { gagneXp, MONSTRES, xpMonstre } from './niveaux.js';
 import { laisseButin } from './objets.js';
+import { laisseRepas } from './repas.js';
 import { lieuSur } from './monde.js';
 import { monstreTue, zone } from './sorts.js';
 import { annule, choisitTechnique, stepTechnique } from './techniques.js';
@@ -186,6 +187,7 @@ function meurt(state, w, source) {
   if (w.renfort) return;
   gagneXp(state, xpMonstre(w, state.hero.niveau), 'monstre');
   laisseButin(state, w, f.butin);
+  laisseRepas(state, w);
   for (const o of state.mobs) if (o.maitre === w.id && o.mode !== 'dead') goHome(state, o);
 }
 

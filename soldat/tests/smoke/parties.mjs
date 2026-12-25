@@ -11,12 +11,12 @@ const SPE = { soldat: 'rempart', rodeur: 'traqueur', mage: 'braise' };
 /** Les quêtes d'une région, dans l'ordre ; sauf : celles qu'on laisse. */
 export const quetesDe = (zone, sauf = []) => ORDRE_QUETES.filter((id) => QUETES[id].zone === zone && !sauf.includes(id));
 
-export function partie({ classe = 'soldat', niveau = 1, zone = 'foret', nom = 'Aubert', genre = 'homme', faites = [], encours = {}, veilleuses = [], habille = niveau > 4, date = Date.now() }) {
+export function partie({ classe = 'soldat', niveau = 1, zone = 'foret', nom = 'Aubert', genre = 'homme', faites = [], encours = {}, veilleuses = [], habille = niveau > 4, sac = [], pieces = 0, repas, vie, date = Date.now() }) {
   const equipement = {};
   let uid = 1;
   if (habille) for (const b of TENUES[classe]) equipement[OBJETS[b].emplacement] = { uid: uid++, base: b, score: niveau * 10 + 5, rarete: 'inhabituel' };
   return sauvePartie(createGame({
-    classe, niveau, zone, perso: { nom, genre }, spe: niveau >= 5 ? SPE[classe] : null, quetes: { faites, encours }, veilleuses,
+    classe, niveau, zone, perso: { nom, genre }, spe: niveau >= 5 ? SPE[classe] : null, quetes: { faites, encours }, veilleuses, sac, pieces, repas, vie,
     ...(habille ? { equipement, prochainUid: uid } : {}),
   }), date);
 }

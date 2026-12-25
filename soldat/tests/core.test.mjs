@@ -629,7 +629,7 @@ describe('loups', () => {
 });
 
 describe('vie et mort', () => {
-  test('les PV remontent hors combat seulement', () => {
+  test('les PV ne remontent jamais seuls, ni en combat ni après (voir repas.test.mjs)', () => {
     const s = arena();
     s.hero.hp = 50;
     s.hero.lastFight = 0;
@@ -637,7 +637,7 @@ describe('vie et mort', () => {
     run(s, 3);
     assert.equal(s.hero.hp, 50);
     run(s, 20);
-    assert.equal(s.hero.hp, PV);
+    assert.equal(s.hero.hp, 50);
   });
   test('à 0 PV il tombe, les loups repartent, et on peut se relever', () => {
     const s = arena([{ x: 0, z: 1.8 }], { passive: false });

@@ -305,8 +305,6 @@ const fleches = (d) => svg(64, `<g fill="none" stroke-linejoin="round" stroke-li
 /** Allumé, mais il ne peut pas frapper : avance, ou tourne-toi (vers la droite ; le style la retourne pour la gauche). */
 export const flecheAvance = () => fleches('M14 33L32 15L50 33M14 52L32 34L50 52');
 export const flecheTourne = () => fleches('M10 47C10 25 24 15 46 19M34 6L48.5 19.5L33 32');
-/** Changer de vue : un œil, plus haut ou plus bas. */
-export const iconeVue = () => svg(24, '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 12C6.6 7.4 17.4 7.4 21.2 12C17.4 16.6 6.6 16.6 2.8 12Z" stroke-width="2"/><path d="M8.6 4.2L12 1.4L15.4 4.2M8.6 19.8L12 22.6L15.4 19.8" stroke-width="2.2"/></g><circle cx="12" cy="12" r="2.7" fill="currentColor"/>');
 /** Médaillon du bouton d'action : un parchemin clair dans le même anneau. Le signe est posé dessus. */
 export const medaillonAction = () => {
   const g = `m${++compteur}`;
@@ -477,6 +475,8 @@ export const ICONES = {
   elite: [['M16 2.4L20 10.4L29 11.6L22.4 17.8L24 26.8L16 22.6L8 26.8L9.6 17.8L3 11.6L12 10.4Z', '#e9eef3'], ['M16 2.4L20 10.4L29 11.6L22.4 17.8L24 26.8L16 22.6Z', '#a7b4c2', 1]],
   chef: [['M3 9L9.6 14.6L16 4L22.4 14.6L29 9L26.4 26H5.6Z', '#ffcf4a'], ['M16 4L22.4 14.6L29 9L26.4 26H16Z', '#d9922a', 1], ['M5.8 22.4H26.2L25.6 27.6H6.4Z', '#c8402f']],
   epingle: [['M16 30C10 21 6 17 6 11.4C6 5.6 10.4 2 16 2S26 5.6 26 11.4C26 17 22 21 16 30Z', '#c8402f'], ['M11.6 11.4A4.4 4.4 0 1 0 20.4 11.4A4.4 4.4 0 1 0 11.6 11.4Z', '#fff6dc', 1]],
+  pieces: [['M10 5.4C5.6 5.4 3 7 3 9.2V23.8C3 26 5.6 27.6 10 27.6S17 26 17 23.8V9.2C17 7 14.4 5.4 10 5.4Z', '#dd9a2e'], ['M10 5.4C5.6 5.4 3 7 3 9.2S5.6 13 10 13S17 11.4 17 9.2S14.4 5.4 10 5.4Z', '#ffdf7e', 1], ['M3 13.6C5 16 15 16 17 13.6V15.8C15 18.2 5 18.2 3 15.8ZM3 19C5 21.4 15 21.4 17 19V21.2C15 23.6 5 23.6 3 21.2Z', '#8f5a16', 1], ['M21 11.6A8.6 8.6 0 1 0 21 28.8A8.6 8.6 0 1 0 21 11.6Z', '#ffd45e'], ['M21 14.6A5.6 5.6 0 1 0 21 25.8A5.6 5.6 0 1 0 21 14.6ZM21 16.6A3.6 3.6 0 1 1 21 23.8A3.6 3.6 0 1 1 21 16.6Z', '#b9781f', 1]],
+  repas: [['M3.4 17.6C2 11 8 6.6 16 6.6S30 11 28.6 17.6C28 20.4 26.6 21.6 26.6 23.4C26.6 26 24 27 16 27S5.4 26 5.4 23.4C5.4 21.6 4 20.4 3.4 17.6Z', '#d98d3c'], ['M5 14.6C6.4 10.4 11 8.6 16 8.6S25.6 10.4 27 14.6C24 12.4 20.4 11.8 16 11.8S8 12.4 5 14.6Z', '#f6c479', 1], ['M5.4 23C8 25 12 25.4 16 25.4S24 25 26.6 23C26.8 26 24 27 16 27S5.2 26 5.4 23Z', '#a9601f', 1], ['M9 12.6L12.4 19.4L10.8 20.2L7.2 13.6ZM15 11.8L18.4 19.2L16.8 20L13.2 12.4ZM21 12L24.2 18.4L22.6 19.2L19.2 12.2Z', '#fff0c4', 1]],
   xp: [['M16 2L19 12.4L30 16L19 19.6L16 30L13 19.6L2 16L13 12.4Z', '#ffd45e'], ['M16 2L19 12.4L30 16L19 19.6L16 30Z', '#dd9a2e', 1]],
 };
 export const icone = (nom) => svg(32, couches(E, ICONES[nom] || ICONES.objectif, 3.6));

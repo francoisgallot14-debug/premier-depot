@@ -115,7 +115,7 @@ export function changeZone(state, id) {
   h.yaw = porte ? arrivee(porte) : y;
   h.vx = h.vz = h.speed = h.tourneV = 0;
   h.attaque = false;
-  h.targetId = h.amiId = h.blow = h.whirl = h.charge = h.bond = h.incante = h.queued = null;
+  h.targetId = h.amiId = h.blow = h.whirl = h.charge = h.bond = h.incante = h.repas = h.queued = null;
   h.inCombat = false; h.lastFight = -99;
   state.tirs = []; state.zonesSol = [];
   state.butins = state.monde.butins[id] || [];
@@ -342,7 +342,7 @@ function ouvreCoffre(state, c) {
 }
 
 /**
- * Parle à quelqu'un (ou lit un tableau) : { pnj, nom, role, tableau, repliques, ecoute, proposees, encours, pretes }.
+ * Parle à quelqu'un (ou lit un tableau) : { pnj, nom, role, tableau, achete, repliques, ecoute, proposees, encours, pretes }.
  * `ecoute` : la quête qui nous envoyait l'écouter (ses répliques passent alors avant le reste), sinon null.
  * Écouter un personnage attendu par une quête la fait avancer : à appeler quand on ouvre la conversation, pas à chaque image.
  */
@@ -356,7 +356,7 @@ export function dialogue(state, pnj) {
   }
   const q = quetesDuPnj(state, pnj);
   if (!repliques) { m.tours[pnj] = m.tours[pnj] || 0; repliques = [bavardage(state, pnj, m.tours[pnj]++)]; }
-  return { pnj, nom: p.nom, role: p.role, tableau: !!p.tableau, repliques, ecoute: attendu?.id || null, ...q };
+  return { pnj, nom: p.nom, role: p.role, tableau: !!p.tableau, achete: !!p.achete, repliques, ecoute: attendu?.id || null, ...q };
 }
 
 /** Aucun monstre n'entre ici : le refuge, et le pied d'une Veilleuse allumée. */

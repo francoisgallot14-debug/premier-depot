@@ -17,6 +17,8 @@ const DT = 1 / 60;
 /** reaction : secondes avant de réagir. adresse : part des annonces qu'il comprend. regarde : chance de remarquer un groupe tranquille derrière lui. */
 export const JOUEUR = { reaction: 0.5, adresse: 0.75, entreSorts: 0.7, regarde: 0.7 };
 export const MALADROIT = { reaction: 0.8, adresse: 0.5, entreSorts: 1.2, regarde: 0.3 };
+/** Il ne sort jamais des attaques annoncées, et cherche ses boutons : la première demi-heure de quelqu'un qui n'a jamais joué. */
+export const DEBUTANT = { reaction: 1.2, adresse: 0, entreSorts: 1.8, regarde: 0 };
 
 /** Les talents qu'il prend, dans l'ordre. */
 export const TALENTS_ROBOT = {

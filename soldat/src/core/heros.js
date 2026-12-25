@@ -8,6 +8,7 @@ import { enleveEffets, poseEffet, sansEffet, stepEffets, vitesseDe } from './eff
 import { castSpell, spellStatus, stepWhirl, toucheDuCoup, explose, finIncante, stepIncante } from './sorts.js';
 import { getWolf, goHome, hurtMob } from './mobs.js';
 import { apprendGestes, gestesRecus } from './gestes.js';
+import { finRepas, stepRepas } from './repas.js';
 
 /** Un personnage neuf, debout au départ de la zone. Sa vie et sa force sont calculées ensuite par recalcule() (niveaux.js). */
 export function createHero({ classe = 'soldat', spe = null, niveau = 1, xp = 0, talents = {} } = {}, lieu = { x: 0, z: 0, yaw: 0 }) {
@@ -32,6 +33,7 @@ export function createHero({ classe = 'soldat', spe = null, niveau = 1, xp = 0, 
     mur: null,                // Mur d'acier : {t}
     whirl: null,              // {t (temps écoulé), nextTick, ticks, dur}
     charge: null,             // {t, targetId, dx, dz}
+    repas: null,              // il mange : {t (temps écoulé)}
     bond: null,               // {t, dur, x0, z0, x1, z1, genre}
     cds: Object.fromEntries(Object.keys(SORTS).map((s) => [s, 0])),
     queued: null,             // {id, t}
@@ -183,7 +185,7 @@ export function stepHero(state, input, dt) {
     if (h.mods.murSoin) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * h.mods.murSoin * dt);
     if ((h.mur.t -= dt) <= 0) { h.mur = null; emit(state, 'mur_fin', {}); }
   }
-  if (!h.inCombat && h.hp < h.maxHp) h.hp = Math.min(h.maxHp, h.hp + h.maxHp * SOLDAT.regen * dt);
+  stepRepas(state, input, dt);                 // la vie ne remonte jamais toute seule
   if (!stepEffets(state, h, dt)) return;
 
   const target = getTarget(state), choisi = target || getAmi(state);
@@ -367,6 +369,7 @@ export function hurtHero(state, amount, mob, source = 'morsure') {
     emit(state, 'absorb', { amount: a, x: h.x, z: h.z, fromId });
     if (h.shield.amount <= 0) finBouclier(state, 'brise');
   }
+  finRepas(state);
   if (left > 0) {
     h.hp = Math.max(0, h.hp - left);
     emit(state, 'hit', { source, target: 'hero', amount: left, x: h.x, z: h.z, fromId });

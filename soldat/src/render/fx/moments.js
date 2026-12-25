@@ -63,6 +63,7 @@ export function creeMoments(K) {
           break;
         }
         case 'ramasse': case 'loot_take': { const s = K.sol(e.x, e.z); K.rond(e.x, e.z, 0.9, C.or, 0.32); sprite(ECLAT, e.x, s + 0.4, e.z, 0.6, C.creme, 1, 0.5, 0); verslui(state, e.x, s + 0.3, e.z, 8, C.or); break; }
+        case 'repas_trouve': K.plusTard(0.45, 'repas', e.x, e.z); break;      // après le dernier coup et son chiffre
         case 'butin_quete': K.motes(h.x, y, h.z, 6, C.or, 0.5, 2.6); break;
         case 'active': {
           const s = K.sol(e.x, e.z);

@@ -5,11 +5,13 @@ import * as THREE from 'three';
 import { orienteObjet } from '../humains/prises.js';
 
 /** Où commence chaque morceau dans le tableau. */
-export const RACINE = 0, HANCHES = 5, BASSIN = 8, TORSE = 11, TETE = 14, MAIN_D = 17, MAIN_G = 25, PIED_D = 33, PIED_G = 38, PRISE = 43, N = 49;
+export const RACINE = 0, HANCHES = 5, BASSIN = 8, TORSE = 11, TETE = 14, MAIN_D = 17, MAIN_G = 25, PIED_D = 33, PIED_G = 38, PRISE = 43, N = 51;
 export const QUAT = 3, COUDE = 7;                                                     // dans une main : 3 nombres de place, 4 d'orientation, 1 pour lever le coude
-export const DOIGTS_D = PRISE, DOIGTS_G = PRISE + 1, CORDE = PRISE + 2, LIBRE = PRISE + 3, OU = PRISE + 4, CANNE = PRISE + 5;
+export const DOIGTS_D = PRISE, DOIGTS_G = PRISE + 1, CORDE = PRISE + 2, LIBRE = PRISE + 3, OU = PRISE + 4, CANNE = PRISE + 5, POSEE = PRISE + 6, BOUCHE = PRISE + 7;
 //                                                                                       CORDE : arc tendu (0 à 1). LIBRE : l'autre main rejoint l'arme (0 à 1), à la hauteur OU (m) de la poignée.
 //                                                                                       CANNE : le bâton glisse dans la main jusqu'à toucher le sol (0 à 1).
+//                                                                                       POSEE : l'épée. 0 : en main ; 1 : la main la plante à sa droite ; 2 : elle y reste, la main est libre.
+//                                                                                       BOUCHE : la main porte le pain à la bouche. 1 : la droite ; −1 : la gauche.
 const CHAMPS = { racine: RACINE, hanches: HANCHES, bassin: BASSIN, torse: TORSE, tete: TETE, piedD: PIED_D, piedG: PIED_G, prise: PRISE };
 const QUATS = [MAIN_D + QUAT, MAIN_G + QUAT];
 
@@ -31,7 +33,7 @@ export function vide(cote, doigts, pouce) { X.fromArray(doigts).normalize(); dro
 // ───────── Fabriquer une posture ─────────
 /**
  * Ce qui n'est pas précisé vient de `base` (ou 0).
- * d, g : la main droite, la gauche : [place, orientation, coude]. coude > 0 : il se lève. prise : [doigts droits, doigts gauches, corde, main libre, où, canne].
+ * d, g : la main droite, la gauche : [place, orientation, coude]. coude > 0 : il se lève. prise : [doigts droits, doigts gauches, corde, main libre, où, canne, posée, bouche].
  */
 export function posture(o, base = null) {
   const p = new Float32Array(N);

@@ -13,7 +13,7 @@ Une nuit, la Veilleuse de Chênebrume s'éteint. Le joueur, engagé au **Guet** 
 Ton : sobre, chaleureux, un peu d'humour chez les gens du refuge, jamais de discours. Une réplique = 1 à 3 phrases courtes. Personne n'est méchant sans raison.
 
 ## Règles de progression (`src/core/niveaux.js`)
-Niveau max 15. L'XP vient surtout des quêtes (environ 60 %), puis des monstres (moins s'ils sont trop faibles : rien à partir de 5 niveaux d'écart), un peu des découvertes. Niveau 2 après 4 à 5 minutes, niveau 5 vers 35 à 40 minutes, niveau 10 entre 1 h 30 et 1 h 50, niveau 15 à la toute fin de l'histoire : 2 h 40 à 2 h 55 avec la moitié des à-côtés et une demi-douzaine de contrats, 3 h à 3 h 20 avec tous (temps estimé d'après un robot qui joue tout, lecture comprise).
+Niveau max 15. L'XP vient surtout des quêtes (environ 60 %), puis des monstres (moins s'ils sont trop faibles : rien à partir de 5 niveaux d'écart), un peu des découvertes. Niveau 2 après 4 à 5 minutes, niveau 5 vers 35 à 40 minutes, niveau 10 entre 1 h 30 et 1 h 50, niveau 15 à la toute fin de l'histoire : 2 h 45 à 3 h 10 avec la moitié des à-côtés et quelques contrats, 3 h 05 à 3 h 25 avec tous (temps estimé d'après un robot qui joue tout, lecture, repas et marchand compris).
 Il y a moins de monstres et les quêtes en demandent moins : chacun donne donc plus d'expérience (`XP_MONSTRE`), et le quart de l'XP vient toujours des combats.
 Chaque niveau : plus de PV et de dégâts, même sans changer de tenue.
 **L'équipement compte vraiment**, avec une seule règle (`forcesDe` dans `niveaux.js`, chiffres dans `PROGRESSION`, pas de feuille de statistiques) : à chaque niveau on attend un score (`scoreAttendu`, mesuré sur ce que portent les robots qui font l'histoire et la moitié des à-côtés : 2 à 5 points de mieux qu'un objet courant du niveau à partir du niveau 4, car on finit par porter une bonne moitié de pièces rares). Le porter donne la force normale, celle sur laquelle les monstres sont réglés (`repere`) ; chaque point d'écart change la force d'environ 1,5 %, de moins en moins vite loin du score attendu.
@@ -27,11 +27,51 @@ Chaque niveau : plus de PV et de dégâts, même sans changer de tenue.
 
 L'arme fait la moitié des dégâts et un dixième de la vie ; les autres pièces se partagent le reste à parts égales. La **puissance** montrée est la moyenne des deux. Bonus de score : soigné +5, rare +14, légendaire +22. La fiche et le choix des récompenses disent ce qu'un objet change (`effetObjet` : « Dégâts +8 %, Vie +30 »), avec les vrais chiffres.
 Le soldat a un petit élan de vie aux niveaux 1 à 5 (+15 % puis de moins en moins, `elan` dans `classes.js`).
-Mourir ne coûte rien : on se relève au refuge.
+Mourir ne coûte rien : on se relève au refuge, en pleine vie.
 
 **« Tu connais ses gestes »** (`src/core/gestes.js`, chiffres dans `GESTES`, `data.js`) : tomber pendant qu'un chef ou un élite nous poursuit donne un cran contre lui seul, 6 au plus.
 Chaque cran : 6 % de dégâts en plus contre lui, 6 % de dégâts reçus de lui en moins. Le battre remet à zéro. Rangé dans `state.gestes` (`{ capitaine: 2, 'Vieux-Blanc': 1 }`) et dans la sauvegarde ;
 événement `gestes {id, espece, nom, crans}`, juste après `hero_death`. À l'écran : une pastille à côté du nom du chef, une phrase sur l'écran de mort. Un joueur maladroit, mal habillé et un niveau trop tôt finit toujours par passer.
+
+## Manger, vendre, acheter (`repas.js`, `argent.js`, chiffres dans `REPAS` et `ARGENT`, `data.js`)
+Ce que le joueur a demandé : « que les PV remontent pas tout seuls », « une mécanique de nourriture qui permet de se soigner », et « un système d'argent avec des pièces, comme ça on peut vendre les items ».
+**La vie ne remonte jamais seule.** Hors combat (5 s après le dernier coup), on s'arrête et on mange : un repas rend 60 % de la vie en 8 s. Bouger, frapper, lancer un sort ou prendre un coup le coupe : ce qui est regagné reste, le repas est perdu. Tourner sur place ne gêne pas. On en porte 20 au plus, on part avec 5 ; une partie d'avant les repas en reçoit 5 aussi.
+Ce qui soigne sans repas : passer un niveau, se relever au refuge, se réchauffer au feu d'une Veilleuse rallumée (gratuit, autant qu'on veut), et quelques talents. **On n'est donc jamais coincé, même sans repas ni pièces.**
+**Trois marchands**, un par refuge (`marchandDe(zone)` : Perrine, Isaure, Barnabé). Un objet se vend son score × 1, 2, 5 ou 12 selon sa rareté. Ce qu'on porte ne se vend pas.
+| | Forêt | Marais | Cols |
+|---|---|---|---|
+| Un repas, en pièces | 15 | 90 | 200 |
+| La chance d'en trouver un | loup et renard 5 %, brigands 20 %, cerf 25 % | aile-de-suie 3 %, rainette 10 %, vesse 12 % | loup des neiges 5 %, gardes et tireurs 10 %, cerf de givre 15 %, yéti 20 % |
+
+Renart, Croc-Gris et le Roi Vesse en ont toujours un. Rien sur les morts, les esprits, la Vouivre ni Vaur.
+**Réglage** : les monstres nourrissent à peu près celui qui joue bien ; les autres achètent le reste. Un repas vaut à peu près un objet courant de la zone en forêt, trois au marais, quatre aux cols.
+
+Mesuré par `node tests/histoire.mjs --etude` : 54 parties entières (six spécialisations, trois graines, tous les à-côtés), toutes finies. L'**habitué** et le **maladroit** sont ceux de `tests/balance.mjs` ; le **débutant** n'évite aucune attaque annoncée, met 1,8 s entre deux sorts et mange dès 70 % de vie (les autres : 55 % et 60 %). La partie du milieu, et entre parenthèses la plus basse et la plus haute :
+| | Repas mangés | trouvés | achetés | Pièces gagnées | Reste, la Veilleuse rallumée |
+|---|---|---|---|---|---|
+| Forêt, habitué | 3 | 7 | 4 (0 à 8) | 755 | 436 (207 à 702) |
+| Forêt, maladroit | 6 | 8 | 4 (0 à 13) | 563 | 367 (181 à 961) |
+| Forêt, débutant | 9 | 8 | 6 (3 à 17) | 580 | 346 (219 à 832) |
+| Marais, habitué | 7 | 5 | 0 (0 à 8) | 2 815 | 3 201 (2 143 à 4 397) |
+| Marais, maladroit | 12 | 6 | 4 (0 à 12) | 2 472 | 2 672 (892 à 5 015) |
+| Marais, débutant | 18 | 5 | 10 (1 à 19) | 2 819 | 2 809 (926 à 3 947) |
+| Cols, habitué | 7 | 8 | 0 (0 à 15) | 6 317 | 6 757 (5 933 à 8 612) |
+| Cols, maladroit | 13 | 8 | 4 (0 à 22) | 6 461 | 5 818 (4 155 à 10 958) |
+| Cols, débutant | 25 | 9 | 15 (1 à 33) | 5 445 | 4 813 (1 052 à 9 788) |
+
+- **À sec** (blessé, hors combat, plus un repas) : jamais pour l'habitué et le maladroit ; 3 fois sur 18 parties pour le débutant, 31 s au plus long, jamais sans de quoi payer. Un débutant qui n'achète et ne vend jamais rien finit la forêt quand même (18 parties sur 18, 3 minutes à sec au plus long).
+- Le **rempart** est celui qui mange et achète le plus (40 repas pour l'habitué, 76 pour le débutant), la **lame** le moins : elle se soigne en frappant.
+- Comparé à l'ancienne règle (7 % de vie par seconde hors combat, option `--ancienne`), sur toute l'histoire :
+
+| | Durée avant | maintenant | Morts par partie, avant | maintenant |
+|---|---|---|---|---|
+| Habitué | 3 h 06 | 3 h 15 | 0,6 | 0,9 |
+| Maladroit | 3 h 21 | 3 h 24 | 2,9 | 2,4 |
+| Débutant | 3 h 41 | 3 h 55 | 8,2 | 7,8 |
+
+Essayer d'autres nombres sans toucher à `data.js` : `node tests/histoire.mjs --etude --regles '{"ARGENT":{"repas":{"cols":250}}}'`. `tests/parcours.test.mjs` garantit qu'un débutant n'est pas à sec de façon durable dans la première zone.
+
+API : `mange(state)` et `empecheRepas(state)` (le code du refus, ou null) · `vendre(state, pnj, uids)` · `acheteRepas(state, pnj, n)` · `prixDe(objet)` · `prixRepas(zone)`. Manger, vendre et acheter répondent `{ok}` ou `{ok: false, code, reason}` ; un refus ne coûte rien.
 
 ## Choisir, attaquer, emmener un monstre (`heros.js`, `mobs.js`, chiffres dans `POURSUITE`, `data.js`)
 **Choisir ne frappe pas.** `selectTarget(state, id)` choisit un monstre (`hero.targetId`, un numéro) ou une personne (`hero.amiId`, son nom de code), jamais les deux. `basculeAttaque(state, on?)` est le bouton Attaque : allumé (`hero.attaque`), le héros frappe dès que sa cible est à portée et devant lui ; rappuyer l'éteint et retient le coup qui partait. Passer à un monstre qui ne nous a rien fait éteint l'attaque ; une cible morte est remplacée par un attaquant, sinon l'attaque s'éteint. Les sorts ne l'allument jamais. Un essai ou un robot qui veut se battre doit l'allumer.
@@ -67,6 +107,7 @@ Effets posés sur une cible : `ralenti {k, duree}` `racine {duree}` `etourdi {du
 ## État et événements en plus (tout l'existant de `docs/SPEC.md` reste vrai)
 `state.mobs[]` remplace `state.wolves[]` (même tableau, l'ancien nom reste comme alias). Un mob = l'ancien loup + `espece` (id du bestiaire), `niveau`, `rang` (`normal|elite|chef`), `nom`, `effets {type:{t,…}}`, `technique` (attaque annoncée en cours) ; `mode` inchangé (`idle wander alert chase return dead`).
 `state.hero` en plus : `classe`, `spe`, `niveau`, `xp`, `xpMax`, `talents {id:rang}`, `points`, `incante {id,t,dur}|null`, `effets`.
+`state.repas` (combien il en reste), `state.pieces`, `hero.repas {t}|null` (il est en train de manger).
 `state.zone` (id), `state.tirs[]` `{uid, genre, de, targetId, x, z, t, dur}`, `state.zonesSol[]` `{uid, genre, de, x, z, rayon, t, duree, delai}`, `state.quetes {encours:{id:{compte:[…]}}, faites:[…]}`, `state.coffres[]`, `state.pnj[]`, `state.objetsSol[]`, `state.decouvertes[]`, `state.veilleuses[]` (allumées).
 Événements nouveaux :
 `sort{id,targetId,x,z}` `incante{id,dur}` `incante_fin{id,ok}` `tir{uid,genre,de,x,z,targetId,dur}` `tir_touche{uid,genre,x,z,target}` `zone_sol{uid,genre,de,x,z,rayon,delai,duree}` `zone_tick{uid,genre,x,z,rayon,hits}` `zone_fin{uid}`
@@ -75,6 +116,7 @@ Effets posés sur une cible : `ralenti {k, duree}` `racine {duree}` `etourdi {du
 `mob_mort{id,espece,x,z}` (en plus de `wolf_death`) `phase{id,n}` (chef qui change de comportement)
 `xp{amount,source}` `niveau{n,sorts:[…],points}` `quete_prise{id}` `quete_avance{id,but,compte,n}` `quete_prete{id}` `quete_rendue{id,xp}` `coffre_ouvert{id,rare,x,z,objets}` `ramasse{objet,x,z}` `decouverte{lieu,nom}` `zone_entree{zone}` `veilleuse{zone}` `rare{espece,x,z}`
 `attaque{on}` (bouton Attaque allumé ou éteint) `target{id,auto,ami?}` (`id` : numéro d'un monstre, nom de code d'un ami, ou null) `sprint{id,x,z}` (un monstre promené retrouve son souffle)
+`repas{reste}` (il commence à manger) `repas_fin{fini}` (`fini: false` : coupé) `repas_trouve{n,total,x,z}` `vente{pnj,objets,pieces,total}` `achat{pnj,repas,pieces,total}`
 
 ## Bestiaire (`src/core/bestiaire.js`) — ids fixes
 Modèles : `/tmp/claude-0/s/523100771807/scratchpad/modeles/netforge/package/library/lowpoly/*.glb` (Quaternius et Kenney, CC0, compressés meshopt, animés). Notre loup reste `src/render/wolf.js`.
@@ -124,7 +166,7 @@ Buts : `{type:'tuer',espece,n}` `{type:'butin',objet,nom,espece,n,chance}` (tomb
 API : `quetesDuPnj(state,pnj)` → `{proposees,encours,pretes}` · `prendQuete(state,id)` · `rendQuete(state,id,choix)` → `{ok, xp, objets, auSol}` (`auSol` : sac plein, l'objet attend aux pieds du héros ; l'écran le dit en voyant `loot_drop` sans `fromId`) · `suivi(state)` (les 3 à montrer, avec le lieu où aller) · `marqueur(state,pnj)` → `'nouvelle'|'prete'|'encours'|null` (dessiné comme une **petite flamme** : dorée = nouvelle, bleue claire = à rendre) · `interactionProche(state)` → `{type:'pnj'|'coffre'|'objet'|'passage'|'veilleuse'|'butin',id,action,nom}|null` · `interagit(state)`.
 
 ## Sauvegarde
-Version 2 : perso, classe, spe, niveau, xp, talents, zone, quetes, coffres ouverts, decouvertes, veilleuses, butins (ce qui est posé au sol, par zone ; ce qu'on nous a donné quand le sac était plein, `garde: true`, ne disparaît jamais), equipement, sac, gestes (ce qu'on sait des chefs qui nous ont battus). Une sauvegarde de version 1 est reprise en soldat niveau 1. 4 emplacements. `localStorage` sous try/catch, à chaque étape importante et toutes les 20 s. Menu : « Copier ma partie » / « Coller une partie » (un texte), au cas où le téléphone efface.
+Version 2 : perso, classe, spe, niveau, xp, talents, zone, quetes, coffres ouverts, decouvertes, veilleuses, butins (ce qui est posé au sol, par zone ; ce qu'on nous a donné quand le sac était plein, `garde: true`, ne disparaît jamais), equipement, sac, pieces, repas, vie (la part qui reste : fermer le jeu ne soigne pas), gestes (ce qu'on sait des chefs qui nous ont battus). Une sauvegarde de version 1 est reprise en soldat niveau 1. 4 emplacements. `localStorage` sous try/catch, à chaque étape importante et toutes les 20 s. Menu : « Copier ma partie » / « Coller une partie » (un texte), au cas où le téléphone efface.
 
 ## Budgets d'image
 ≤ 120 appels de dessin, ≤ 220 000 triangles, 60 images/s sur un téléphone moyen, au plus 10 monstres dessinés en détail. Changer de zone ≤ 3 s. Page ≤ 9 Mo.

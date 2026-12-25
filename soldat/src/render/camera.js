@@ -13,7 +13,8 @@ const RAD = Math.PI / 180;
 
 /** Les vues que le joueur peut choisir, dans l'ordre où on les propose. Leurs chiffres sont dans CAMERA.vues. */
 export const VUES = [{ id: 'proche', nom: 'Proche' }, { id: 'haute', nom: 'Haute' }, { id: 'tres_haute', nom: 'Très haute' }, { id: 'ciel', nom: 'Du ciel' }];
-export const VUE_PAR_DEFAUT = 'haute';
+export const VUE_PAR_DEFAUT = 'ciel';
+const DEPUIS = 2;       // a augmenté avec la vue de départ : une vue notée avant n'avait peut-être pas été choisie, on l'oublie une fois
 
 /** Tous les réglages de la caméra. Distances en mètres, angles en degrés. */
 export const CAMERA = {
@@ -210,10 +211,10 @@ export function createCameraRig(camera, map, opts = {}) {
     },
 
     /** Ce que le joueur a choisi (vue, hauteur, rapprochement couché et debout), à garder d'une zone à l'autre et d'un jour à l'autre. */
-    get reglages() { return { vue, hauteur: sienne, zooms: [...zooms] }; },
-    /** À donner avant snap(). Tout ce qui n'est pas un nombre raisonnable est ignoré. Des réglages d'avant les vues (sans `vue`) sont oubliés. */
+    get reglages() { return { vue, hauteur: sienne, zooms: [...zooms], depuis: DEPUIS }; },
+    /** À donner avant snap(). Tout ce qui n'est pas un nombre raisonnable est ignoré. Des réglages d'avant (voir DEPUIS) sont oubliés, sauf s'ils sont déjà ceux de la vue de départ. */
     reprend(r) {
-      const n = (v) => typeof v === 'number' && Number.isFinite(v), connue = typeof r?.vue === 'string' && Object.hasOwn(CAMERA.vues, r.vue);
+      const n = (v) => typeof v === 'number' && Number.isFinite(v), connue = typeof r?.vue === 'string' && Object.hasOwn(CAMERA.vues, r.vue) && (r.depuis === DEPUIS || r.vue === VUE_PAR_DEFAUT);
       vue = connue ? r.vue : VUE_PAR_DEFAUT; V = CAMERA.vues[vue];
       sienne = connue && n(r.hauteur) ? clamp(r.hauteur, CAMERA.angleMin * RAD, CAMERA.angleMax * RAD) : null;
       for (let i = 0; i < 2; i++) { const base = (i ? V.portrait : V.paysage).dist, z = connue ? r.zooms?.[i] : null; zooms[i] = n(z) ? clamp(z, CAMERA.distMin / base, V.distMax / base) : 1; }

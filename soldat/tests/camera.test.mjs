@@ -177,7 +177,7 @@ describe('joystick droit, haut et bas', () => {
   test('vers le haut on voit le ciel, vers le bas on voit d’en haut ; pareil à 20 et 120 images par seconde, et ça reste', () => {
     for (const v of [1, -1]) {
       const fin = [20, 120].map((fps) => {
-        const { rig } = setup(), s = fake();
+        const { rig } = setup(PAYSAGE, PLAT, { vue: 'haute' }), s = fake();
         rig.snap(s);
         const p = rig.pitch;
         run(rig, s, 0.2, fps, undefined, (t, dt) => rig.incline(v, dt));
@@ -243,7 +243,7 @@ describe('limites', () => {
   test('ce que le joueur a choisi survit à une porte, à la mort et au titre', () => {
     const { rig, camera } = setup(PORTRAIT), s = fake();
     rig.snap(s);
-    assert.deepEqual(rig.reglages, { vue: 'haute', hauteur: null, zooms: [1, 1] });
+    assert.deepEqual(rig.reglages, { vue: 'ciel', hauteur: null, zooms: [1, 1], depuis: 2 });
     rig.choisitVue('tres_haute'); run(rig, s, 3, 60);
     rig.incline(-1, 0.25); rig.zoom(0.7); run(rig, s, 2, 60);
     const vu = [rig.pitch, rig.dist];
@@ -258,11 +258,14 @@ describe('limites', () => {
       assert.ok(TOUTES.includes(c.vue) && Number.isFinite(c.pitch + c.dist) && c.dist >= CAMERA.distMin - 1e-6 && c.dist <= CAMERA.vues[c.vue].distMax + 1e-6);
     }
   });
-  test('les réglages d’avant les vues sont oubliés une fois : le joueur découvre la vue haute', () => {
+  test('les réglages d’avant sont oubliés une fois : le joueur découvre la vue du ciel, et garde ensuite la sienne', () => {
     const { rig } = setup(PORTRAIT), s = fake();
     rig.reprend({ hauteur: 0.3, zooms: [0.8, 0.7] }).snap(s);
-    assert.deepEqual(rig.reglages, { vue: VUE_PAR_DEFAUT, hauteur: null, zooms: [1, 1] });
-    near(rig.dist, CAMERA.vues.haute.portrait.dist, 1e-6);
+    assert.deepEqual(rig.reglages, { vue: VUE_PAR_DEFAUT, hauteur: null, zooms: [1, 1], depuis: 2 });
+    near(rig.dist, CAMERA.vues.ciel.portrait.dist, 1e-6);
+    assert.equal(rig.reprend({ vue: 'haute', hauteur: null, zooms: [1, 1] }).vue, 'ciel', 'l’ancienne vue de départ, notée sans avoir été choisie');
+    assert.deepEqual(rig.reprend({ vue: 'ciel', hauteur: null, zooms: [1, 0.9] }).reglages.zooms, [1, 0.9], 'déjà la vue du ciel : son zoom reste');
+    rig.choisitVue('haute'); assert.equal(rig.reprend(JSON.parse(JSON.stringify(rig.reglages))).vue, 'haute', 'choisie depuis : gardée');
   });
   test('regarder le ciel est un geste : on ne le retrouve ni après une porte, ni relevé, ni le lendemain', () => {
     const { rig, camera } = setup(PAYSAGE), s = fake();
@@ -273,7 +276,7 @@ describe('limites', () => {
     for (const r of [demain, rig]) { r.snap(s); r.update(1 / 60, s); near(r.pitch, CAMERA.angleSol * Math.PI / 180, 1e-3); }
   });
   test('un pincement téléphone debout ne change pas le cadrage téléphone couché', () => {
-    const { rig, camera } = setup(PORTRAIT), s = fake();
+    const { rig, camera } = setup(PORTRAIT, PLAT, { vue: 'haute' }), s = fake();
     rig.snap(s); rig.zoom(3); run(rig, s, 2, 60);
     near(rig.dist, CAMERA.distMin, 1e-3);
     camera.aspect = PAYSAGE[0] / PAYSAGE[1]; run(rig, s, 3, 60);
@@ -324,9 +327,9 @@ describe('les quatre vues', () => {
   };
   test('la liste est celle que l’interface montre, dans l’ordre, et chacune a ses chiffres', () => {
     assert.deepEqual(VUES, [{ id: 'proche', nom: 'Proche' }, { id: 'haute', nom: 'Haute' }, { id: 'tres_haute', nom: 'Très haute' }, { id: 'ciel', nom: 'Du ciel' }]);
-    assert.deepEqual(Object.keys(CAMERA.vues), TOUTES); assert.equal(VUE_PAR_DEFAUT, 'haute');
-    const { rig } = setup(); assert.equal(rig.vue, 'haute');
-    assert.equal(rig.choisitVue('nulle part'), 'haute', 'une vue inconnue ne change rien');
+    assert.deepEqual(Object.keys(CAMERA.vues), TOUTES); assert.equal(VUE_PAR_DEFAUT, 'ciel');
+    const { rig } = setup(); assert.equal(rig.vue, 'ciel');
+    assert.equal(rig.choisitVue('nulle part'), 'ciel', 'une vue inconnue ne change rien');
   });
   test('chaque vue est plus haute que la précédente et montre plus loin sur les côtés ; toutes montrent plus devant que derrière', () => {
     for (const taille of [PAYSAGE, PORTRAIT]) {
@@ -456,7 +459,7 @@ describe('toucher un loup', () => {
     return [(p.x + 1) * W / 2, (1 - p.y) * H / 2];
   };
   const view = (wolves) => {
-    const { rig, camera } = setup();
+    const { rig, camera } = setup(PAYSAGE, PLAT, { vue: 'haute' });
     const s = fake({}, wolves);
     rig.snap(s);
     return { s, camera };

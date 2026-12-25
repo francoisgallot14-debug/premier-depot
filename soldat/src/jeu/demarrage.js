@@ -3,7 +3,7 @@
 //   canvas, options, ui, stage, touch, autoQ · state (la partie), id (sa place) · heros, monde, vignettes, ecrans
 //   mode 'titre' | 'jeu' | 'studio' · pret, perdu
 import { CAMERA, VUES } from '../render/camera.js';
-import { ZONES, basculeAttaque, castSpell, createGame, cycleTarget, RAISONS, revive, selectTarget } from '../core/index.js';
+import { ZONES, basculeAttaque, castSpell, createGame, cycleTarget, mange, RAISONS, revive, selectTarget } from '../core/index.js';
 import { chargeBetes } from '../render/betes/index.js';
 import { createHero } from '../render/hero.js';
 import { chargeHumains } from '../render/humains/index.js';
@@ -21,7 +21,7 @@ import { createMonde } from './zone.js';
 
 const TOUTES_LES = 20;            // la partie se garde toute seule, au moins toutes les tant de secondes de jeu
 /** Ce qu'on ne veut pas perdre : la partie est gardée dans la seconde. */
-const IMPORTANTS = new Set(['niveau', 'quete_prise', 'quete_rendue', 'quete_prete', 'quete_avance', 'quete_abandonnee', 'coffre_ouvert', 'loot_take', 'ramasse', 'butin_quete',
+const IMPORTANTS = new Set(['niveau', 'quete_prise', 'quete_rendue', 'quete_prete', 'quete_avance', 'quete_abandonnee', 'coffre_ouvert', 'loot_take', 'ramasse', 'butin_quete', 'vente', 'achat', 'repas_fin',
   'decouverte', 'veilleuse', 'chapitre', 'talent', 'specialisation', 'equip_change', 'hero_revive', 'zone_entree']);
 
 /** Les phrases d'aide de la toute première partie (voir ui.helpDone). Pas celle du bouton Attaque : même un joueur avancé doit la lire une fois. */
@@ -59,6 +59,7 @@ export async function demarre() {
     onRevive() { ui.curtain(); if (revive(jeu.state)) { jeu.monde.cam.snap(jeu.state); boucle.oublie(); sauve(); } },
     onEchec: () => sauve(),
     onAttaque: () => basculeAttaque(jeu.state),
+    onMange: () => mange(jeu.state),
     onReleaseTarget: () => selectTarget(jeu.state, null),
     onNextTarget: () => cibleSuivante(),
     onParle: (id) => jeu.monde.onEvent({ type: 'dialogue', pnj: id }, jeu.state),
@@ -175,7 +176,7 @@ export async function demarre() {
     // toucher quelqu'un le choisit, rien d'autre : c'est le bouton Attaque qui frappe ; toucher le vide ne change rien
     onTap: (x, y, vu) => { const id = vu ?? boucle.sousLeDoigt(x, y); if (id != null) selectTarget(jeu.state, id); },
     onSpellKey: ui.pressSpell, onMenu: () => { if (!retour()) ui.toggleMenu(); }, onNextTarget: cibleSuivante,
-    onAction: ui.interact, onPageKey: ui.openPage, onAttackKey: ui.pressAttack, onViewKey: ui.nextView,
+    onAction: ui.interact, onPageKey: ui.openPage, onAttackKey: ui.pressAttack, onEatKey: ui.pressEat, onViewKey: ui.nextView,
   });
   jeu.touch.setEnabled(false);
   boucle.extra.move = jeu.touch.gauche; boucle.extra.look = jeu.touch.droite;

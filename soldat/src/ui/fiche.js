@@ -4,7 +4,10 @@ import { EMPLACEMENTS, NOMS_EMPLACEMENTS, baseDe, nomObjet, avecArticle, peutPor
 import { SAC, RARETES } from '../core/data.js';
 import { CLASSES } from '../core/classes.js';
 import { effetObjet } from '../core/niveaux.js';
+import { prixDe } from '../core/argent.js';
+import { PNJS } from '../core/dialogues.js';
 import { effetsDits } from './effet.js';
+import { icone } from './icons.js';
 import { ecusson, creeEcran, creeVitrine, rectangle, el, bouton, dessin, nomme, dis, nb } from './titre.js';
 
 // l'arme et le bouclier ferment les colonnes, du côté de la main qui les tient
@@ -20,7 +23,7 @@ const TRIS = [['recent', 'Récents'], ['score', 'Score'], ['type', 'Type']];
 /**
  * @param {HTMLElement} root
  * @param {{
- *   lis: () => { perso, classe, niveau, xp?, xpMax?, equipement, sac, score? },   score : la puissance affichée
+ *   lis: () => { perso, classe, niveau, xp?, xpMax?, equipement, sac, score?, pieces?, marchand? },   score : la puissance affichée ; marchand : qui achète dans cette zone
  *   image: (objet) => Promise<string>,
  *   surEquipe: (uid) => {ok, reason?}, surRetire: (emplacement) => {ok, reason?}, surJette: (uid) => {ok, reason?},
  *   surTourne?: (dx) => void, surZoom?: (f) => void, surZone?: ({x,y,w,h}) => void, surFerme: () => void, surApparence?: () => void,
@@ -44,13 +47,13 @@ export function createFiche(root, on) {
     return cases[e].b;
   }));
   const corps = el('div', 'p-corps-zone', colonne(GAUCHE), el('div', 'p-centre', vitrine, el('p', 'p-socle', 'Puissance ', puissance)), colonne(DROITE));
-  const compte = el('span', 'p-compte'), poches = el('div', 'p-poches'), etiquette = el('div', 'p-etiquette');
+  const compte = el('span', 'p-compte'), bourse = el('span', 'p-bourse'), vivres = el('span', 'p-bourse'), poches = el('div', 'p-poches'), etiquette = el('div', 'p-etiquette');
   const tris = TRIS.map(([id, t]) => { const b = bouton('', () => { tri = id; rafraichis(); }, t); b.setAttribute('role', 'radio'); return [id, b]; });
   const choixTri = nomme(el('div', 'p-tris', ...tris.map(([, b]) => b)), 'Ranger le sac par');
   choixTri.setAttribute('role', 'radiogroup');
   const places = Array.from({ length: SAC.places }, (_, i) => creeCase('p-case p-poche', () => { const o = range[i]; if (o) montreObjet(o); else ferme(); }));
   poches.append(...places.map((p) => p.b));
-  const sac = el('div', 'p-sac p-cuir', el('div', 'p-sac-tete', el('h2', '', 'Sac'), compte, choixTri), poches);
+  const sac = el('div', 'p-sac p-cuir', el('div', 'p-sac-tete', el('h2', '', 'Sac'), compte, bourse, vivres, choixTri), poches);
   etiquette.hidden = true;
   etiquette.setAttribute('role', 'dialog');
   section.append(tete, corps, sac, etiquette);
@@ -117,6 +120,10 @@ export function createFiche(root, on) {
     range = [...lu.sac].sort((a, b) => (tri === 'score' ? b.score - a.score : tri === 'type' ? EMPLACEMENTS.indexOf(baseDe(a)?.emplacement) - EMPLACEMENTS.indexOf(baseDe(b)?.emplacement) || b.score - a.score : 0) || b.uid - a.uid);
     places.forEach((p, i) => p.met(range[i] || null, { sac: true }));
     compte.textContent = `${lu.sac.length}${nb}/${nb}${SAC.places}`;
+    bourse.replaceChildren(dessin('', icone('pieces')), nombre(lu.pieces || 0));
+    nomme(bourse, `${nombre(lu.pieces || 0)} pièces`);
+    vivres.replaceChildren(dessin('', icone('repas')), nombre(lu.repas || 0));
+    nomme(vivres, `${lu.repas || 0} repas`);
     compte.classList.toggle('p-plein', lu.sac.length >= SAC.places);
     for (const [id, b] of tris) b.setAttribute('aria-checked', id === tri);
     marque();
@@ -175,7 +182,8 @@ export function createFiche(root, on) {
           el('span', `p-ecart ${sens(d)}`, signe(d)),
           el('span', 'p-contre', el('small', '', porte ? 'Tu portes' : 'Tu ne portes rien ici'), porte ? el('span', '', nomObjet(porte)) : null),
           porte ? el('b', 'p-porte', porte.score) : null),
-      non ? null : effets(effetObjet(lu, o)),
+      el('div', 'p-suite', non ? null : effets(effetObjet(lu, o)),
+        el('p', 'p-prix', dessin('', icone('pieces')), el('span', '', el('span', 'p-chez', 'Vaut '), nombre(prixDe(o)), el('span', 'p-unite', `${nb}pièce${prixDe(o) > 1 ? 's' : ''}`), lu.marchand ? el('span', 'p-chez', ` chez ${PNJS[lu.marchand].nom}`) : null))),
       f);
   }
 
@@ -225,6 +233,7 @@ export function createFiche(root, on) {
 // l'écart se lit au signe et au nombre ; la couleur ne fait que le répéter
 const signe = (d) => (d > 0 ? `▲${nb}${d}` : d < 0 ? `▼${nb}${-d}` : '=');
 const sens = (d) => (d > 0 ? 'p-plus' : d < 0 ? 'p-moins' : '');
+const nombre = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, nb);
 const majuscule = (t) => t[0].toUpperCase() + t.slice(1);
 
 // ───────── Dessins : la place vide de chaque pièce, en creux dans le cuir ─────────

@@ -275,9 +275,21 @@
 .pe-fiche.debout .p-sac::before { right: 5px; bottom: -4px; }
 .pe-fiche .p-sac-tete { flex: none; display: flex; align-items: center; gap: 9px; padding: 0 3px 7px; }
 .pe-fiche .p-sac-tete h2 { font-size: 24px; color: #f8e9c4; text-shadow: 0 2px 0 rgba(20, 10, 4, .8); }
-.pe-fiche .p-compte { flex: 1; font-size: 13.5px; font-weight: 600; color: #dcc79b; }
+.pe-fiche .p-compte { font-size: 13.5px; font-weight: 600; color: #dcc79b; }
+.pe-fiche .p-bourse { display: flex; align-items: center; gap: 4px; font: 700 18px/1 var(--titre); color: #ffe08a; white-space: nowrap; }
+.pe-fiche .p-bourse i { width: 21px; height: 21px; }
 .pe-fiche .p-compte.p-plein { color: #ffb096; }
-.pe-fiche .p-tris { display: flex; }
+.pe-fiche .p-tris { display: flex; margin-left: auto; }
+/* les places, la bourse, les repas, les tris : sur une ligne ; une très grosse bourse fait passer les tris dessous */
+.pe-fiche .p-sac-tete { flex-wrap: wrap; row-gap: 0; min-height: 44px; }
+.pe-fiche.debout .p-sac-tete h2 { position: absolute; opacity: 0; pointer-events: none; }
+.pe-fiche.debout .p-tris button { padding: 0 7px; }
+@media (max-width: 380px), (max-width: 700px) and (orientation: landscape) {
+  .pe-fiche .p-sac-tete { column-gap: 7px; }
+  .pe-fiche .p-sac-tete h2 { position: absolute; opacity: 0; pointer-events: none; }
+  .pe-fiche .p-bourse { font-size: 16px; gap: 3px; } .pe-fiche .p-bourse i { width: 18px; height: 18px; }
+  .pe-fiche .p-sac-tete .p-tris button { padding: 0 5px; font-size: 12.5px; }
+}
 .pe-fiche .p-tris button { min-height: 44px; padding: 0 9px; font-size: 13.5px; font-weight: 600; color: #cfb98d; text-decoration: underline; text-decoration-color: transparent; text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .pe-fiche .p-tris button[aria-checked='true'] { color: #fbeecb; text-decoration-color: #e0604b; }
 .pe-fiche .p-poches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 2px; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
@@ -312,6 +324,9 @@
 .pe .p-compare .p-contre { flex: 1; min-width: 0; line-height: 1.2; }
 .pe .p-compare .p-contre span { font-weight: 650; }
 .pe .p-compare .p-porte { font: 700 24px/1 var(--titre); color: var(--encre2); }
+.pe .p-suite { display: flex; flex-direction: column; gap: inherit; }
+.pe .p-prix { display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 600; }
+.pe .p-prix i { width: 20px; height: 20px; }
 .pe .p-effets { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: -2px; font-size: 15.5px; font-weight: 600; }
 .pe .p-effets b { font-weight: 800; } .pe .p-effets .p-gagne { color: #35651c; } .pe .p-effets .p-perd { color: #8c2b20; }
 .pe .p-contre .p-effets { gap: 0 12px; margin-top: 1px; font-size: 14px; }
@@ -379,10 +394,13 @@
 @media (max-height: 700px) {
   .pe-fiche .p-etiquette .p-papier { gap: 7px; padding: 12px 15px 11px; }
   .pe-fiche .p-objet .p-vue { width: 62px; height: 62px; }
+  .pe-fiche .p-suite { flex-flow: row wrap; justify-content: space-between; align-items: center; }      /* ce qu'il change et son prix, sur une ligne */
+  .pe-fiche .p-effets + .p-prix .p-chez { display: none; }
   .pe-fiche .p-objet .p-ambiance { margin-top: 3px; font-size: 13px; line-height: 1.25; }
   .pe-fiche .p-compare { padding: 6px 2px; }
 }
 @media (max-height: 380px) {
+  .pe-fiche .p-effets + .p-prix .p-unite { display: none; }      /* la petite pile de pièces le dit déjà */
   .pe-fiche .p-etiquette .p-papier { gap: 4px; padding: 8px 14px 7px; }
   .pe-fiche .p-compare { padding: 3px 2px; }
   .pe-fiche .p-actions .p-gros { min-height: 44px; }

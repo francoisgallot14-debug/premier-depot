@@ -19,6 +19,8 @@ const tete = (genre, carrure, peau, visage, yeux, couleurYeux, sourcils, nez, bo
 
 /**
  * Les personnages. `article` : comment on le nomme au milieu d'une phrase, si ce n'est pas son nom tel quel (voir vaVoir). `ensemble` : la tenue portée (voir ENSEMBLES dans objets.js), `sans` : les emplacements laissés vides, `plus` : des pièces d'un autre ensemble.
+ * `nourrit` : la même personne vend à manger : ce qu'elle dit en montrant ce qu'elle a, puis une fois payée.
+ * `achete` : cette personne rachète les objets du sac (une par refuge) : ce qu'elle dit en les regardant, puis une fois la vente faite.
  * `bavarde` : ce qu'ils disent. On prend le dernier groupe dont la condition est vraie (`apres` : une quête rendue), puis ses phrases à tour de rôle.
  */
 export const PNJS = typo({
@@ -53,6 +55,8 @@ export const PNJS = typo({
     // tout se mesure en repas
     perso: tete('femme', 'large', 'peche', 'rond', 'plisses', 'vert', 'arques', 'petit', 'large', 'chignon', 'roux', 'aucune', 'taches'),
     ensemble: 'depart', plus: ['gants_cuir'], sans: ['arme', 'bouclier'],
+    achete: ['Pose ça là. Le cuir, je l’échange. Le fer, j’en fais des casseroles.', 'Marché conclu. Et mange quelque chose.'],
+    nourrit: ['Le pain est d’hier, la soupe d’avant-hier. Personne n’en est mort, je les ai comptés.', 'Mange assis. Debout, ça ne compte pas.'],
     bavarde: [
       { t: ['Tu es maigre. Ce n’est pas un reproche, c’est un projet.', 'La soupe est prête. Elle est prête depuis hier. Elle n’en est que plus prête.', 'On ne sauve rien le ventre vide. J’ai essayé une fois, je me suis évanouie dans les navets.'] },
       { apres: 'f3', t: ['Trente-huit saucisses toujours dans la nature. Je ne dors pas bien.'] },
@@ -68,6 +72,8 @@ export const PNJS = typo({
     // parle peu, compte tout, ment très mal quand il s'agit d'elle
     perso: tete('femme', 'fine', 'brun', 'anguleux', 'amande', 'gris', 'fins', 'droit', 'fine', 'mi_longs', 'noir'),
     ensemble: 'affut', sans: ['tete', 'arme', 'bouclier'],
+    achete: ['Je passe les gens. Je passe aussi les affaires. Montre.', 'Le compte y est. J’ai recompté.'],
+    nourrit: ['Poisson fumé. Je l’ai pêché, je l’ai fumé, je n’en mange plus.', 'Emballé. Ne le laisse pas près d’un feu follet.'],
     bavarde: [
       { t: ['L’eau est basse.', 'Une pièce par tête. Les chèvres paient demi-tarif.', 'Je ne m’ennuie pas. Je regarde l’eau. Ce n’est pas pareil.'] },
       { apres: 'm2', t: ['J’ai parlé hier. J’ai parlé aujourd’hui. Ça suffit pour le mois.', '« Pas elle. » Il disait ça à une marmite. J’aurais dû demander.'] },
@@ -110,6 +116,8 @@ export const PNJS = typo({
     // parle pour deux : lui, et sa mule
     perso: tete('homme', 'large', 'hale', 'rond', 'plisses', 'brun', 'epais', 'large', 'large', 'courts', 'gris', 'longue'),
     ensemble: 'cuir', sans: ['tete', 'arme', 'bouclier'],
+    achete: ['Montrez, montrez ! Cerise porte, moi je paie. Elle trouve que c’est mal réparti.', 'Adjugé ! Cerise a soupiré. Chez elle, c’est un oui.'],
+    nourrit: ['Fromage, pain, lard ! Cerise surveille le pain. Surtout le pain.', 'Et voilà ! Cerise vous regarde manger. C’est normal, ignorez-la.'],
     bavarde: [
       { t: ['Fermez la porte ! Ah, il n’y a pas de porte. Fermez votre manteau, alors.', 'Le col se passe en trois jours. Quatre si on parle à la mule. Je mets toujours cinq.', 'Ici, la neige a onze noms. Le plus poli, c’est « encore ».'] },
       { apres: 'c2', t: ['Cerise vous aime bien. Elle a regardé votre assiette sans rien voler, c’est presque une déclaration.', 'Elle a mangé l’autre botte. J’ai une paire, maintenant. Une paire de rien.'] },

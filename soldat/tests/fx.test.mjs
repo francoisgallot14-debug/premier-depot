@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createFx } from '../src/render/fx.js';
 import { CERCLE, CONE, LIGNE } from '../src/render/fx/marques.js';
-import { BESTIAIRE, SORTS, SPECIALISATIONS, basculeAttaque, castSpell, createMap, poseMob, selectTarget, update } from '../src/core/index.js';
+import { BESTIAIRE, REPAS, SORTS, SPECIALISATIONS, basculeAttaque, castSpell, createMap, mange, poseMob, selectTarget, update } from '../src/core/index.js';
 import { dansForme } from '../src/core/techniques.js';
+import { CROIX, FORME, PAS } from '../src/render/fx/particules.js';
+import { BOUCHEES, reste } from '../src/render/animation/repas.js';
 import { creeRobot, joue, personnage } from './balance.mjs';
 
 const DT = 1 / 60, APPELS = 14;         // 14 appels de dessin au plus, tous effets confondus
@@ -16,12 +18,12 @@ function banc({ classe = 'soldat', spe = null, niveau = 12, quality = 'belle', s
   const s = personnage({ classe, spe, niveau, seed }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 0.5, 0.3, 120), fx = createFx(scene, { map: s.map, quality });
   s.hero.hp = s.hero.maxHp *= 30;
   const B = {
-    s, scene, fx, vus: new Set(), pire: 0, dedans: new Map(),
-    fais(ev) { for (const e of ev) { B.vus.add(e.type); fx.onEvent(e, s, {}); } },
+    s, scene, fx, refs: {}, vus: new Set(), pire: 0, dedans: new Map(),
+    fais(ev) { for (const e of ev) { B.vus.add(e.type); fx.onEvent(e, s, B.refs); } },
     image(ev = []) {
       B.fais(ev);
       const h = s.hero; cam.position.set(h.x - Math.sin(h.yaw) * 7, 5, h.z - Math.cos(h.yaw) * 7); cam.lookAt(h.x, 1, h.z); cam.updateMatrixWorld();
-      fx.update(DT, s, {}, cam); B.pire = Math.max(B.pire, B.appels());
+      fx.update(DT, s, B.refs, cam); B.pire = Math.max(B.pire, B.appels());
     },
     appels() { let n = 0; scene.traverse((o) => { if (o.isMesh && o.visible) n++; }); return n; },
     /** Rien d'infini dans ce qui part vers la carte graphique. */
@@ -92,10 +94,31 @@ test('les événements incomplets, inconnus ou sans personne au bout ne cassent 
   const B = banc(), { s } = B;
   const types = ['absorb', 'active', 'aggro', 'appel', 'bolas_throw', 'bond', 'bond_fin', 'brise', 'charge_end', 'charge_start', 'coffre_ouvert', 'desequilibre', 'dissipe', 'effet', 'effet_fin', 'esquive', 'explosion', 'flammeche', 'garde',
     'hero_death', 'hero_revive', 'hit', 'incante', 'incante_fin', 'loot_take', 'mob_apparait', 'mob_mort', 'mob_part', 'mob_releve', 'mob_tombe', 'mur_debut', 'mur_fin', 'niveau', 'pare', 'phase', 'piege_ferme', 'quete_prise', 'quete_rendue',
-    'ramasse', 'shield_end', 'shield_start', 'slow_start', 'soin', 'sort', 'target', 'technique', 'technique_fin', 'tir', 'tir_touche', 'veilleuse', 'whirl_end', 'whirl_start', 'whirl_tick', 'wolf_death', 'wolf_respawn', 'xp', 'zone_fin', 'zone_sol', 'zone_tick', 'tout_neuf'];
+    'ramasse', 'repas', 'repas_fin', 'repas_trouve', 'shield_end', 'shield_start', 'slow_start', 'soin', 'sort', 'target', 'technique', 'technique_fin', 'tir', 'tir_touche', 'veilleuse', 'whirl_end', 'whirl_start', 'whirl_tick', 'wolf_death', 'wolf_respawn', 'xp', 'zone_fin', 'zone_sol', 'zone_tick', 'tout_neuf'];
   for (const type of types) B.image([{ type, id: 999, target: 999, targetId: 999, uid: 77, de: 999, x: 1, z: 2, x0: 0, z0: 0, x1: 1, z1: 2, dx: 0, dz: 1, amount: 12, n: 12, rayon: 3, duree: 1, delai: 1, genre: 'inconnu', sort: 'inconnu', kind: 'inconnu', hits: 1, niveau: 4, xp: 50 }]);
   for (let i = 0; i < 300; i++) B.image();
   B.sain('inconnus'); assert.ok(Number.isFinite(s.hero.x));
+});
+
+/** Combien de croix de soin vivent en ce moment. */
+const nbCroix = ({ debug: { parts } }) => { let n = 0; for (let i = 0; i < parts.count; i++) if (parts.P[i * PAS + FORME] === CROIX) n++; return n; };
+/** Un héros de théâtre : sa main droite, et ce qui reste du pain. */
+const mangeur = (s) => ({ pain: (m) => { const h = s.hero, k = h.repas ? reste(h.repas.t) : 0; if (k) m.makeRotationY(h.yaw).setPosition(h.x, 1.1, h.z); return k; } });
+
+for (const quality of ['belle', 'economie']) test(`le repas, ${quality} : le pain diminue, les croix montent, tout s’éteint après`, () => {
+  const B = banc({ quality }), { s, fx } = B, h = s.hero; B.refs.hero = mangeur(s); s.mobs.length = 0; h.hp = h.maxHp * 0.05; for (let i = 0; i < 30; i++) B.image(update(s, { avance: 0, cote: 0, tourne: 0 }, DT));
+  const calme = B.appels(), { objets } = fx.debug, tenus = []; assert.ok(mange(s).ok);
+  const tenu = objets.tenu; objets.tenu = (nom, m, k) => { if (tenus.at(-1) !== nom) tenus.push(nom); return tenu(nom, m, k); };
+  let croix = 0; for (let i = 0; i < REPAS.duree / DT + 5; i++) { B.image(update(s, { avance: 0, cote: 0, tourne: 0 }, DT)); croix = Math.max(croix, nbCroix(fx)); if (i % 30 === 0) B.sain('repas'); }
+  assert.deepEqual(tenus, ['miche4', 'miche3', 'miche2', 'miche1']); assert.ok(B.vus.has('repas') && B.vus.has('repas_fin') && !h.repas);
+  assert.ok(croix >= 2 && croix <= 16, `${croix} croix à la fois : un signe doux, pas un feu d’artifice`); assert.ok(B.pire <= APPELS, `${B.pire} appels`);
+  for (let i = 0; i < 60 * 3; i++) B.image(); assert.equal(nbCroix(fx), 0, 'il ne reste aucune croix'); assert.ok(B.appels() <= calme, 'et rien de plus à dessiner qu’avant');
+});
+test('le repas coupé n’a pas de rond de fin, et le pain disparaît', () => {
+  const B = banc(), { s } = B, h = s.hero; B.refs.hero = mangeur(s); s.mobs.length = 0; h.hp = h.maxHp * 0.05; assert.ok(mange(s).ok);
+  for (let i = 0; i < (BOUCHEES[0] + 0.5) / DT; i++) B.image(update(s, { avance: 0, cote: 0, tourne: 0 }, DT));
+  const avant = nbCroix(B.fx); let coupe = null; const fais = B.fais; B.fais = (ev) => { coupe ||= ev.find((e) => e.type === 'repas_fin'); fais(ev); };
+  B.image(update(s, { avance: 1, cote: 0, tourne: 0 }, DT)); assert.equal(coupe?.fini, false); assert.ok(nbCroix(B.fx) <= avant); B.sain('repas coupé');
 });
 
 test('changer de zone, repartir à neuf, tout jeter', () => {
@@ -108,7 +131,7 @@ test('changer de zone, repartir à neuf, tout jeter', () => {
 });
 
 // des nombres à virgule que le moteur range au passage, jamais un objet : moins de 60 ko par seconde de jeu
-test('en plein combat, les effets n’allouent presque rien', async () => {
+test('en plein combat ou à table, les effets n’allouent presque rien', async () => {
   const v8 = await import('node:v8'), vm = await import('node:vm'); v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc');
   const B = banc({ classe: 'mage', spe: 'braise' }), r = creeRobot(3), w = poseMob(B.s, 'roi_vesse', 0, 9, { niveau: 9 }); w.hp = w.maxHp *= 9;
   const cam = new THREE.PerspectiveCamera(60, 0.5, 0.3, 120); cam.position.set(0, 5, -8); cam.updateMatrixWorld();
@@ -118,4 +141,7 @@ test('en plein combat, les effets n’allouent presque rien', async () => {
   let parImage = Infinity;
   for (let k = 0; k < 4 && parImage >= 1200; k++) { gc(); const a = process.memoryUsage().heapUsed; for (let i = 0; i < 3000; i++) B.fx.update(1e-3, B.s, refs, cam); parImage = Math.min(parImage, (process.memoryUsage().heapUsed - a) / 3000); }
   assert.ok(parImage < 1200, `${Math.round(parImage)} octets par image`);
+  const T = banc(); T.refs.hero = mangeur(T.s); T.s.hero.repas = { t: 3 }; for (let i = 0; i < 2000; i++) T.fx.update(DT, T.s, T.refs, cam); parImage = Infinity;
+  for (let k = 0; k < 4 && parImage >= 1200; k++) { gc(); const a = process.memoryUsage().heapUsed; for (let i = 0; i < 3000; i++) T.fx.update(DT, T.s, T.refs, cam); parImage = Math.min(parImage, (process.memoryUsage().heapUsed - a) / 3000); }
+  assert.ok(parImage < 1200, `le repas : ${Math.round(parImage)} octets par image`);
 });

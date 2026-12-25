@@ -7,7 +7,8 @@ import { SOLEIL } from '../scene.js';
 import { blendOpts, hache } from './commun.js';
 
 const PLACE = 11000;               // sommets au plus dans une image
-const MAT = 0, GLACE = 1, VIF = 2; // matières : au soleil, translucide, qui luit tout seul
+const MAT = 0, GLACE = 1, VIF = 2, // matières : au soleil, translucide, qui luit tout seul
+  TENU = 3, TRAIT = 4;             // ce qu'un personnage a en main : au soleil, et son contour ; à sa vraie profondeur, les doigts passent devant
 
 // ───────────────────────── Modèles ─────────────────────────
 
@@ -60,6 +61,25 @@ function cristal(P, x, z, h, r, penche, tour, a = 0.92) {
   const col = (_, y) => (y < h * 0.12 ? 0x5fb0de : y < h * 0.70 ? 0xa9defa : 0xf2fbff);
   P.forme(g, col, { pos: [x, 0, z], rot, a, mat: GLACE }).forme(t, col, { pos: [x, 0, z], rot, a, mat: GLACE });
 }
+/** Un petit pain long, fendu trois fois, qui se mord du côté +z. reste : 0 à 1, combien il en reste. */
+const LONG = 0.092;
+function miche(reste) {
+  const P = new Pate(), g = new THREE.SphereGeometry(1, 10, 8).rotateX(Math.PI / 2).toNonIndexed(), A = g.attributes.position, coupe = reste < 1 ? LONG * (reste * 1.62 - 0.78) : 9, v = [0, 1, 2].map(() => new THREE.Vector3()), n = new THREE.Vector3(), u = new THREE.Vector3();
+  const pousse = (pts, h, mat) => { for (const p of pts) { P.p.push(p.x, p.y, p.z); P.c.push(((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255, 1); P.m.push(mat); } };
+  for (let i = 0; i < A.count; i += 3) {
+    let mie = 0;
+    v.forEach((p, k) => { p.fromBufferAttribute(A, i + k); p.set(p.x * 0.041, p.y * (p.y > 0 ? 0.038 : 0.029), p.z * LONG); if (p.z > coupe) { p.z = coupe + 0.012 * (hache(Math.round(p.x * 900), Math.round(p.y * 900)) - 0.6) - 0.02 * Math.exp(-((p.x * p.x + p.y * p.y) * 1800)); mie++; } });
+    if (n.crossVectors(u.subVectors(v[1], v[0]), v[2].clone().sub(v[0])).lengthSq() < 1e-14) continue;
+    const m = (v[0].y + v[1].y + v[2].y) / 3;
+    pousse(v, mie === 3 ? 0xffedc2 : m < -0.010 ? 0x9a5a22 : m > 0.022 ? 0xdba055 : 0xbe7c38, TENU);
+    pousse([v[0], v[2], v[1]].map((p) => p.clone().addScaledVector(u.set(p.x, p.y, p.z * 0.3).normalize(), 0.006)), 0x2a1710, TRAIT);
+  }
+  for (const z of [-0.046, 0, 0.046]) if (z + 0.02 < coupe) {                                                     // les fentes : la mie claire sous la croûte
+    const y = (x, w) => 0.038 * Math.sqrt(Math.max(0, 1 - (x / 0.041) ** 2 - (w / LONG) ** 2)) + 0.0022, X = [-0.027, -0.014, 0, 0.014, 0.027], bord = (x, d) => { const w = z + x * 0.44 + d * (1 - (x / 0.036) ** 2); return [x, y(x, w), w]; };
+    for (let i = 0; i < 4; i++) P.feuille([bord(X[i], -0.009), bord(X[i + 1], -0.009), bord(X[i + 1], 0.009), bord(X[i], 0.009)], 0xfff0c4, TENU);
+  }
+  return P;
+}
 function modeles() {
   const M = {};
   M.fleche = fleche({});
@@ -101,6 +121,7 @@ function modeles() {
   M.tombeau = new Pate().forme(bloc, (x, y) => (y < 0.25 ? 0x3d8fd2 : 0x74c2f4), { a: 0.58, mat: GLACE }).forme(haut, 0xd2f0ff, { a: 0.80, mat: GLACE });
   for (let i = 0; i < 6; i++) { const a = i * 1.05 + 0.2; cristal(M.tombeau, Math.cos(a) * 0.50, Math.sin(a) * 0.50, 0.26 + hache(i, 5) * 0.30, 0.10, 0.34, a + 1.57, 0.85); }
   // une plaque du Mur d'acier : un écu debout, le milieu à l'origine
+  for (let i = 4; i > 0; i--) M[`miche${i}`] = miche(i / 4);                                                      // le pain du repas, entier, puis après chaque bouchée
   const bord2 = [[0, -0.52], [0.27, -0.22], [0.33, 0.16], [0.30, 0.44], [0, 0.52], [-0.30, 0.44], [-0.33, 0.16], [-0.27, -0.22]], ecu = (k, z) => bord2.map(([x, y]) => [x * k, y * k, z - (x * x * 0.7) * k]);
   M.plaque = new Pate().feuille([[0, 0, 0.01], ...ecu(1, 0), ecu(1, 0)[0]], 0x59677a, VIF, 0.62).feuille([[0, 0, 0.05], ...ecu(0.84, 0.03), ecu(0.84, 0.03)[0]], 0xa9bccb, MAT, 0.66);
   for (let i = 0; i < 8; i++) { const a = ecu(1, 0.03)[i], b = ecu(1, 0.03)[(i + 1) % 8], c = ecu(0.88, 0.05)[(i + 1) % 8], d = ecu(0.88, 0.05)[i]; M.plaque.feuille([a, b, c, d], 0xf4fbff, VIF, 0.95); }
@@ -116,7 +137,7 @@ const VERT = /* glsl */`
   attribute vec4 aCol; attribute float aMat; varying vec3 vN, vW; varying vec4 vC; varying float vM;
   void main() {
     vN = normal; vC = aCol; vM = aMat; vW = position;
-    vec4 mv = viewMatrix * vec4(position, 1.0); mv.xyz *= 1.0 - 0.06 / max(1.0, length(mv.xyz));
+    vec4 mv = viewMatrix * vec4(position, 1.0); if (aMat < 2.5) mv.xyz *= 1.0 - 0.06 / max(1.0, length(mv.xyz));
     gl_Position = projectionMatrix * mv;
   }`;
 const FRAG = /* glsl */`
@@ -124,7 +145,7 @@ const FRAG = /* glsl */`
   void main() {
     vec3 n = normalize(vN), c = vC.rgb; float a = vC.a;
     float l = smoothstep(-0.05, 0.22, dot(n, uSoleil));
-    if (vM < 0.5) c *= mix(vec3(0.56, 0.58, 0.74), vec3(1.08, 1.05, 0.98), l);
+    if (vM < 0.5 || abs(vM - 3.0) < 0.5) c *= mix(vec3(0.56, 0.58, 0.74), vec3(1.08, 1.05, 0.98), l);
     else if (vM < 1.5) {                                  // glace : bords clairs, cœur transparent
       float fr = 1.0 - abs(dot(n, normalize(cameraPosition - vW)));
       c = mix(c * mix(vec3(0.72, 0.82, 0.95), vec3(1.06), l), vec3(0.97, 1.0, 1.0), smoothstep(0.45, 0.95, fr) * 0.75);
@@ -148,23 +169,28 @@ export function createObjets(scene) {
   let n = 0;
   const e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), v = new THREE.Vector3(), s3 = new THREE.Vector3();
 
+  /** Recopie un modèle à la place que dit m4. */
+  function ecrit(g, sx, sy, sz, a, eclair) {
+    const N = g.sommets; if (n + N > PLACE) return;
+    const E = m4.elements, a0 = E[0], a1 = E[1], a2 = E[2], b0 = E[4], b1 = E[5], b2 = E[6], c0 = E[8], c1 = E[9], c2 = E[10], P = g.p, Q = g.n, K = g.c, R = g.m, ix = 1 / (sx * sx || 1), iy = 1 / (sy * sy || 1), iz = 1 / (sz * sz || 1);
+    for (let i = 0, o = n * 3, w = n * 4; i < N; i++, o += 3, w += 4) {
+      const k = i * 3, px = P[k], py = P[k + 1], pz = P[k + 2], nx = Q[k] * ix, ny = Q[k + 1] * iy, nz = Q[k + 2] * iz;
+      pos[o] = a0 * px + b0 * py + c0 * pz + E[12]; pos[o + 1] = a1 * px + b1 * py + c1 * pz + E[13]; pos[o + 2] = a2 * px + b2 * py + c2 * pz + E[14];
+      nor[o] = a0 * nx + b0 * ny + c0 * nz; nor[o + 1] = a1 * nx + b1 * ny + c1 * nz; nor[o + 2] = a2 * nx + b2 * ny + c2 * nz;
+      col[w] = K[i * 4] + (1 - K[i * 4]) * eclair; col[w + 1] = K[i * 4 + 1] + (1 - K[i * 4 + 1]) * eclair; col[w + 2] = K[i * 4 + 2] + (1 - K[i * 4 + 2]) * eclair; col[w + 3] = K[i * 4 + 3] * a;
+      mat1[n + i] = R[i];
+    }
+    n += N;
+  }
+
   return {
     mesh, modeles: M, get sommets() { return n; },
     /** Pose un objet pour cette image. yaw : là où il regarde ; tangage : + vers le bas ; roulis autour de son axe. eclair : 0 à 1, vers le blanc. */
     pose(nom, x, y, z, yaw = 0, tangage = 0, roulis = 0, sx = 1, sy = sx, sz = sx, a = 1, eclair = 0) {
-      const g = M[nom], N = g.sommets;
-      if (n + N > PLACE) return;
-      e.set(tangage, yaw, roulis); m4.compose(v.set(x, y, z), q.setFromEuler(e), s3.set(sx, sy, sz));
-      const E = m4.elements, a0 = E[0], a1 = E[1], a2 = E[2], b0 = E[4], b1 = E[5], b2 = E[6], c0 = E[8], c1 = E[9], c2 = E[10], P = g.p, Q = g.n, K = g.c, R = g.m, ix = 1 / (sx * sx || 1), iy = 1 / (sy * sy || 1), iz = 1 / (sz * sz || 1);
-      for (let i = 0, o = n * 3, w = n * 4; i < N; i++, o += 3, w += 4) {
-        const k = i * 3, px = P[k], py = P[k + 1], pz = P[k + 2], nx = Q[k] * ix, ny = Q[k + 1] * iy, nz = Q[k + 2] * iz;
-        pos[o] = a0 * px + b0 * py + c0 * pz + x; pos[o + 1] = a1 * px + b1 * py + c1 * pz + y; pos[o + 2] = a2 * px + b2 * py + c2 * pz + z;
-        nor[o] = a0 * nx + b0 * ny + c0 * nz; nor[o + 1] = a1 * nx + b1 * ny + c1 * nz; nor[o + 2] = a2 * nx + b2 * ny + c2 * nz;
-        col[w] = K[i * 4] + (1 - K[i * 4]) * eclair; col[w + 1] = K[i * 4 + 1] + (1 - K[i * 4 + 1]) * eclair; col[w + 2] = K[i * 4 + 2] + (1 - K[i * 4 + 2]) * eclair; col[w + 3] = K[i * 4 + 3] * a;
-        mat1[n + i] = R[i];
-      }
-      n += N;
+      e.set(tangage, yaw, roulis); m4.compose(v.set(x, y, z), q.setFromEuler(e), s3.set(sx, sy, sz)); ecrit(M[nom], sx, sy, sz, a, eclair);
     },
+    /** La même chose, à la place exacte d'une matrice sans échelle (une main). */
+    tenu(nom, matrice, s = 1) { m4.copy(matrice).scale(s3.setScalar(s)); ecrit(M[nom], s, s, s, 1, 0); },
     /** Une seule fois par image, quand tout est posé. */
     envoie() {
       mesh.visible = n > 0;

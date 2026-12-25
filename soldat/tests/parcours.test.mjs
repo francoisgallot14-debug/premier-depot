@@ -7,7 +7,7 @@ import * as R from '../src/core/index.js';
 import { hurtMob } from '../src/core/mobs.js';
 import { hurtHero } from '../src/core/heros.js';
 import { BUTIN, SAC } from '../src/core/data.js';
-import { navDe } from './histoire.mjs';
+import { joueZone, navDe } from './histoire.mjs';
 import { JOUEUR, MALADROIT, mesure } from './balance.mjs';
 
 const { ZONES, QUETES, ORDRE_QUETES } = R;
@@ -549,6 +549,24 @@ describe('aller trop loin, trop tôt', () => {
   test('aucune quête ni aucune porte ne demande un niveau', () => {
     for (const id of ORDRE_QUETES) { const faites = avant(id), s = partie({ zone: 'foret', quetes: { faites } }); assert.ok(R.disponible(s, id), id); }
   });
+});
+
+describe('avoir de quoi manger', () => {
+  // la vie ne remonte pas seule : le pire joueur (il n'évite aucune attaque annoncée, et mange trop tôt) ne doit jamais rester longtemps blessé sans rien à manger
+  // la graine 3 du soldat est la plus dure de celles qu'on a mesurées ; le dernier ne parle pas une seule fois au marchand
+  // (pour situer : si les monstres ne laissaient rien et qu'un repas coûtait 200 pièces, il passerait 15 % de son temps à sec)
+  for (const [classe, spe, graine, sansMarchand] of [['soldat', 'lame', 3], ['mage', 'givre', 1], ['soldat', 'lame', 1, true]]) {
+    test(`un débutant dans la première zone, ${classe}${sansMarchand ? ' qui n’achète et ne vend rien' : ''} : jamais à sec bien longtemps, et l’histoire se finit`, () => {
+      const r = joueZone('foret', { classe, spe, graine, joueur: 'debutant', annexes: 'moitie', sansMarchand }), v = r.vivres.foret, dit = JSON.stringify(v);
+      assert.ok(v.manges >= 3, `il a eu besoin de manger : ${dit}`);
+      assert.ok(v.secMax < 150, `${Math.round(v.secMax)} s de suite blessé, sans rien à manger : ${dit}`);
+      assert.ok(v.secT < v.temps * 0.1, `${Math.round(v.secT)} s en tout, sur ${Math.round(v.temps)} : ${dit}`);
+      assert.ok(r.morts <= 5, `${r.morts} morts : ${dit}`);
+      if (sansMarchand) return;
+      assert.ok(v.pauvre <= 1, `ni repas ni pièces : ${dit}`);
+      assert.ok(v.restantes >= v.gagnees * 0.1 && v.repas >= 2, `il lui reste une part de ses pièces, et de quoi manger pour la suite : ${dit}`);
+    });
+  }
 });
 
 describe('la fin de l’histoire', () => {

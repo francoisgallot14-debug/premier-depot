@@ -1,6 +1,6 @@
 // Le combat et les deux pouces, avec les vraies règles et un décor peint. tests/touch.test.mjs s'en sert.
 // Les écrans du monde (dialogue, journal, carte, talents…) sont dans demo/interface-monde.js.
-import { createGame, update, selectTarget, basculeAttaque, castSpell, revive } from '../src/core/index.js';
+import { createGame, update, selectTarget, basculeAttaque, castSpell, revive, mange } from '../src/core/index.js';
 import { createUi } from '../src/ui/ui.js';
 import { createTouch } from '../src/ui/touch.js';
 import { peint } from './interface-decor.js';
@@ -20,6 +20,8 @@ const ui = createUi(root, {
   onRevive: () => revive(state),
   onRestart: () => { state = neuve(); },
   onAttaque: () => { const r = basculeAttaque(state); journal.push({ t: 'attaque', ok: r.ok, on: state.hero.attaque }); return r; },
+  onMange: () => { const r = mange(state); journal.push({ t: 'mange', ok: r.ok }); return r; },
+  onSac: () => journal.push({ t: 'sac' }),
   onReleaseTarget: () => selectTarget(state, null),
 });
 touch = createTouch(canvas, {
@@ -37,7 +39,7 @@ touch = createTouch(canvas, {
   onMenu: ui.toggleMenu,
   onAction: ui.interact,
   onPageKey: ui.openPage,
-  onAttackKey: ui.pressAttack, onViewKey: ui.nextView,
+  onAttackKey: ui.pressAttack, onEatKey: ui.pressEat, onViewKey: ui.nextView,
 });
 
 peint(canvas);

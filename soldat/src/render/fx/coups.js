@@ -98,6 +98,7 @@ export function creeCoups(K, dome) {
     fin(x, y, z) { K.dust(x, y + 0.2, z, 7, 1.2, 0.5, C.fumee); K.motes(x, y, z, 7, C.creme); },
     bleme(x, y, z, k) { K.motes(x, y + 0.2, z, 7 * k, C.blafard, 0.55 * k, 2.6); K.volute(x, y + 0.2, z, 3, 0.4 * k, 0.4, C.brume, 0.55, 1.1); },   // le Blême quitte la bête
     echo(x, y, z, k) { K.anneau(x, y + k, z, 1.5, C.creme, 0.5); },
+    repas(x, y, z) { K.nombre('repas', '+1', x, y + 0.95, z, cote(0, 1, 0)); K.motes(x, y + 0.2, z, 4, C.croute, 0.35, 1.8); },                        // il avait de quoi manger
     os(x, y, z) { K.volute(x, y + 0.2, z, 4, 0.5, 0.42, C.brume, 0.7); },
   };
 

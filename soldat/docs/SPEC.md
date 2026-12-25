@@ -105,7 +105,10 @@ Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), 
   Trois états, lisibles sans lire (`data-etat`) : `eteint` (émail brun), `frappe` (rouge, halo, anneau = attente avant le prochain coup), et allumé mais empêché : `loin` (chevrons vers l'avant) ou `tourne` (flèche du côté où tourner).
   Refus (`sans_cible`, `ami`) : courte phrase, comme pour les sorts.
 - **Bouton « Cible suivante »**, plus petit, à côté (au-dessus en portrait). Pastille « Pas en face » sous la barre de vie de la cible.
-- **La vue** : petit œil sous le menu, qui passe à la suivante et dit son nom ; aussi dans la Pause. Les noms viennent de `VUES` (camera.js), le choix est gardé avec les réglages de caméra.
+- **Le sac et la carte** : deux boutons ronds près du menu (dessous en portrait ; en paysage, la carte à côté et le sac dessous). Le point rouge d'un objet nouveau est sur le sac.
+- **Bouton Manger**, près du pouce gauche : là seulement quand il reste moins de 90 % de la vie, hors combat (ou pendant le repas : un anneau vert dit ce qu'il en reste). Son chiffre : les repas qu'on a ; à 0 il est gris et rouge.
+- **La vue** : dans la Pause (ou V, qui passe à la suivante et dit son nom). Les noms viennent de `VUES` (camera.js), le choix est gardé avec les réglages de caméra. Au départ : « Du ciel ».
+- **Le marchand** (un par refuge) : « Vendre » ouvre le sac avec le prix de chaque objet (on coche, le bouton dit la somme ; un objet rare ou meilleur demande un second appui), « Acheter à manger » en vend un ou cinq.
 - **Barre de 6 sorts en bas de l'écran** (ceux qu'on n'a pas encore montrent leur niveau), au milieu entre les deux joysticks en paysage, sur toute la largeur en portrait. Boutons ≥ 54 px (52 px sur les écrans étroits),
   recharge en balayage circulaire + secondes, bouton grisé quand le sort ne peut pas partir, durée restante pour Tourbillon et Bouclier,
   courte phrase au-dessus de la barre si le sort est refusé (`reason`). Réaction visuelle **au toucher** (pointerdown), pas au relâchement.
@@ -117,10 +120,10 @@ Les `update` des personnages placent le groupe eux-mêmes (`x, map.height(x,z), 
 - Personne choisie : un cadre vert prend la place de celui de l'ennemi (portrait, nom, métier, distance ou « Parle-lui ») ; le toucher de près ouvre la conversation.
 - Anneau au sol : rouge orangé sous un ennemi, discret tant qu'Attaque est éteint, vif quand il est allumé ; vert doux sous une personne.
 - Démarrage : le titre, « Commencer » ou la liste des personnages. Des aides courtes, une à la fois, qui disparaissent une fois le geste fait ; un personnage déjà avancé n'en a plus (sauf celle du bouton Attaque, une fois).
-- En haut à droite : boussole, menu (sac, journal, carte, talents, pause ; un point rouge quand quelque chose attend). Chaque écran arrête le jeu.
+- En haut à droite : boussole, carte, menu et sac ; dans le menu : journal, talents, pause (un point rouge quand quelque chose attend). Chaque écran arrête le jeu.
 - Mort : écran sobre et bouton « Se relever ». Pause : qualité (Auto / Économie / Belle), vue, plein écran, copier sa partie, écran titre.
 - Image perdue (mémoire reprise par le téléphone) : message, puis bouton « Recharger » après 4 s si elle ne revient pas.
-- Clavier pour essayer sur ordi : ZQSD/WASD pour bouger, flèches pour regarder, 1-6, espace (Attaque), Tab, V (vue), souris.
+- Clavier pour essayer sur ordi : ZQSD/WASD pour bouger, flèches pour regarder, 1-6, espace (Attaque), F (manger), E (action), I (sac), M (carte), Tab, V (vue), souris.
 - Textes en français simple, typographie soignée (espaces insécables, apostrophes ’).
 
 ## Performance (téléphone moyen, objectif 60 images/s)

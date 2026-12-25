@@ -1,6 +1,7 @@
 // Ce qu'on voit SUR les personnages : brûlé, empoisonné, gelé, immobilisé, étourdi, marqué, déséquilibré ;
 // et ce que prépare le tien : la boule de feu qui grossit au bout du bâton, l'arc qui se tend, le Mur d'acier.
-import { FLAMME, BULLE, ETOILE, MARQUE, MOTE, ECLAT, TRAIT, SPARK, LINE, VROT, ASP } from './particules.js';
+import { Matrix4 } from 'three';
+import { FLAMME, BULLE, ETOILE, MARQUE, MOTE, ECLAT, TRAIT, SPARK, LINE, CROIX, DROP, ROT, VROT, ASP } from './particules.js';
 import { AMI } from './marques.js';
 import { VAGUE } from './colonnes.js';
 import { VIE } from './kit.js';
@@ -8,6 +9,8 @@ import { C, corpsDe, sommetDe, largeurDe, hache, sin, cos, min, max, PI, TOUR, h
 
 const VISEE = -7;                  // le numéro de l'anneau du Perce-cœur
 const LOIN = 32;                    // au-delà, on ne dessine pas les états (m)
+/** Le pain, selon ce qu'il en reste (objets.js). */
+const MICHES = ['', 'miche1', 'miche2', 'miche3', 'miche4'];
 /** Ralentis qui viennent du froid : ils laissent du givre aux pattes. */
 const FROIDS = new Set(['eclat_givre', 'tombeau_glace', 'onde_froide']);
 
@@ -15,6 +18,7 @@ export function creeEtats(K) {
   const { parts, objets, marques, rr } = K, { P, add, vel, sprite } = parts;
   // depuis quand chaque monstre porte chaque chose : pour que tout apparaisse d'un coup sec, pas en fondu
   const suivis = Array.from({ length: 40 }, () => ({ id: 0, vu: 0, glace: 0, gel: 0, marque: 0, seme: 0 }));
+  const pain = new Matrix4(); let mangeT = 0, painN = 0;
   let image = 0, incT = 0, murA = 0, murFlash = 0, murT = 0;
 
   function suivi(id) {
@@ -105,6 +109,28 @@ export function creeEtats(K) {
     }
   }
 
+  let tourne = 0;                                  // chacune part d'un autre côté que la précédente
+  /** Une petite croix verte qui monte en se balançant. De loin elle est plus grande : elle se lit aussi vue du ciel. */
+  function croix(h, y, r, monte) {
+    const a = tourne += 2.4 + rr(-0.35, 0.35), g = borne(K.recul / 9, 0.5, 2.1), o = add(CROIX, h.x + sin(a) * r, y + rr(0.35, 0.8), h.z + cos(a) * r, 0.074 * g, 0.062 * g, rr(1.1, 1.5), C.soin);
+    vel(o, sin(a) * 0.12, monte * rr(0.8, 1.15), cos(a) * 0.12, 0, 0.5); P[o + ROT] = 0;
+  }
+  /** Le repas : le pain dans la main, des miettes à chaque bouchée, et ce signe doux qu'il se soigne. */
+  function repas(dt, h) {
+    const hero = K.refs?.hero, k = hero?.pain ? hero.pain(pain) : 0, n = Math.ceil(k * 4);
+    if (n) objets.tenu(MICHES[n], pain);
+    if (n < painN && h.repas) {                    // une bouchée : quelques miettes, un rond doux au sol, deux croix de plus
+      const E = pain.elements, y = K.pied(h.x, h.z);
+      for (let i = 0; i < 4; i++) { const o = add(DROP, E[12], E[13] + 0.05, E[14], rr(0.008, 0.014), 0.008, 0.6, i % 2 ? C.croute : C.creme); vel(o, rr(-0.5, 0.5), rr(0, 0.7), rr(-0.5, 0.5), 7, 0.5); P[o + VROT] = 0; }
+      K.rond(h.x, h.z, 1.05, C.soin, 0.7, 0.5); croix(h, y, 0.42, 0.9); croix(h, y, 0.34, 1.05);
+    }
+    painN = n;
+    if (!h.repas) { mangeT = 0; return; }
+    if (h.repas.t > 0.36 && h.repas.t - dt <= 0.36) K.dust(h.x - sin(h.yaw) * 0.1, K.pied(h.x, h.z), h.z - cos(h.yaw) * 0.1, 2, 0.6, 0.13);      // le genou touche terre
+    mangeT += dt; const pas = K.eco ? 0.55 : 0.38;
+    if (h.repas.t > 0.6) while (mangeT > pas) { mangeT -= pas; croix(h, K.pied(h.x, h.z), rr(0.26, 0.5), 0.8); } else mangeT = min(mangeT, pas);
+  }
+
   /** Le Mur d'acier : des plaques qui tournent autour de lui. */
   function mur(dt, state) {
     const h = state.hero;
@@ -146,6 +172,7 @@ export function creeEtats(K) {
           if (e.target === 'hero' && h.mur) { murFlash = 1; const w = e.fromId != null ? K.monstre(state, e.fromId) : null, a = w ? Math.atan2(w.x - h.x, w.z - h.z) : 0; K.sparks(h.x + sin(a) * 1.2, K.pied(h.x, h.z) + 1, h.z + cos(a) * 1.2, 7, 5, 0.06, C.acier, sin(a) * 0.6, cos(a) * 0.6); }
           break;
         case 'flammeche': { const f = K.foyer(state); K.eclat(f.x, f.y, f.z, 0.55, C.feuVif, 0.3); K.sparks(f.x, f.y, f.z, 6, 3, 0.05, C.feuVif); break; }
+        case 'repas_fin': if (e.fini) { const y = K.pied(h.x, h.z); K.rond(h.x, h.z, 1.25, C.soin, 0.6, 0.6); for (let i = K.combien(4); i > 0; i--) croix(h, y, 0.5, 1.5); } break;
         case 'incante_fin': if (!e.ok) { const f = K.foyer(state); K.volute(f.x, f.y, f.z, 3, 0.1, 0.26, C.fumee, 0.6); } break;
         default:
       }
@@ -164,8 +191,9 @@ export function creeEtats(K) {
       if (h.alive && h.effets) etats(h, -1, K.pied(h.x, h.z), 1.72, 0.85, 0, dt);
       if (h.flammeche && h.alive && !h.incante) { const f = K.foyer(state); sprite(FLAMME, f.x, f.y + 0.1, f.z, 0.13, C.feuVif, 1, ((K.t * 2.2) % 1) * 0.4, 0, 1.6, 0.4); }
       incantation(dt, state);
+      repas(dt, h);
       mur(dt, state);
     },
-    clear() { for (const s of suivis) { s.id = 0; s.vu = 0; } murA = murFlash = 0; incT = 0; },
+    clear() { for (const s of suivis) { s.id = 0; s.vu = 0; } murA = murFlash = 0; incT = mangeT = painN = 0; },
   };
 }

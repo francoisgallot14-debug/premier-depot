@@ -132,7 +132,7 @@ export default async function aventure(o, { classe, genre, nom }) {
   assert.ok(await ev(() => __jeu.state.sac.length) >= 2, 'le butin est dans le sac');
   await jusque((s) => !s.hero.inCombat, 12, 'fin du combat');
   const torse = () => ev(() => __jeu.state.equipement.torse?.base ?? null), avant = await torse();
-  const tiroir = async (id) => { await appuie('.btn-menu'); await attends(300); await appuie(`.tiroir [data-id="${id}"]`); await attends(500); };
+  const tiroir = async (id) => { if (id === 'sac' || id === 'carte') { await appuie(`.btn-${id}`); await attends(500); return; } await appuie('.btn-menu'); await attends(300); await appuie(`.tiroir [data-id="${id}"]`); await attends(500); };
   await tiroir('sac'); await avance(0.6); await attends(900); await avance(0.2);
   await capture('sac');
   await appuie('.pe-fiche .p-poche');                       // le plus récent d'abord

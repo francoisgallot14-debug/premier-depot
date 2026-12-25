@@ -70,7 +70,7 @@ Tous les chiffres sont dans `src/core/data.js` et `src/core/classes.js`.
 
 ## Choix faits en attendant ton avis
 - Si un loup te mord et que tu n'as pas de cible, il devient ta cible. Quand ta cible meurt, tu passes au loup suivant qui t'attaque.
-- Les PV remontent hors combat. À 0 PV, on se relève au refuge, sans rien perdre.
+- Les PV ne remontent pas seuls : hors combat, on s'arrête et on mange un repas (60 % de la vie en 8 s), trouvé sur les monstres ou acheté au refuge. À 0 PV, on se relève au refuge, sans rien perdre.
 - Les monstres reviennent après un moment, jamais sous tes yeux.
 - Rien ne presse : pas de compte à rebours, pas de récompense du jour, pas de monnaie.
 

@@ -6,8 +6,8 @@ import * as THREE from 'three';
 import { blendOpts, GLSL, lotInstances } from './commun.js';
 
 export const PUFF = 0, SPARK = 1, STAR = 2, RING = 3, SOL = 4, SLASH = 5, DROP = 6, LEAF = 7, BITE = 8, MOTE = 9, LINE = 10,
-  FLAMME = 11, CRISTAL = 12, FLOCON = 13, TRAIT = 14, COMETE = 15, POINTE = 16, BULLE = 17, ETOILE = 18, ECLAT = 19, MARQUE = 20, CRANE = 21;
-const DEVANT = [0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]; // 1 = dessiné par-dessus la poussière
+  FLAMME = 11, CRISTAL = 12, FLOCON = 13, TRAIT = 14, COMETE = 15, POINTE = 16, BULLE = 17, ETOILE = 18, ECLAT = 19, MARQUE = 20, CRANE = 21, CROIX = 22;
+const DEVANT = [0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]; // 1 = dessiné par-dessus la poussière
 const MAX = 300, MAX_SPRITES = 170;
 // champs d'une particule dans le grand tableau
 export const X = 0, Y = 1, Z = 2, VX = 3, VY = 4, VZ = 5, S0 = 6, S1 = 7, ROT = 8, VROT = 9, LIFE = 10, AGE = 11,
@@ -194,6 +194,12 @@ const PARTICLE_FRAG = /* glsl */`
       a = max(bord(d, px), 0.75 * bord(d - 0.10, px));
       c = mix(vec3(0.20, 0.04, 0.03), c, bord(d, px));
       c = mix(c, vec3(1.0, 0.95, 0.8), bord(max(tri + 0.16, -p.y - 0.2), px));
+    } else if (k == 22) {                            // petite croix ronde : il se soigne
+      float g = max(0.02, smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.60, 1.0, t))); vec2 q = abs(p) / g; px /= g;
+      float d = min(max(q.x - 0.24, q.y - 0.72), max(q.y - 0.24, q.x - 0.72));
+      a = bord(d - 0.15, px) * smoothstep(0.02, 0.3, g);
+      c = mix(c * vec3(0.10, 0.27, 0.16), c, bord(d, px));
+      c = mix(c, vec3(0.96, 1.0, 0.86), 0.75 * bord(d + 0.13, px));
     } else {                                         // crâne : calotte, mâchoire, orbites qui luisent
       vec2 q = vec2(abs(p.x), p.y);
       float d = min(length(p - vec2(0.0, 0.18)) - 0.62, max(q.x - 0.34, abs(p.y + 0.48) - 0.26));

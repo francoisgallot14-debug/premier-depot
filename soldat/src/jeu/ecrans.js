@@ -1,6 +1,6 @@
 // Les écrans du personnage : titre, création, fiche, et le studio où il pose. L'interface de jeu (ui/ui.js) leur cède
 // la place avec ui.other(true). Ici, on ne fait que passer d'un écran à l'autre et ranger la partie.
-import { INTRO, ZONES, createGame, equiper, jeter, rangeEquipement, retirer, scoreGlobal } from '../core/index.js';
+import { INTRO, ZONES, createGame, equiper, jeter, marchandDe, rangeEquipement, retirer, scoreGlobal } from '../core/index.js';
 import { createHero } from '../render/hero.js';
 import { createStudio } from '../render/studio.js';
 import { createCreation } from '../ui/creation.js';
@@ -84,7 +84,7 @@ export function createEcrans(racine, jeu, { commence, sauve, tenueChangee, pret 
   const fait = (r) => { if (r?.ok !== false) { tenueChangee(); studio?.change({ perso: jeu.state.perso, equipement: jeu.state.equipement }); } return r; };
   const fiche = createFiche(racine, {
     ...vitrine,
-    lis() { const s = jeu.state, h = s.hero; return { perso: s.perso, classe: h.classe, niveau: h.niveau, xp: h.xp, xpMax: h.xpMax, equipement: s.equipement, sac: s.sac, score: scoreGlobal(s.equipement) }; },
+    lis() { const s = jeu.state, h = s.hero; return { perso: s.perso, classe: h.classe, niveau: h.niveau, xp: h.xp, xpMax: h.xpMax, equipement: s.equipement, sac: s.sac, score: scoreGlobal(s.equipement), pieces: s.pieces, repas: s.repas, marchand: marchandDe(s.zone) }; },
     image: (o) => jeu.vignettes.objet(o),
     surEquipe: (uid) => fait(equiper(jeu.state, uid)),
     surRetire: (e) => fait(retirer(jeu.state, e)),

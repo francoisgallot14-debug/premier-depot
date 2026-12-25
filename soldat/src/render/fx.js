@@ -6,7 +6,7 @@
 //   fx.setMap(map)                        en changeant de zone (vide aussi l'écran) · fx.setQuality('belle' | 'economie') · fx.clear() · fx.resize() · fx.dispose()
 //   refs = { hero }                       le héros de hero.js ; sans lui, les tirs partent de devant le personnage
 //
-// Où changer quoi : fx/tirs.js (ce qui vole), fx/zones.js (attaques annoncées, zones au sol), fx/etats.js (brûlé, gelé…, incantations),
+// Où changer quoi : fx/tirs.js (ce qui vole), fx/zones.js (attaques annoncées, zones au sol), fx/etats.js (brûlé, gelé…, incantations, repas),
 // fx/coups.js (impacts, chiffres), fx/moments.js (niveau, coffres, Veilleuse) ; les dessins sont dans fx/marques.js, particules.js, objets.js, colonnes.js.
 import * as THREE from 'three';
 import { SORTS, SOLDAT, LOUP } from '../core/data.js';
@@ -245,6 +245,7 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
       dt = Math.min(0.1, Math.max(1e-4, dt));
       if (refs) K.refs = refs;
       K.t += dt; K.dt = dt;
+      K.recul = Math.hypot(camera.position.x - state.hero.x, camera.position.y - K.pied(state.hero.x, state.hero.z), camera.position.z - state.hero.z);     // de loin, certains signes grandissent
       coups.update(dt);
       updateSword(dt, state, refs);
       updateWhirl(dt, state, camera);

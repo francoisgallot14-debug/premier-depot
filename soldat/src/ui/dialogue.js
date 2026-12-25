@@ -1,10 +1,12 @@
 // Parler à quelqu'un : une feuille au bas de l'écran, une réplique à la fois, puis on accepte, on rend ou on s'en va.
 // Le monde continue pendant ce temps : si on nous attaque, ui.js referme la feuille.
+// Une personne par refuge rachète aussi ce qu'il y a dans le sac (core/argent.js) : on coche, on voit la somme, on vend. Elle vend à manger.
 // Lit : dialogue(state, pnj) de core/monde.js (ce qu'il a à dire), puis core/quetes.js (textesDe, butsDe, recompenseDe, prendQuete, rendQuete).
 import * as icones from './icons.js';
 import { nb, propre, el, bouton, un, auToucher } from './menu.js';
 import { cadeaux, conseil } from './journal.js';
 import { effetsDits } from './effet.js';
+import { gainDe } from './annonces.js';
 
 /** Pose une image qui peut arriver plus tard (adresse, ou promesse d'adresse). */
 export function image(e, source) {
@@ -20,7 +22,7 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
   const fermer = bouton('rond parole-fermer', 'Au revoir', icones.iconeFermer());
   feuille.append(fermer);
   e.append(feuille);
-  let etat = null, pnj = '', ouvert = false, avance = null, principal = null;
+  let etat = null, pnj = '', ouvert = false, avance = null, principal = null, achete = false;
 
   auToucher(fermer, ferme);
   // toucher la feuille n'importe où passe à la réplique suivante
@@ -68,7 +70,7 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
     const { proposees, encours, pretes } = d, n = proposees.length + encours.length + pretes.length;
     // on nous attendait (un but de quête) : les répliques d'abord
     if (d.ecoute && d.repliques.length) { parle(d.repliques, () => { if (pretes.length || proposees.length) accueil({ ...d, repliques: [] }); else ferme(); }); return; }
-    if (n === 1 && !d.tableau) { if (pretes.length) rends(pretes[0]); else if (proposees.length) propose(proposees[0]); else rappelle(encours[0], d.repliques[0]); return; }
+    if (n === 1 && !d.tableau && !achete) { if (pretes.length) rends(pretes[0]); else if (proposees.length) propose(proposees[0]); else rappelle(encours[0], d.repliques[0]); return; }
     menu(d);
   }
   /** Après avoir rendu : s'il reste quelque chose de neuf à se dire, on continue ; sinon, au revoir. */
@@ -89,8 +91,97 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
     for (const id of pretes) ligne(id, 'prete', rends);
     for (const id of proposees) ligne(id, 'neuve', propose);
     for (const id of encours) ligne(id, 'encours', rappelle);
+    if (achete) {
+      const l = etat.sac.length;
+      const affaire = (mot, dessin, sous, f) => {
+        const b = bouton('choix-quete vendre', mot, `<i>${icones.icone(dessin)}</i><span><b>${mot}</b><small>${sous}</small></span>`);
+        auToucher(b, () => f());
+        boite.append(b);
+      };
+      affaire('Vendre', 'pieces', l ? `${l}${nb}objet${l > 1 ? 's' : ''} dans ton sac` : 'Ton sac est vide', etal);
+      affaire('Acheter à manger', 'repas', `${pieces(R.prixRepas(etat.zone))} le repas, tu en as ${etat.repas}`, cuisine);
+    }
     if (!boite.children.length) boite.remove();
     action('Au revoir', ferme);
+  }
+
+  // ───────── Vendre ─────────
+  const nombre = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, nb), pieces = (n) => `${nombre(n)}${nb}pièce${n > 1 ? 's' : ''}`;
+  /** Un objet qu'on regretterait : mieux que ce qu'on porte, ou rare. Il ne part pas sans une question. */
+  const precieux = (o) => gainDe(R, etat, o) > 0 || o.rarete === 'rare' || o.rarete === 'legendaire';
+  /** Le haut des deux pages : ce qu'il dit, et ce qu'on a en poche. `ecart` : ce qui vient d'y entrer ou d'en sortir. */
+  const comptoir = (mot, ecart) => `<div class="etal-tete"><p class="replique">${propre(mot)}</p><p class="bourse" role="status" aria-label="Tu as ${pieces(etat.pieces)}"><i>${icones.icone('pieces')}</i><b>${nombre(etat.pieces)}</b>${ecart ? `<em class="${ecart < 0 ? 'moins' : ''}">${ecart < 0 ? '−' : '+'}${nombre(Math.abs(ecart))}</em>` : ''}</p></div>`;
+  /** La table : de quoi manger, un par un ou par cinq. `depense` : ce qu'on vient de payer. */
+  function cuisine(depense = 0) {
+    const prix = R.prixRepas(etat.zone), { max } = R.REPAS, [invite, merci] = R.PNJS[pnj].nourrit;
+    page(`${comptoir(depense ? merci : invite, -depense)}<div class="table"><i>${icones.icone('repas')}</i><p><b>${etat.repas}${nb}repas</b> sur ${max}<small>Un repas rend ${Math.round(R.REPAS.part * 100)}${nb}% de ta vie en ${R.REPAS.duree}${nb}secondes, à l’arrêt et hors combat.</small></p></div><p class="etal-mot" aria-live="polite"></p>`, 'vente');
+    const mot = un(corps, '.etal-mot');
+    if (etat.sac.length) action('Vendre', () => etal());
+    for (const n of [1, 5]) {
+      const manque = prix * n - etat.pieces, plein = etat.repas + n > max;
+      const b = action(`${n}${nb}repas${nb}: ${pieces(prix * n)}`, () => {
+        if (plein || manque > 0) { mot.innerHTML = `<strong>${plein ? `Tu ne peux pas en porter plus de ${max}.` : `Il te manque ${pieces(manque)}.`}</strong>`; return; }
+        const r = R.acheteRepas(etat, pnj, n);
+        if (!r.ok) { dit(r.reason || 'Ce n’est plus possible'); ferme(); return; }
+        cuisine(r.pieces);
+      }, 'plein');
+      b.setAttribute('aria-disabled', String(plein || manque > 0));
+    }
+  }
+  /** L'étal : le sac, avec le prix de chaque objet. On coche, le bouton dit la somme. `vendu` : ce qu'on vient de gagner. */
+  function etal(vendu = 0) {
+    const choisis = new Set(), sac = [...etat.sac].reverse(), [invite, merci] = R.PNJS[pnj].achete;
+    page(`${comptoir(vendu ? merci : sac.length ? invite : 'Ton sac est vide. Reviens quand il ne le sera plus.', vendu)}
+      <div class="etal"></div><p class="etal-mot" aria-live="polite"></p>`, 'vente');
+    const mot = un(corps, '.etal-mot'), grille = un(corps, '.etal');
+    if (!sac.length) { grille.remove(); mot.remove(); action('Au revoir', ferme); action('Acheter à manger', () => cuisine(), 'plein'); return; }
+    const cases = sac.map((o) => {
+      const base = R.baseDe(o), gain = gainDe(R, etat, o), prix = R.prixDe(o);
+      const c = bouton('etal-objet', `${R.nomObjet(o)}, ${R.RARETES[o.rarete].nom.toLowerCase()}, ${pieces(prix)}${gain ? `, mieux que le tien de ${gain}` : ''}`,
+        `<span class="etal-image">${icones.icone('sac')}</span>${gain ? '<u>▲</u>' : ''}<b>${nombre(prix)}</b><i class="etal-coche">${icones.icone('coche')}</i>`);
+      c.style.setProperty('--r', R.RARETES[o.rarete].couleur);
+      c.setAttribute('aria-pressed', 'false');
+      image(un(c, '.etal-image'), on.vignette?.(o));
+      auToucher(c, () => {
+        if (!choisis.delete(o.uid)) choisis.add(o.uid);
+        const porte = etat.equipement[base.emplacement], non = !R.peutPorter(etat.hero.classe, o);
+        mot.innerHTML = `<b>${propre(R.nomObjet(o))}</b>, score ${o.score}. ${non ? 'Pas pour ta classe.' : gain ? `<strong class="bon">Mieux que le tien de ${gain}.</strong>` : porte ? `Tu portes ${porte.score}.` : ''}`;
+        relit();
+      });
+      grille.append(c);
+      return c;
+    });
+    const moins = sac.filter((o) => !precieux(o));
+    const tout = moins.length > 1 && action('Cocher le moins bon', () => {
+      const deja = moins.every((o) => choisis.has(o.uid));
+      for (const o of moins) if (deja) choisis.delete(o.uid); else choisis.add(o.uid);
+      mot.textContent = deja ? '' : 'Tout ce qui ne vaut pas mieux que ce que tu portes. Rien de rare.';
+      relit();
+    });
+    if (!tout) action('Acheter à manger', () => cuisine());
+    let sur = false;
+    const vend = action('Vendre', () => {
+      if (!choisis.size) { mot.textContent = 'Touche les objets à vendre.'; return; }
+      const beaux = sac.filter((o) => choisis.has(o.uid) && precieux(o)).length;
+      if (beaux && !sur) {
+        sur = true;
+        mot.innerHTML = `<strong>${beaux > 1 ? `${beaux} objets cochés sont rares ou meilleurs que les tiens.` : `Un objet coché est rare ou meilleur que le tien.`}</strong>`;
+        un(vend, 'span').textContent = 'Vendre quand même';
+        return;
+      }
+      const r = R.vendre(etat, pnj, [...choisis]);
+      if (!r.ok) { dit(r.reason || 'Ce n’est plus possible'); ferme(); return; }
+      etal(r.pieces);                                    // et de là, on peut acheter à manger
+    }, 'plein');
+    function relit() {
+      sur = false;
+      cases.forEach((c, i) => { const la = choisis.has(sac[i].uid); c.classList.toggle('choisi', la); c.setAttribute('aria-pressed', String(la)); });
+      const somme = sac.reduce((s, o) => s + (choisis.has(o.uid) ? R.prixDe(o) : 0), 0);
+      un(vend, 'span').textContent = somme ? `Vendre${nb}: ${pieces(somme)}` : 'Vendre';
+      vend.setAttribute('aria-disabled', String(!somme));
+    }
+    mot.textContent = vendu ? '' : 'Touche les objets à vendre.';
+    relit();
   }
 
   const buts = (id) => `<ul class="buts">${R.butsDe(etat, id).map((b) => `<li class="${b.fait ? 'fait' : ''}"><i>${b.fait ? icones.icone('coche') : ''}</i><span>${propre(b.texte)}</span>${b.n > 1 ? `<b>${etat.quetes.encours[id] ? `${b.compte}/${b.n}` : b.n}</b>` : ''}</li>`).join('')}</ul>`;
@@ -152,7 +243,7 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
     get ouvert() { return ouvert; },
     /** @param {object} d ce que renvoie dialogue(state, pnj) du cœur : { pnj, nom, role, tableau, repliques, proposees, encours, pretes }, et `ecoute` si une quête nous envoyait l'écouter */
     ouvre(state, d) {
-      etat = state; pnj = d.pnj;
+      etat = state; pnj = d.pnj; achete = !!d.achete;
       e.dataset.genre = d.tableau ? 'tableau' : 'personne';
       installe(d.nom, d.role, d.tableau ? icones.icone('lire') : icones.portraitInconnu(), d.tableau ? null : on.portraitPnj?.(pnj));
       accueil(d);
@@ -160,6 +251,7 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
     /** Lire quelque chose : une page trouvée, une inscription. */
     lit({ titre, texte, page: n }) {
       e.dataset.genre = 'lecture';
+      achete = false;
       installe(titre, n ? 'D’une écriture serrée' : '', icones.icone(n ? 'journal' : 'lire'));
       page(`<p class="replique ecrit">${propre(texte)}</p>`);
       action('Fermer', ferme, 'plein');

@@ -20,6 +20,8 @@ export {
   EMPLACEMENTS, NOMS_EMPLACEMENTS, ENSEMBLES, OBJETS, baseDe, nomObjet, avecArticle, peutPorter, scoresDe, puissanceDe, scoreGlobal, rangeEquipement,
   equiper, retirer, jeter, comparer, butinProche, ramasser, tireObjet, donneObjet, nouvelObjet,
 } from './objets.js';
+export { prixDe, prixRepas, marchandDe, vendre, acheteRepas, rangePieces } from './argent.js';
+export { mange, empecheRepas, rangeRepas } from './repas.js';
 export { RACES, RUBRIQUES, personnageParDefaut, hasard, valide, nettoieNom, trouveChoix } from './perso.js';
 export * from './monde.js';
 export * from './quetes.js';

@@ -18,6 +18,8 @@ import { stepTirs, stepZones } from './sorts.js';
 import { creeMobs, goHome, retirePartis, separateMobs, stepMob } from './mobs.js';
 import { stepAnnonces } from './techniques.js';
 import { rangeGestes } from './gestes.js';
+import { rangePieces } from './argent.js';
+import { rangeRepas } from './repas.js';
 import { initMonde, stepMonde, surEvenementMonde } from './monde.js';
 
 export { angleDiff } from './outils.js';
@@ -32,7 +34,7 @@ const entier = (v, a, b, defaut) => (Number.isFinite(v) ? Math.max(a, Math.min(b
  * Crée une partie. Angles : yaw = 0 regarde vers +z ; avant = (sin yaw, cos yaw).
  * Reprendre une sauvegarde : createGame({ seed, ...charge(texte) }). Sans rien : un soldat de niveau 1 dans la forêt.
  * @param {{seed?: number, map?: object, zone?: string, classe?: string, spe?: string, niveau?: number, xp?: number, talents?: object,
- *   perso?: object, equipement?: object, sac?: object[], prochainUid?: number, graineButin?: number,
+ *   perso?: object, equipement?: object, sac?: object[], pieces?: number, repas?: number, vie?: number (0 à 1), prochainUid?: number, graineButin?: number,
  *   quetes?: object, gestes?: object, coffres?: string[], decouvertes?: string[], veilleuses?: string[]}} [opts]
  */
 export function createGame(opts = {}) {
@@ -56,6 +58,9 @@ export function createGame(opts = {}) {
     prochainMob: 1, prochainUidTir: 1,
     perso: valide(opts.perso),   // l'apparence choisie par le joueur (voir perso.js)
     ...rangeEquipement({ ...opts, classe }),    // equipement {tete, cou…}, sac [objets], prochainUid (voir objets.js)
+    pieces: rangePieces(opts.pieces),           // l'argent (voir argent.js)
+    repas: rangeRepas(opts.repas),              // de quoi manger (voir repas.js)
+    rngRepas: createRng((opts.graineButin ?? seed * 7349) + 211),
     butins: [],               // au sol : {id, x, z, objets, t (temps écoulé)}
     prochainButin: 1,
     // Tirages du butin, à part : ils ne changent pas les combats. Le jeu donne une graineButin neuve à chaque ouverture,
@@ -66,6 +71,7 @@ export function createGame(opts = {}) {
     events: [],
   };
   recalcule(state);
+  if (opts.vie > 0 && opts.vie < 1) state.hero.hp = Math.max(1, state.hero.maxHp * opts.vie);
   creeMobs(state, zone);
   initMonde(state, opts);
   return state;

@@ -105,12 +105,10 @@ export function poseMatieres(root) {
   root.style.setProperty('--cuir', m.cuir);
 }
 
-// ───────────────────────── Le tiroir : Sac, Journal, Carte, Talents, Pause ─────────────────────────
+// ───────────────────────── Le tiroir : Journal, Talents, Pause (le sac et la carte ont leur bouton à l'écran) ─────────────────────────
 /** Ce que le bouton du haut déplie. */
 export const TIROIR = [
-  { id: 'sac', nom: 'Sac' },
   { id: 'journal', nom: 'Journal' },
-  { id: 'carte', nom: 'Carte' },
   { id: 'talents', nom: 'Talents' },
   { id: 'pause', nom: 'Pause' },
 ];

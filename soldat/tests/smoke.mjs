@@ -22,6 +22,10 @@ export const PARTIES = {
   moments: ['moments', PAYSAGE, {}],
   gestes: ['gestes', PORTRAIT, {}],
   'gestes-paysage': ['gestes', PAYSAGE, {}],
+  vente: ['vente', PORTRAIT, {}],
+  'vente-paysage': ['vente', PAYSAGE, {}],
+  repas: ['repas', PORTRAIT, { classe: 'soldat' }],
+  'repas-paysage': ['repas', PAYSAGE, { classe: 'mage' }],
   solidite: ['solidite', { width: 360, height: 640 }, {}],        // un petit téléphone
 };
 

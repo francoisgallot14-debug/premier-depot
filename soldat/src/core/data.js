@@ -22,7 +22,6 @@ export const SOLDAT = {
   impact: 0.2,              // délai entre le début du geste et le coup qui touche
   dureeGeste: 0.5,
   finDeCombat: 5,           // secondes sans coup avant de sortir du combat
-  regen: 0.07,              // part des PV regagnée par seconde hors combat
 };
 
 /**
@@ -227,6 +226,22 @@ export const UTILE = 0.75;
 /** Le sac. */
 export const SAC = { places: 30 };
 
+/** L'argent. Un objet se vend son score × `parScore`, selon sa rareté ; `repas` : le prix d'un repas dans chaque zone ; `portee` : jusqu'où on peut conclure avec celui à qui l'on parle (m). */
+export const ARGENT = { parScore: { commun: 1, soigne: 2, rare: 5, legendaire: 12 }, repas: { foret: 15, marais: 90, cols: 200 }, max: 9999999, portee: 6 };
+
+/** Les repas : le seul moyen de regagner sa vie entre deux combats (voir repas.js). */
+export const REPAS = {
+  depart: 5, max: 20,       // ce qu'on a en commençant, ce qu'on peut porter
+  duree: 8, part: 0.6,      // un repas rend 60 % de la vie en 8 s
+  bouge: 0.15,              // joystick gauche poussé de plus que ça : on ne mange plus
+  // la chance qu'un monstre ait de quoi manger : du gibier, des champignons, ou la besace d'un brigand ; rien sur un mort
+  laisse: {
+    loup: 0.05, renard: 0.05, cerf: 0.25, brigand: 0.2, brigand_archer: 0.2, chef_brigand: 1, croc_gris: 1,
+    grenouille: 0.1, chauve_souris: 0.03, champignon: 0.12, roi_vesse: 1,
+    loup_blanc: 0.05, cerf_givre: 0.15, yeti: 0.2, garde_dechu: 0.1, tireur_dechu: 0.1,
+  },
+};
+
 /** Ce que porte un nouveau soldat (les autres classes : voir `depart` dans classes.js). Les autres emplacements sont vides : les premiers butins se verront. */
 export const EQUIPEMENT_DEPART = {
   score: SCORE.depart,
@@ -283,6 +298,12 @@ export const RAISONS = {
   butin_parti: 'Il n’y a plus rien ici',
   sac_plein: 'Ton sac est plein',
   objet_absent: 'Cet objet n’est plus dans ton sac',
+  pas_marchand: 'Cette personne n’achète rien',
+  pas_assez: 'Tu n’as pas assez de pièces',
+  trop_de_repas: 'Tu ne peux pas en porter plus',
+  sans_repas: 'Tu n’as plus rien à manger',
+  pleine_vie: 'Tu n’as pas faim',
+  occupe: 'Pas maintenant',
   emplacement_vide: 'Tu ne portes rien ici',
   pas_ta_classe: 'Ce n’est pas fait pour ta classe',
   // talents et spécialisation

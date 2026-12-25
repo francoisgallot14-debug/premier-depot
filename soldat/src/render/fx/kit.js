@@ -22,7 +22,7 @@ export function creeKit(scene, map0, overlay, monstre) {
   /** Le sol visible : l'eau est opaque, tout ce qui est posé par terre se pose donc dessus. */
   const relief = { height: (x, z) => map.height(x, z) + Math.max(0, map.profondeur ? map.profondeur(x, z) : 0) };
   const K = {
-    rand, rr, relief, t: 0, dt: 0, eco: false, refs: null, zone: 'foret',
+    rand, rr, relief, t: 0, dt: 0, recul: 9, eco: false, refs: null, zone: 'foret',
     parts: createParticles(scene, relief, rand), marques: createMarques(scene, relief), objets: createObjets(scene), colonnes: createColonnes(scene),
     chiffres: createChiffres(overlay, relief, monstre), monstre,
     get map() { return map; },
