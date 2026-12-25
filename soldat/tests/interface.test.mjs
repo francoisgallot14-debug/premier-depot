@@ -16,7 +16,7 @@ try { pw = createRequire(import.meta.url)('playwright'); } catch {
   try { pw = createRequire(join(execSync('npm root -g', { encoding: 'utf8' }).trim(), 'x.js'))('playwright'); } catch { /* absent */ }
 }
 const skip = !pw && 'Playwright absent';
-let browser, page, url, urlPerso;
+let browser, page, url, urlPerso, urlFiche;
 const erreurs = [];
 
 before(async () => {
@@ -42,6 +42,19 @@ before(async () => {
   const cssPerso = css + readFileSync(join(RACINE, 'src/ui/personnage.css'), 'utf8').replace(/url\((['"]?)\.\.\/\.\.\/assets/g, `url($1${pathToFileURL(join(RACINE, 'assets'))}`);
   writeFileSync(join(out, '_perso.html'), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${cssPerso}</style><canvas id="c"></canvas><div id="ui"></div><script>${perso.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script>`);
   urlPerso = pathToFileURL(join(out, '_perso.html')).href;
+  // la fiche du personnage, sur une vraie partie
+  const fiche = await build({ stdin: { resolveDir: RACINE, contents: `
+    import { createFiche } from './src/ui/fiche.js'; import * as R from './src/core/index.js';
+    const s = R.createGame({ seed: 3, classe: 'soldat', niveau: 8, talents: { main_ferme: 2, cuir_tanne: 2 } }); s.mobs = [];
+    for (const [base, score] of [['epee_guet', 46], ['cotte_mailles', 57], ['casque_cuir', 17]]) s.sac.push(R.nouvelObjet(s, base, score, 'rare'));
+    for (const emplacement of ['arme', 'torse', 'tete']) { const o = R.nouvelObjet(s, { arme: 'epee_chasse', torse: 'plastron_cuir', tete: 'coiffe_mailles' }[emplacement], 30); s.sac.push(o); R.equiper(s, o.uid); }
+    s.sac = s.sac.filter((o) => o.rarete === 'rare');
+    window.__s = s;
+    window.__fiche = createFiche(document.getElementById('ui'), { lis: () => ({ perso: s.perso, classe: 'soldat', niveau: 8, equipement: s.equipement, sac: s.sac, score: R.scoreGlobal(s.equipement) }), image: async () => '',
+      surEquipe: (u) => R.equiper(s, u), surRetire: (e) => R.retirer(s, e), surJette: (u) => R.jeter(s, u), surFerme() {} });
+    window.__shots = 1; __fiche.ouvre();` }, bundle: true, format: 'iife', write: false, target: 'es2020' });
+  writeFileSync(join(out, '_fiche.html'), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${cssPerso}</style><canvas id="c"></canvas><div id="ui"></div><script>${fiche.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script>`);
+  urlFiche = pathToFileURL(join(out, '_fiche.html')).href;
   browser = await pw.chromium.launch();
 });
 after(async () => { await browser?.close(); });
@@ -553,5 +566,70 @@ test('tout tient à l’écran et se touche, dans 7 formats', { skip }, async ()
     }
   }
   assert.deepEqual(toutes, []);
+  assert.deepEqual(erreurs, []);
+});
+
+test('fiche : « Dégâts +8 %, Vie +30 » dit vrai, et l’étiquette tient sans défiler dans 5 formats', { skip }, async () => {
+  for (const [w, h] of [[390, 844], [360, 640], [844, 390], [667, 375], [640, 360]]) {
+    await ouvre(w, h, urlFiche);
+    for (const base of ['epee_guet', 'cotte_mailles', 'casque_cuir']) {
+      const i = await dans((b) => [...__s.sac].sort((x, y) => y.uid - x.uid).findIndex((o) => o.base === b), base), avant = await dans(() => [__s.hero.force, __s.hero.maxHp]);
+      await dans((k) => document.querySelectorAll('.p-poche')[k].click(), i);
+      const dit = await mot('.p-etiquette .p-effets'), [, degats, vie] = dit.replace(/−/g, '-').replace(',', '.').match(/^Dégâts ([+-][\d.]+) % ?Vie ([+-]\d+)$/) || assert.fail(dit);
+      const p = await dans(() => { const x = document.querySelector('.p-papier'); return x.scrollHeight - x.clientHeight; });
+      assert.ok(p <= 1, `${w}x${h} ${base} : il manque ${p} px`);
+      await dans(() => document.querySelector('.p-etiquette .p-gros').click());
+      const apres = await dans(() => [__s.hero.force, __s.hero.maxHp]);
+      assert.ok(Math.abs((apres[0] / avant[0] - 1) * 100 - degats) < 0.51, `${base} : ${dit}, en vrai ${apres[0] / avant[0]}`);
+      assert.equal(apres[1] - avant[1], Number(vie), `${base} : ${dit}`);
+    }
+    // la pièce portée dit ce qu'elle apporte
+    await dans(() => document.querySelector('.p-colonne .p-arme').click());
+    assert.match(await mot('.p-etiquette .p-effets'), /^Dégâts \+\d+ % ?Vie \+\d+$/);
+  }
+  assert.deepEqual(erreurs, []);
+});
+
+test('sac plein : la récompense d’une quête ou d’un coffre attend aux pieds, et on nous le dit', { skip }, async () => {
+  const remplit = () => dans(() => { const s = __etat(); s.mobs.length = 0; while (s.sac.length < __coeur.SAC.places) s.sac.push(__coeur.nouvelObjet(s, 'gants_cuir', 5)); });
+  const attendu = 'Sac plein\u00a0: l’objet est à tes pieds.', dites = async () => { const vues = []; for (let i = 0; i < 40 && !vues.some((v) => v?.replace(/\s/g, ' ') === attendu.replace(/\s/g, ' ')); i++) { vues.push(await dans(() => document.querySelector('.annonce.la b, .annonce.la strong')?.textContent ?? null)); await page.waitForTimeout(150); } return vues; };
+  // une quête : on choisit, l'objet tombe, l'avis vient quand la conversation est finie
+  await dans(() => { __partie({ classe: 'soldat', niveau: 4, quetes: { faites: ['f1', 'f2', 'f4'] } }, ['f14']); const s = __etat(); s.quetes.encours.f14.compte = __coeur.QUETES.f14.buts.map((b) => b.n || 1); __pose(__coeur.QUETES.f14.rend); });
+  await remplit();
+  await dans(() => { __avance(0.5); __ui.interact(); });
+  if (await dans(() => !!document.querySelector('.choix-quete.prete'))) await touche('.choix-quete.prete');
+  await jusqua('.lots');
+  assert.match(await mot('.lot .lot-effets'), /Dégâts \+.*Vie \+/, 'ce que l’objet change se voit avant de choisir');
+  await touche('.lot'); await touche('.parole footer .plein');
+  if (await ecran() === 'dialogue') await touche('.parole-fermer');
+  assert.equal(await dans(() => __etat().butins.filter((b) => b.garde).length), 1);
+  await dans(() => __avance(0.3, false));
+  assert.ok((await dites()).at(-1)?.startsWith('Sac plein'), 'quête');
+  // un coffre
+  await ouvre(390, 844);
+  await dans(() => { __partie({ classe: 'soldat', niveau: 4 }); const s = __etat(), c = s.coffres[0]; s.hero.x = c.x + 1; s.hero.z = c.z; });
+  await remplit();
+  await dans(() => { __avance(0.3); __ui.interact(); if (!__etat().butins.length) __coeur.interagit(__etat()); __avance(0.3, false); });
+  assert.equal(await dans(() => __etat().butins.length), 1);
+  assert.ok((await dites()).at(-1)?.startsWith('Sac plein'), 'coffre');
+  assert.deepEqual(erreurs, []);
+});
+
+test('journal : on peut abandonner un à-côté, après une question ; jamais l’histoire', { skip }, async () => {
+  for (const [w, h] of [[390, 844], [844, 390], [640, 360]]) {
+    await ouvre(w, h);
+    await dans(() => { __partie({ niveau: 2, quetes: { faites: ['f1'] } }, ['f2', 'f3', 'f6']); __ui.openPage('journal', 'f2'); });
+    await page.waitForTimeout(350);
+    assert.equal(await dans(() => !!document.querySelector('.journal-abandon')), false, 'l’histoire ne s’abandonne pas');
+    await dans(() => { __ui.openPage('journal'); __ui.openPage('journal', 'f3'); });
+    await page.waitForTimeout(350);
+    await touche('.journal-abandon button');
+    assert.match(await mot('.journal-abandon'), /Abandonner cette quête.*Garder/);
+    await touche('.journal-abandon button');                       // « Garder »
+    assert.deepEqual(await dans(() => [Object.keys(__etat().quetes.encours), document.querySelectorAll('.journal-abandon button').length]), [['f2', 'f3', 'f6'], 1]);
+    await touche('.journal-abandon button'); await touche('.journal-abandon .sur');
+    assert.deepEqual(await dans(() => [Object.keys(__etat().quetes.encours), !!document.querySelector('.journal-quete[data-id="f3"]'), __ui.screen]), [['f2', 'f6'], false, 'carnet'], `${w}x${h}`);
+    assert.equal(await dans(() => { __avance(0.3, false); return __coeur.disponible(__etat(), 'f3'); }), true, 'on pourra la reprendre');
+  }
   assert.deepEqual(erreurs, []);
 });

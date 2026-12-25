@@ -375,10 +375,15 @@
 @media (prefers-reduced-motion: reduce) {
   .pe, .pe *, .pe *::before { animation: none !important; transition: none !important; }
 }
-/* petit téléphone, debout : l'étiquette tient sans défiler, avec ce que l'objet change */
-@media (max-height: 700px) and (orientation: portrait) {
+/* petit téléphone, ou téléphone couché : l'étiquette tient sans défiler, avec ce que l'objet change */
+@media (max-height: 700px) {
   .pe-fiche .p-etiquette .p-papier { gap: 7px; padding: 12px 15px 11px; }
   .pe-fiche .p-objet .p-vue { width: 62px; height: 62px; }
   .pe-fiche .p-objet .p-ambiance { margin-top: 3px; font-size: 13px; line-height: 1.25; }
   .pe-fiche .p-compare { padding: 6px 2px; }
+}
+@media (max-height: 380px) {
+  .pe-fiche .p-etiquette .p-papier { gap: 4px; padding: 8px 14px 7px; }
+  .pe-fiche .p-compare { padding: 3px 2px; }
+  .pe-fiche .p-actions .p-gros { min-height: 44px; }
 }

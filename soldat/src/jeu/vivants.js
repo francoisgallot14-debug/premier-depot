@@ -6,6 +6,7 @@ import { BESTIAIRE, getTarget } from '../core/index.js';
 import { createBete, estBete, prepareBetes } from '../render/betes/index.js';
 import { gabarit } from '../render/betes/especes.js';
 import { createEnnemi, createHabitant } from '../render/figurant.js';
+import { createSilhouettes } from '../render/silhouette.js';
 
 /** Distances en mètres. */
 export const VUE = {
@@ -30,7 +31,6 @@ function habille(vue, v, n = 0) {
 }
 
 const VOILE = 0.62;                  // ce qu'on enlève d'un géant qui se met entre la caméra et nous
-const VOILE_HEROS = 0.42;            // et du héros quand il cache celui qu'il combat : le joueur garde sa caméra, et voit sa cible à travers lui
 const doux = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Chaque matière d'un personnage a sa propre disparition (la mort) : on y ajoute la nôtre, sans la toucher. → { k } à régler. */
 function voilable(group) {
@@ -47,9 +47,9 @@ function voilable(group) {
   return voile;
 }
 
-/** @param {object} [heros] ce que rend createHero() : lui aussi se voile */
+/** @param {object} [heros] ce que rend createHero() : quand il cache celui qu'il combat, on voit sa cible à travers lui (silhouette.js) */
 export function createVivants(scene, heros = null) {
-  const voileHeros = heros && voilable(heros.group);
+  const silhouettes = heros && createSilhouettes(heros.group), lueur = { k: 0, vue: null };
   const vues = new Map(), rang = [];          // rang : les mêmes vues, de la plus proche à la plus loin
   const gens = new Map();
   const champ = new Frustum(), vp = new Matrix4(), boule = new Sphere(new Vector3(), 1);
@@ -58,6 +58,7 @@ export function createVivants(scene, heros = null) {
   function ajoute(mob) {
     const vue = creeVue(mob);
     vue.voile = voilable(vue.group);
+    vue.silhouette = silhouettes?.pour(vue.group) || null;
     vue.group.visible = false;
     scene.add(vue.group);
     vues.set(mob.id, vue); rang.push(vue);
@@ -158,9 +159,10 @@ export function createVivants(scene, heros = null) {
         v.v.update(Math.min(0.1, v.retard), m, state);
         v.retard = 0;
       }
-      if (voileHeros) {
-        const but = VOILE_HEROS * masque(h, yh, getTarget(state), map, camera.position), k = voileHeros.k;
-        if (k !== but) voileHeros.k = Math.abs(but - k) < 0.01 ? but : k + (but - k) * Math.min(1, dt * 6);
+      if (silhouettes) {
+        const t = getTarget(state), v = (t && vues.get(t.id)) || null, but = v ? masque(h, yh, t, map, camera.position) : 0;
+        if (lueur.vue !== v) { lueur.vue?.silhouette.montre(0); lueur.vue = v; lueur.k = 0; }
+        if (lueur.k !== but) { lueur.k = Math.abs(but - lueur.k) < 0.01 ? but : lueur.k + (but - lueur.k) * Math.min(1, dt * 6); v?.silhouette.montre(lueur.k); }
       }
       for (const g of gens.values()) {
         g.d = Math.hypot(g.x - h.x, g.z - h.z);

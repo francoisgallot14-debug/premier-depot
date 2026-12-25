@@ -14,7 +14,17 @@ Ton : sobre, chaleureux, un peu d'humour chez les gens du refuge, jamais de disc
 
 ## Règles de progression (`src/core/niveaux.js`)
 Niveau max 15. L'XP vient surtout des quêtes (environ 60 %), puis des monstres (moins s'ils sont trop faibles : rien à partir de 5 niveaux d'écart), un peu des découvertes. Niveau 2 après 4 à 5 minutes, niveau 5 vers 45 minutes, niveau 10 vers 2 heures, niveau 15 entre 3 h 15 et 4 h 15 (temps estimé d'après un robot qui joue tout, lecture comprise).
-Chaque niveau : plus de PV et de dégâts. **Puissance** : le score moyen de l'équipement donne un petit bonus de PV et de dégâts (une seule règle simple, pas de feuille de statistiques). Les monstres sont réglés pour un équipement normal à leur niveau.
+Chaque niveau : plus de PV et de dégâts, même sans changer de tenue.
+**L'équipement compte vraiment**, avec une seule règle (`forcesDe` dans `niveaux.js`, chiffres dans `PROGRESSION`, pas de feuille de statistiques) : à chaque niveau on attend un score (`scoreAttendu` : 3, 8, 14 aux niveaux 1 à 3, puis celui des monstres du niveau, plus 1). Le porter donne la force normale, celle sur laquelle les monstres sont réglés ; chaque point d'écart change la force de presque 2 %, de moins en moins vite loin du score attendu.
+| Tenue au niveau 10 | Dégâts | Vie |
+|---|---|---|
+| tout l'équipement de départ | −44 % | −28 % |
+| le score attendu | normal | normal |
+| tout en rare / tout en légendaire | +20 % / +29 % | +20 % / +29 % |
+| une arme de 10 points de mieux | +8 % | +2 % |
+
+L'arme fait la moitié des dégâts et un dixième de la vie ; les autres pièces se partagent le reste à parts égales. La **puissance** montrée est la moyenne des deux. Bonus de score : soigné +5, rare +14, légendaire +22. La fiche et le choix des récompenses disent ce qu'un objet change (`effetObjet` : « Dégâts +8 %, Vie +30 »), avec les vrais chiffres.
+Le soldat a un petit élan de vie aux niveaux 1 à 5 (+15 % puis de moins en moins, `elan` dans `classes.js`).
 Mourir ne coûte rien : on se relève au refuge.
 
 ## Classes (`src/core/classes.js`)
@@ -94,7 +104,7 @@ ZONES[id] = { id, nom, sousTitre, theme, niveaux:[a,b], rayon, rayonDecor, arbre
 `{ id, zone, histoire?, titre, niveau, requiert:[…], donneur, rend, textes:{propose, encours, rendu}, buts:[…], xp, recompense:{objets?:n, choix?:[…], rarete} }`
 Buts : `{type:'tuer',espece,n}` `{type:'butin',objet,nom,espece,n,chance}` (tombe sur les monstres) `{type:'ramasser',objet,nom,n}` (au sol) `{type:'parler',pnj}` `{type:'atteindre',lieu}` `{type:'activer',lieu,nom}`.
 50 quêtes : 16 en forêt, 15 au marais, 19 aux cols (6 par zone pour l'histoire, le reste en à-côtés, avec des suites et quelques quêtes qui font passer d'une zone à l'autre), plus un **tableau d'affichage** au refuge : 2 contrats renouvelables (tuer ou rapporter), qui permettent de jouer sans jamais être bloqué.
-API : `quetesDuPnj(state,pnj)` → `{proposees,encours,pretes}` · `prendQuete(state,id)` · `rendQuete(state,id,choix)` → `{ok, xp, objets, auSol}` (`auSol` : sac plein, l'objet attend aux pieds du héros) · `suivi(state)` (les 3 à montrer, avec le lieu où aller) · `marqueur(state,pnj)` → `'nouvelle'|'prete'|'encours'|null` (dessiné comme une **petite flamme** : dorée = nouvelle, bleue claire = à rendre) · `interactionProche(state)` → `{type:'pnj'|'coffre'|'objet'|'passage'|'veilleuse'|'butin',id,action,nom}|null` · `interagit(state)`.
+API : `quetesDuPnj(state,pnj)` → `{proposees,encours,pretes}` · `prendQuete(state,id)` · `rendQuete(state,id,choix)` → `{ok, xp, objets, auSol}` (`auSol` : sac plein, l'objet attend aux pieds du héros ; l'écran le dit en voyant `loot_drop` sans `fromId`) · `suivi(state)` (les 3 à montrer, avec le lieu où aller) · `marqueur(state,pnj)` → `'nouvelle'|'prete'|'encours'|null` (dessiné comme une **petite flamme** : dorée = nouvelle, bleue claire = à rendre) · `interactionProche(state)` → `{type:'pnj'|'coffre'|'objet'|'passage'|'veilleuse'|'butin',id,action,nom}|null` · `interagit(state)`.
 
 ## Sauvegarde
 Version 2 : perso, classe, spe, niveau, xp, talents, zone, quetes, coffres ouverts, decouvertes, veilleuses, butins (ce qui est posé au sol, par zone ; ce qu'on nous a donné quand le sac était plein, `garde: true`, ne disparaît jamais), equipement, sac. Une sauvegarde de version 1 est reprise en soldat niveau 1. 4 emplacements. `localStorage` sous try/catch, à chaque étape importante et toutes les 20 s. Menu : « Copier ma partie » / « Coller une partie » (un texte), au cas où le téléphone efface.

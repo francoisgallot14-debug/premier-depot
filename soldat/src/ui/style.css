@@ -873,7 +873,8 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .ui:not(.debout) .parole footer { margin-top: 8px; justify-content: flex-end; }
 .ui:not(.debout) .parole footer .papier-btn { flex: 0 0 auto; min-width: 128px; min-height: 44px; }
 .ui:not(.debout) .parole footer .plein { min-width: 176px; }
-.ui:not(.debout) .lot { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: left; column-gap: 9px; display: grid; grid-template: auto auto auto / 50px 1fr; padding: 7px 8px; max-width: 230px; }
+.ui:not(.debout) .lot { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; text-align: left; column-gap: 9px; display: grid; grid-template: auto auto auto auto / 50px 1fr; padding: 7px 8px; max-width: 230px; }
+.ui:not(.debout) .lot .lot-effets { grid-column: 1 / -1; justify-content: flex-start; padding-left: 3px; }
 .ui:not(.debout) .lot-image { grid-row: 1 / 4; width: 48px; height: 48px; padding: 8px; margin: 2px; }
 
 @media (prefers-reduced-motion: reduce) {
