@@ -1,0 +1,120 @@
+// Les effets sans écran : de vrais combats (le robot de balance.mjs), et on regarde ce que les effets demandent à dessiner.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createFx } from '../src/render/fx.js';
+import { CERCLE, CONE, LIGNE } from '../src/render/fx/marques.js';
+import { BESTIAIRE, SORTS, SPECIALISATIONS, castSpell, createMap, poseMob, selectTarget, update } from '../src/core/index.js';
+import { dansForme } from '../src/core/techniques.js';
+import { creeRobot, joue, personnage } from './balance.mjs';
+
+const DT = 1 / 60, APPELS = 14;         // 14 appels de dessin au plus, tous effets confondus
+const FORMES = { cercle: CERCLE, cone: CONE, ligne: LIGNE };
+
+/** Une partie au milieu d'un pré, avec ses effets et une caméra derrière le personnage. */
+function banc({ classe = 'soldat', spe = null, niveau = 12, quality = 'belle', seed = 1 } = {}) {
+  const s = personnage({ classe, spe, niveau, seed }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(60, 0.5, 0.3, 120), fx = createFx(scene, { map: s.map, quality });
+  s.hero.hp = s.hero.maxHp *= 30;
+  const B = {
+    s, scene, fx, vus: new Set(), pire: 0, dedans: new Map(),
+    fais(ev) { for (const e of ev) { B.vus.add(e.type); fx.onEvent(e, s, {}); } },
+    image(ev = []) {
+      B.fais(ev);
+      const h = s.hero; cam.position.set(h.x - Math.sin(h.yaw) * 7, 5, h.z - Math.cos(h.yaw) * 7); cam.lookAt(h.x, 1, h.z); cam.updateMatrixWorld();
+      fx.update(DT, s, {}, cam); B.pire = Math.max(B.pire, B.appels());
+    },
+    appels() { let n = 0; scene.traverse((o) => { if (o.isMesh && o.visible) n++; }); return n; },
+    /** Rien d'infini dans ce qui part vers la carte graphique. */
+    sain(ou) {
+      scene.traverse((o) => {
+        if (!o.isMesh || !o.visible) return;
+        for (const nom in o.geometry.attributes) { const a = o.geometry.attributes[nom].array ?? o.geometry.attributes[nom].data.array; for (let i = 0; i < a.length; i += 1) if (!Number.isFinite(a[i])) assert.fail(`${ou} : ${o.name || nom} contient ${a[i]}`); }
+        for (const nom in o.material.uniforms || {}) { const v = o.material.uniforms[nom].value; if (v instanceof Float32Array) assert.ok(v.every(Number.isFinite), `${ou} : ${nom}`); }
+      });
+    },
+  };
+  return B;
+}
+/** L'attaque annoncée et ce qui est dessiné doivent être la même forme, au même endroit : c'est la promesse faite au joueur. */
+function fidele(B, ou) {
+  for (const a of B.s.annonces) {
+    const m = B.fx.debug.marques.cherche(a.uid);
+    assert.ok(m, `${ou} : ${a.def.id} n’est pas dessinée`);
+    assert.equal(m.dessin, FORMES[a.forme]); assert.equal(m.hostile, 1);
+    assert.deepEqual([m.x, m.z, m.yaw], [a.x, a.z, a.yaw], `${ou} : ${a.def.id}, place`);
+    assert.equal(m.p1, a.forme === 'ligne' ? a.longueur : a.rayon, `${ou} : ${a.def.id}, taille`);
+    if (a.forme !== 'cercle') assert.equal(m.p2, a.forme === 'ligne' ? a.largeur : a.angle / 2, `${ou} : ${a.def.id}, ouverture`);
+    assert.ok(Math.abs(m.u - Math.min(1, a.t / a.delai)) < 1e-9, `${ou} : ${a.def.id} ne se remplit pas au bon rythme`);
+    const n = dansForme(a, B.s.hero) ? (B.dedans.get(a.uid) || 0) + 1 : 0; B.dedans.set(a.uid, n);
+    if (n > 10) assert.ok(m.dedans > 0.5, `${ou} : ${a.def.id} doit prévenir quand on est dedans`);
+  }
+}
+
+for (const quality of ['belle', 'economie']) for (const { id: spe, classe } of Object.values(SPECIALISATIONS)) {
+  test(`${spe}, ${quality} : un combat entier tient dans ${APPELS} appels de dessin`, () => {
+    const B = banc({ classe, spe, quality }), r = creeRobot(2);
+    [['loup', 7, 0], ['loup', 8, 3], ['noye', 9, -3], ['yeti', 11, 1]].forEach(([e, z, x]) => { const w = poseMob(B.s, e, x, z, { niveau: 12 }); w.hp = w.maxHp *= 3; });
+    for (let i = 0; i < 60 * 30; i++) { B.image(update(B.s, joue(B.s, r), DT)); fidele(B, spe); if (i % 60 === 0) B.sain(spe); }
+    assert.ok(B.pire >= 3 && B.scene.children.length <= APPELS, `${B.pire} appels, ${B.scene.children.length} maillages`);
+    assert.ok(B.vus.has('hit') && B.vus.has('sort'));
+  });
+}
+
+test('chaque espèce : toutes ses attaques annoncées sont dessinées exactement', () => {
+  const vues = new Set();
+  for (const espece in BESTIAIRE) {
+    const f = BESTIAIRE[espece], B = banc({ niveau: Math.max(5, f.niveaux[1]) }), w = poseMob(B.s, espece, 0, 5, { niveau: f.niveaux[1] });
+    w.mode = 'chase'; w.hp = w.maxHp *= 400;
+    for (let i = 0; i < 60 * 45; i++) {
+      if (i === 1500 && w.maxHp) w.hp = w.maxHp * 0.3;       // les chefs changent de phase
+      B.image(update(B.s, { avance: 0, cote: 0, tourne: 0 }, DT)); fidele(B, espece);
+      for (const a of B.s.annonces) vues.add(`${espece}/${a.def.id}`);
+      if (i % 90 === 0) B.sain(espece);
+    }
+    assert.ok(B.pire <= APPELS, `${espece} : ${B.pire} appels`);
+    B.fx.dispose(); assert.equal(B.scene.children.length, 0);
+  }
+  assert.ok(vues.size >= 20, [...vues].join(' '));
+});
+
+test('tous les sorts de toutes les classes se lancent sans accroc', () => {
+  for (const id in SORTS) {
+    const S = SORTS[id]; if (!S.classe && !['entaille', 'tourbillon', 'bouclier', 'charge', 'bolas'].includes(id)) continue;
+    const B = banc({ classe: S.classe || 'soldat', spe: S.spe }), w = poseMob(B.s, 'loup', 0, 7, { niveau: 12 }); w.hp = w.maxHp *= 50; w.biteCd = 1e9; w.repos = 1e9;
+    selectTarget(B.s, w.id);
+    let lance = false;
+    for (let i = 0; i < 60 * 6; i++) { if (!lance) { B.s.hero.gcd = 0; lance = castSpell(B.s, id).ok; } B.image(update(B.s, { avance: lance ? 0 : 0.6, cote: 0, tourne: 0 }, DT)); }
+    assert.ok(lance, `${id} n’est jamais parti`); B.sain(id); assert.ok(B.pire <= APPELS);
+  }
+});
+
+test('les événements incomplets, inconnus ou sans personne au bout ne cassent rien', () => {
+  const B = banc(), { s } = B;
+  const types = ['absorb', 'active', 'aggro', 'appel', 'bolas_throw', 'bond', 'bond_fin', 'brise', 'charge_end', 'charge_start', 'coffre_ouvert', 'desequilibre', 'dissipe', 'effet', 'effet_fin', 'esquive', 'explosion', 'flammeche', 'garde',
+    'hero_death', 'hero_revive', 'hit', 'incante', 'incante_fin', 'loot_take', 'mob_apparait', 'mob_mort', 'mob_part', 'mob_releve', 'mob_tombe', 'mur_debut', 'mur_fin', 'niveau', 'pare', 'phase', 'piege_ferme', 'quete_prise', 'quete_rendue',
+    'ramasse', 'shield_end', 'shield_start', 'slow_start', 'soin', 'sort', 'target', 'technique', 'technique_fin', 'tir', 'tir_touche', 'veilleuse', 'whirl_end', 'whirl_start', 'whirl_tick', 'wolf_death', 'wolf_respawn', 'xp', 'zone_fin', 'zone_sol', 'zone_tick', 'tout_neuf'];
+  for (const type of types) B.image([{ type, id: 999, target: 999, targetId: 999, uid: 77, de: 999, x: 1, z: 2, x0: 0, z0: 0, x1: 1, z1: 2, dx: 0, dz: 1, amount: 12, n: 12, rayon: 3, duree: 1, delai: 1, genre: 'inconnu', sort: 'inconnu', kind: 'inconnu', hits: 1, niveau: 4, xp: 50 }]);
+  for (let i = 0; i < 300; i++) B.image();
+  B.sain('inconnus'); assert.ok(Number.isFinite(s.hero.x));
+});
+
+test('changer de zone, repartir à neuf, tout jeter', () => {
+  const B = banc({ classe: 'mage', spe: 'braise' }), r = creeRobot(4), w = poseMob(B.s, 'roi_vesse', 0, 8, { niveau: 9 }); w.hp = w.maxHp *= 9;
+  for (let i = 0; i < 600; i++) B.image(update(B.s, joue(B.s, r), DT));
+  assert.ok(B.appels() > 0);
+  B.fx.setMap(createMap('cols', 3)); assert.equal(B.appels(), 0, 'plus rien à l’écran après setMap');
+  B.fx.setQuality('economie'); B.image(); B.sain('cols');
+  B.fx.dispose(); assert.equal(B.scene.children.length, 0);
+});
+
+// des nombres à virgule que le moteur range au passage, jamais un objet : moins de 60 ko par seconde de jeu
+test('en plein combat, les effets n’allouent presque rien', async () => {
+  const v8 = await import('node:v8'), vm = await import('node:vm'); v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc');
+  const B = banc({ classe: 'mage', spe: 'braise' }), r = creeRobot(3), w = poseMob(B.s, 'roi_vesse', 0, 9, { niveau: 9 }); w.hp = w.maxHp *= 9;
+  const cam = new THREE.PerspectiveCamera(60, 0.5, 0.3, 120); cam.position.set(0, 5, -8); cam.updateMatrixWorld();
+  for (let i = 0; i < 900; i++) B.image(update(B.s, joue(B.s, r), DT));
+  const refs = {}; for (let i = 0; i < 2000; i++) B.fx.update(1e-3, B.s, refs, cam);          // l'état figé, tout ce qui vit reste vivant
+  gc(); const a = process.memoryUsage().heapUsed; for (let i = 0; i < 3000; i++) B.fx.update(1e-3, B.s, refs, cam);
+  const parImage = (process.memoryUsage().heapUsed - a) / 3000;
+  assert.ok(parImage < 1200, `${Math.round(parImage)} octets par image`);
+});

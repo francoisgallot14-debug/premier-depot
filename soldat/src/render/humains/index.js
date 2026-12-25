@@ -31,7 +31,14 @@ export { oriente, pose, POSES } from './poses.js';
 
 let banque = null, attente = null;
 /** Lit la banque. À appeler une fois au démarrage ; les appels suivants rendent la même promesse. */
-export const chargeHumains = (o) => (attente ||= litBanque(o).then((b) => { for (const g of ['homme', 'femme']) HAUT_JUPE[g] = b.pieces[g]['cousu/jupe'].pos.reduce((h, v, i) => (i % 3 === 1 && v > h ? v : h), 0) - 0.03; return (banque = b); }));
+export const chargeHumains = (o) => (attente ||= litBanque(o).then((b) => { for (const g of ['homme', 'femme']) HAUT_JUPE[g] = b.pieces[g]['cousu/jupe'].pos.reduce((h, v, i) => (i % 3 === 1 && v > h ? v : h), 0) - 0.03; b.pieces.objets.fleche = enfuste(b.pieces.objets.fleche); return (banque = b); }));
+/** La flèche de la banque n'a que sa pointe et ses plumes : on lui met un fût (quatre faces), et des plumes claires comme au carquois. */
+function enfuste(p) {
+  const n = p.n, plus = (a, k, f) => { const r = new a.constructor(a.length + 8 * k); r.set(a); for (let i = 0; i < 8; i++) for (let q = 0; q < k; q++) r[a.length + i * k + q] = f(i, q); return r; };
+  const c = (i) => Math.cos((i % 4) * Math.PI / 2), s = (i) => Math.sin((i % 4) * Math.PI / 2), T = []; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; T.push(n + i, n + j, n + 4 + j, n + i, n + 4 + j, n + 4 + i); }
+  const os = p.si[0], zone = plus(p.zone, 1, () => 1); for (let i = 0; i < n; i++) if ((zone[i] & 7) === 3) zone[i] = 2;
+  return { nom: 'fleche', n: n + 8, pos: plus(p.pos, 3, (i, q) => (q === 2 ? (i < 4 ? 0 : 0.662) : 0.0042 * (q ? s(i) : c(i)))), nor: plus(p.nor, 3, (i, q) => (q === 2 ? 0 : q ? s(i) : c(i))), uv: plus(p.uv, 2, (i, q) => p.uv[q]), si: plus(p.si, 4, (i, q) => (q ? 0 : os)), sw: plus(p.sw, 4, (i, q) => (q ? 0 : 255)), zone, tri: new p.tri.constructor([...p.tri, ...T]), tri2: new p.tri2.constructor([...p.tri2, ...T]) };
+}
 /** La banque lue (contrôles, ateliers) ; null avant chargeHumains. */
 export const laBanque = () => banque;
 
@@ -113,7 +120,7 @@ export function createHumain({ perso, equipement = null, niveauDetail = 'heros' 
       for (const e of ['arme', 'bouclier']) { const t = porte?.[e] && T[e]; if (!t) continue; const nom = t.p[0], f = banque.fiches[nom], main = f.famille === 'arc' || f.famille === 'bouclier' ? 'l' : 'r', os = main === 'l' ? 'bouclier' : 'arme', ep = f.epaisseur ?? f.poignee.epaisseur; if (tenu[main]) continue;
         placeObjet(S, main, f.famille, ep, p, q); S.pose(os, p, q); tenu[main] = { p: p.clone(), q: q.clone(), epaisseur: ep }; L.push({ p: piece(P.genre, nom), rangee: RANGEES[e], leger, objet: true, os: numero(os) }); if (e === 'arme') corps.arme = { ...f, main, os }; else corps.bouclier = { ...f, main, os };
         if (f.famille === 'arc') { S.pose('corde', p.set(...f.corde).applyQuaternion(q).add(tenu.l.p), q); for (const b of ['arc_haut', 'arc_bas']) S.pose(b, tenu.l.p, q); S.pose('fleche', p, q); } }
-      if (corps.arme?.famille === 'arc') { const k = piece(P.genre, 'cousu/carquois'); if (k) L.push({ p: k, rangee: RANGEES.bouclier, leger }); rangee(M, RANGEES.bouclier, ['cuir #6a452a', 'etoffe #e9dcc0', 'cuir #4d3220', 'metal #c99a4a']); }
+      if (corps.arme?.famille === 'arc') { const k = piece(P.genre, 'cousu/carquois'); if (k) L.push({ p: k, rangee: RANGEES.bouclier, leger }); L.push({ p: piece(P.genre, 'fleche'), rangee: RANGEES.bouclier, leger, objet: true, os: numero('fleche') }); rangee(M, RANGEES.bouclier, ['cuir #6a452a', 'etoffe #e9dcc0', 'cuir #4d3220', 'metal #c99a4a']); }
       mains.l = prepareMain(S, 'l', tenu.l); mains.r = prepareMain(S, 'r', tenu.r);
       // la géométrie neuve remplace l'ancienne
       const G = assemble(banque, P.genre, P, L); poseObjets(G, L, S); G.boundingSphere = borne; mesh.geometry.dispose(); mesh.geometry = contour.geometry = G; corps.triangles = G.index.count / 3; S.skeleton.computeBoneTexture?.(); mesh.bind(S.skeleton, identite); contour.bind(S.skeleton, identite);

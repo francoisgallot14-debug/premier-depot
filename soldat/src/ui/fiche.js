@@ -201,6 +201,7 @@ export function createFiche(root, on) {
     rafraichis() { if (ecran.ouvert) { rafraichis(); if (typeof choisi === 'number' && !range.some((o) => o.uid === choisi)) ferme(); } },
     zone: () => rectangle(vitrine),
     retour,
+    get ouvert() { return ecran.ouvert; },
     dispose: ecran.dispose,
   };
 }

@@ -1,182 +1,125 @@
-// Banc d'essai des effets : soldat et loups simplifiés, vraies règles du jeu, planches de plusieurs instants.
+// Banc d'essai des effets, dans le vrai jeu : vraies règles, vrai décor, vraies bêtes, vraie caméra.
+// Sert à effets.js (les planches) et à effets-jeu.js (l'écran du téléphone).
 import * as THREE from 'three';
-import { buildRig } from '../src/render/rig.js';
-import { createFx } from '../src/render/fx.js';
+import { createGame, update, selectTarget, castSpell, poseMob, getWolf } from '../src/core/index.js';
+import { OBJETS } from '../src/core/objets.js';
+import { createBete, chargeBetes, estBete } from '../src/render/betes/index.js';
+import { chargeHumains } from '../src/render/humains/index.js';
+import { createHero } from '../src/render/hero.js';
+import { createStage } from '../src/render/scene.js';
+import { createDecor } from '../src/render/decor/index.js';
 import { createCameraRig } from '../src/render/camera.js';
-import { sceneryMaterial, shared } from '../src/render/materials.js';
-import { createGame, createMap, update, selectTarget, castSpell } from '../src/core/index.js';
+import { createFx } from '../src/render/fx.js';
+import { shared } from '../src/render/materials.js';
 import inter from '../assets/fonts/inter-latin.woff2';
 
 const st = document.createElement('style');
 st.textContent = `@font-face{font-family:Inter;src:url(${inter});font-weight:100 900}#ui{position:fixed;inset:0;overflow:hidden}.case{position:absolute;overflow:hidden}
-.case>em{position:absolute;left:6px;top:4px;font:600 12px Inter;color:#fff;text-shadow:0 1px 2px #000;z-index:2}`;
+.case>em{position:absolute;left:7px;top:5px;font:700 13px Inter;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000;z-index:2}`;
 document.head.append(st);
-await_font();
-function await_font() { document.fonts.load('800 30px Inter'); }
+export const pret = Promise.all([document.fonts.load('800 30px Inter'), chargeHumains(), chargeBetes()]);
+export const DT = 1 / 60;
 
-// Moteur de rendu : le nôtre par défaut, ou celui de la vraie scène (effets-reel.js)
-export const R = { renderer: null, render: null };
-function engine() {
-  if (R.renderer) return R.renderer;
-  const r = (R.renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }));
-  r.setPixelRatio(devicePixelRatio);
-  r.setSize(innerWidth, innerHeight, false);
-  r.info.autoReset = false;
-  R.render = (scene, camera) => { r.info.reset(); r.render(scene, camera); };
-  return r;
-}
+const TENUES = { soldat: ['mailles', 'epee'], rodeur: ['affut', 'arc'], mage: ['encre', 'baton'] }, CORPS = { soldat: { barbe: 'courte' }, rodeur: { genre: 'femme', cheveux: 'tresse', couleurCheveux: 'roux' }, mage: { genre: 'femme', cheveux: 'chignon', couleurCheveux: 'noir' } };
+const tenue = (nom, famille) => { const e = {}; for (const o of Object.values(OBJETS)) if (o.ensemble === nom && o.emplacement !== 'tete' && !e[o.emplacement] && (!o.famille || o.famille === famille || (o.famille === 'bouclier' && famille === 'epee'))) e[o.emplacement] = { base: o.id, score: 10, rarete: 'commun' }; return e; };
 
-const WORLD = createMap(7);
-const FREE = { ...WORLD, forNear: () => {}, trees: [], rocks: [], stumps: [] };
-const white = (g) => { const n = g.attributes.position.count; g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(1), 3)); return g; };
-
-function fakeHero() {
-  const rig = buildRig(
-    [{ name: 'corps', pos: [0, 0.9, 0] }, { name: 'bras', parent: 'corps', pos: [-0.3, 0.3, 0] }, { name: 'epee', parent: 'bras', pos: [0, -0.5, 0.05] }],
-    [{ geo: new THREE.CapsuleGeometry(0.26, 0.35, 6, 14), bone: 'corps', color: 0xa83a2a },
-      { geo: new THREE.SphereGeometry(0.27, 16, 12), bone: 'corps', pos: [0, 0.6, 0], color: 0xb9c2c8 },
-      { geo: new THREE.CapsuleGeometry(0.11, 0.5, 4, 8), bone: 'corps', pos: [0.14, -0.55, 0], color: 0x5a3f2a },
-      { geo: new THREE.CapsuleGeometry(0.11, 0.5, 4, 8), bone: 'corps', pos: [-0.14, -0.55, 0], color: 0x5a3f2a },
-      { geo: new THREE.CylinderGeometry(0.36, 0.36, 0.07, 20), bone: 'corps', pos: [0.4, 0.1, 0.18], rot: [1.4, 0, -0.5], color: 0xc2452f },
-      { geo: new THREE.CapsuleGeometry(0.09, 0.4, 4, 8), bone: 'bras', pos: [0, -0.25, 0], color: 0xa83a2a },
-      { geo: new THREE.BoxGeometry(0.09, 0.02, 1.0), bone: 'epee', pos: [0, 0, 0.6], color: 0xe8eef2, flat: true }], { outline: 0.022 });
-  const B = rig.bones;
-  let whirlT = 0;
-  return {
-    group: rig.group, rig,
-    update(dt, state) {
-      const h = state.hero, b = h.blow;
-      rig.group.position.set(h.x, state.map.height(h.x, h.z), h.z);
-      rig.group.rotation.y = h.yaw;
-      B.corps.rotation.set(0, 0, 0); B.bras.rotation.set(-0.7, 0, -0.25); B.epee.rotation.set(-0.5, 0, 0);
-      if (b) {
-        const k = b.t < b.hitAt - 0.08 ? 0 : Math.min(1, (b.t - b.hitAt + 0.08) / 0.17), e = 1 - (1 - k) * (1 - k);
-        const w = Math.min(1, b.t / 0.08);
-        if (b.variant === 0) { B.corps.rotation.y = w * 0.9 - e * 2.0; B.bras.rotation.set(-1.45, -1.3 * w + e * 2.9, 0); B.epee.rotation.set(0, 0, 0); }
-        else if (b.variant === 1) { B.corps.rotation.y = -w * 0.5 + e * 1.1; B.bras.rotation.set(-2.9 * w + e * 2.3, 0.5, -0.5 + e * 0.9); B.epee.rotation.set(-0.3 + e * 0.5, 0, 0); }
-        else { B.corps.rotation.y = w * 0.5 - e * 1.4; B.bras.rotation.set(-2.5 * w + e * 1.7, -0.8 + e * 1.6, 0); B.epee.rotation.set(0, 0, 0); }
-      }
-      if (h.whirl) { whirlT += dt; B.corps.rotation.y = -whirlT * 15; B.bras.rotation.set(-1.4, 0, -1.4); B.epee.rotation.set(0, 0, 0); } else whirlT = 0;
-      if (h.charge) { B.corps.rotation.x = 0.35; }
-      if (!h.alive) { B.corps.rotation.x = -1.4; }
-      rig.group.updateMatrixWorld(true);
-    },
-    onEvent() {},
-    swordTip(o) { return o.set(0, 0, 1.1).applyMatrix4(B.epee.matrixWorld); },
-    swordBase(o) { return o.set(0, 0, 0.1).applyMatrix4(B.epee.matrixWorld); },
-  };
-}
-
-function fakeWolf(size) {
-  const G = 0x6d7683;
-  const rig = buildRig(
-    [{ name: 'corps', pos: [0, 0.68, 0] }, { name: 'tete', parent: 'corps', pos: [0, 0.22, 0.55] }],
-    [{ geo: new THREE.CapsuleGeometry(0.23, 0.75, 6, 12), bone: 'corps', rot: [Math.PI / 2, 0, 0], color: (x, y) => (y < -0.05 ? 0xb9b6ae : G) },
-      { geo: new THREE.SphereGeometry(0.2, 12, 10), bone: 'tete', color: G }, { geo: new THREE.ConeGeometry(0.11, 0.32, 8), bone: 'tete', pos: [0, -0.04, 0.22], rot: [Math.PI / 2, 0, 0], color: 0x9aa0a6 },
-      ...[[-0.13, 0.35], [0.13, 0.35], [-0.13, -0.38], [0.13, -0.38]].map(([x, z]) => ({ geo: new THREE.CapsuleGeometry(0.065, 0.45, 4, 8), bone: 'corps', pos: [x, -0.4, z], color: G })),
-      ...[-0.1, 0.1].map((x) => ({ geo: new THREE.ConeGeometry(0.06, 0.16, 6), bone: 'tete', pos: [x, 0.2, -0.02], color: G })),
-      { geo: new THREE.ConeGeometry(0.09, 0.6, 8), bone: 'corps', pos: [0, 0.05, -0.8], rot: [-1.9, 0, 0], color: G }], { outline: 0.02 });
-  rig.group.scale.setScalar(size);
-  return {
-    group: rig.group, rig,
-    update(dt, w, state) {
-      rig.group.position.set(w.x, state.map.height(w.x, w.z), w.z);
-      rig.group.rotation.set(0, w.yaw, w.mode === 'dead' ? Math.min(1, w.deadT / 0.4) * 1.4 : 0);
-      const b = w.bite; rig.bones.tete.position.z = 0.55 + (b ? Math.sin(Math.min(1, b.t / b.dur) * Math.PI) * 0.35 : 0);
-      rig.setFlash(w.hurtT < 0.1 ? 0.6 : 0);
-      rig.setDissolve(w.mode === 'dead' ? Math.max(0, (w.deadT - 6) / 1) : 0);
-      rig.group.updateMatrixWorld(true);
-    },
-    onEvent() {},
-    headPosition(o) { return o.setFromMatrixPosition(rig.bones.tete.matrixWorld); },
-  };
-}
-
-/** Un petit monde complet, avancé à pas fixe. `make` : pour brancher les vrais modèles. */
-export function createWorld({ wolves = [], dark = false, quality = 'belle', aspect = 844 / 390, w = 844, h = 390, passive = false, hero = {}, make = {}, scene: custom } = {}) {
-  const scene = custom?.scene || new THREE.Scene();
-  if (!custom) {
-    const sky = dark ? 0x1d3a3c : 0x9cc4b0;
-    scene.background = new THREE.Color(sky); scene.fog = new THREE.Fog(sky, 14, 44);
-    scene.add(new THREE.HemisphereLight(dark ? 0x6f9fb5 : 0xcfe8ff, dark ? 0x1f2f2a : 0x5a6b3a, dark ? 1.1 : 1.5));
-    const sun = new THREE.DirectionalLight(dark ? 0x8fc0d8 : 0xffe0b0, dark ? 0.9 : 2.2); sun.position.set(4, 8, 5); scene.add(sun);
-    const g = new THREE.PlaneGeometry(90, 90, 90, 90).rotateX(-Math.PI / 2), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setY(i, WORLD.height(p.getX(i), p.getZ(i)));
-    g.computeVertexNormals();
-    scene.add(new THREE.Mesh(white(g), sceneryMaterial({ fade: false, color: dark ? 0x24483a : 0x6f9a4a })));
+const Q = window.__quality || 'belle';
+let stage = null; const decors = {};
+const lieux = {};
+/** Le coin le plus dégagé d'une zone : rien à moins de quelques mètres du personnage ni de ce qui lui fait face. */
+function degage(map) {
+  let mieux = null, note = -9;
+  const obstacles = [...map.trees, ...map.rocks, ...map.stumps, ...map.props, { x: map.zone.veilleuse.x, z: map.zone.veilleuse.z, r: 6 }];
+  for (let i = 0; i < 1400; i++) {
+    const a = i * 2.39996, d = (map.radius - 16) * Math.sqrt((i + 0.5) / 1400), x = Math.sin(a) * d, z = Math.cos(a) * d;
+    if (!map.ouvert(x, z) || map.estRefuge(x, z) || map.profondeur(x, z) > 0) continue;
+    for (const yaw of [0, 1.05, 2.09, 3.14, 4.19, 5.24]) {
+      let libre = 9; const sx = Math.sin(yaw), sz = Math.cos(yaw);
+      for (const o of obstacles) for (const [u, k] of [[-5, 0.8], [0, 1], [4, 1], [8, 1], [11, 0.8]]) libre = Math.min(libre, (Math.hypot(o.x - x - sx * u, o.z - z - sz * u) - (o.r || 0.5)) / k);
+      for (const u of [3, 6, 9]) { libre -= 1.4 * Math.abs(map.height(x + sx * u, z + sz * u) - map.height(x, z)); if (map.profondeur(x + sx * u, z + sz * u) > 0) libre -= 3; }
+      if (libre > note) { note = libre; mieux = { x, z, yaw }; }
+    }
   }
-  const state = createGame({ seed: 3, map: custom?.map || FREE });
-  if (!custom?.map || wolves.length) {
-    state.wolves = state.wolves.slice(0, wolves.length);
-    state.wolves.forEach((o, i) => {
-      const q = wolves[i];
-      Object.assign(o, { x: q.x, z: q.z, homeX: q.x, homeZ: q.z, camp: 0, mode: q.mode || 'chase', modeT: q.mode ? 1e9 : 0, yaw: q.yaw ?? Math.PI, size: 1, biteCd: q.biteCd ?? (passive ? 1e9 : 0.3) });
-      o.maxHp = 140; o.hp = q.hp ?? 140;
-    });
-  }
-  Object.assign(state.hero, hero);
-  const camera = custom?.camera || new THREE.PerspectiveCamera(50, aspect, 0.1, 200);
-  camera.aspect = aspect; camera.updateProjectionMatrix();
-  const cam = createCameraRig(camera, state.map);
-  const overlay = document.createElement('div');
-  overlay.style.cssText = `position:absolute;left:0;top:0;width:${w}px;height:${h}px;visibility:hidden`;
-  document.getElementById('ui').append(overlay);
-  const H = (make.hero || fakeHero)(), W = new Map();
-  scene.add(H.group);
-  for (const o of state.wolves) { const m = (make.wolf || ((q) => fakeWolf(q.size)))(o); W.set(o.id, m); scene.add(m.group); }
-  const refs = { hero: H, wolf: (id) => W.get(id) || null };
-  const fx = createFx(scene, { map: state.map, quality, overlay });
-  cam.snap(state);
-  const world = {
-    state, scene, camera, cam, fx, refs, overlay, W, size: [w, h], joy: { x: 0, y: 0 }, log: [],
-    act(events) { for (const e of events) { world.log.push(e.type); H.onEvent(e, state); if (e.id || e.target) W.get(e.id ?? e.target)?.onEvent?.(e); fx.onEvent(e, state, refs); } },
-    step(dt) {
-      world.act(update(state, { avance: world.joy.y, cote: world.joy.x }, dt));
-      H.update(dt, state);
-      for (const o of state.wolves) W.get(o.id).update(dt, o, state);
-      cam.update(dt, state);
-      custom?.after?.(dt, state, world);
-      fx.update(dt, state, refs, camera);
-      shared.uTime.value += dt; shared.uHero.value.set(state.hero.x, state.map.height(state.hero.x, state.hero.z) + 1, state.hero.z);
+  return mieux;
+}
+/** Ouvre une partie dans une zone, au milieu d'une clairière dégagée. w, h : la taille de la case en pixels ; grand : 2 = chiffres deux fois plus petits (petites cases). */
+export function ouvre({ zone = 'foret', classe = 'soldat', spe = null, niveau = 10, w = innerWidth, h = innerHeight, lieu = null, graine = 5, grand = 1, avance = 0 }) {
+  const state = createGame({ seed: graine, zone, classe, spe, niveau }), map = state.map, H = state.hero;
+  stage ||= createStage(document.getElementById('c'), { quality: Q, theme: zone, renderer: { preserveDrawingBuffer: true } });
+  stage.setTheme?.(zone);
+  for (const k in decors) stage.scene.remove(decors[k].group);
+  const decor = (decors[zone] ||= createDecor(map, { quality: Q, theme: zone, stage }));
+  stage.scene.add(decor.group);
+  const place = lieu || (lieux[zone] ||= degage(map));
+  state.mobs.length = 0; state.pnj = []; state.coffres = [];
+  Object.assign(H, { x: place.x, z: place.z, yaw: place.yaw ?? 0, vx: 0, vz: 0 }); H.x += Math.sin(H.yaw) * avance; H.z += Math.cos(H.yaw) * avance; H.hp = H.maxHp = H.maxHp * 20;     // increvable : on regarde
+  const hero = createHero({ perso: CORPS[classe], equipement: tenue(...TENUES[classe]) }); stage.scene.add(hero.group);
+  const camera = stage.camera; camera.aspect = w / h; camera.fov = w >= h ? 48 : 62; camera.updateProjectionMatrix();
+  const rig = createCameraRig(camera, map, { reduced: true });
+  const overlay = document.createElement('div'); overlay.style.cssText = `position:absolute;left:0;top:0;width:${w * grand}px;height:${h * grand}px;visibility:hidden`; document.getElementById('ui').append(overlay);
+  const fx = createFx(stage.scene, { map, quality: Q, overlay }), betes = new Map(), refs = { hero }, fixes = new Map();
+  rig.snap(state);
+  const M = {
+    state, stage, fx, rig, hero, decor, map, h: H, taille: [w, h], cam: camera, input: { avance: 0, cote: 0, tourne: 0 }, suite: null, log: [], fxMs: 0, fxN: 0, joue: null,
+    /** Pose un monstre à d mètres devant, c mètres sur le côté. fixe : il ne bouge ni n'attaque. */
+    monstre(espece, d, c = 0, { fixe = false, pv = 20, rang = null, attend = true, ...plus } = {}) {
+      const s = Math.sin(H.yaw), k = Math.cos(H.yaw), x = H.x + s * d + k * c, z = H.z + k * d - s * c, m = poseMob(state, espece, x, z, { niveau, camp: 0, ...(rang ? { rang } : {}) });
+      Object.assign(m, { mode: 'chase', yaw: Math.atan2(H.x - x, H.z - z), homeX: x, homeZ: z, souffle: 99 }, plus); m.maxHp *= pv; m.hp = m.maxHp * 0.8;
+      if (attend || fixe) { m.biteCd = 1e9; m.repos = 1e9; }
+      if (fixe) fixes.set(m, { x, z, yaw: m.yaw });
+      return m;
     },
-    run(sec, dt = 1 / 60) { for (let i = 0; i < Math.round(sec / dt); i++) world.step(dt); return world; },
-    /** Avance jusqu'à ce qu'un événement arrive. */
-    until(type, max = 10, dt = 1 / 60) { world.log.length = 0; for (let t = 0; t < max; t += dt) { world.step(dt); if (world.log.includes(type)) return world; } throw new Error(`${type} jamais arrivé`); },
-    cast: (s) => { const r = castSpell(state, s); if (!r.ok) throw new Error(`${s} : ${r.reason}`); },
-    target: (id) => selectTarget(state, id),
-    dispose() { fx.dispose(); overlay.remove(); if (custom) { scene.remove(H.group); for (const m of W.values()) scene.remove(m.group); } },
+    fais(ev) { for (const e of ev) { M.log.push(e.type); if (e.type === 'dialogue') continue; hero.onEvent(e, state); const b = betes.get(e.id ?? e.target ?? e.targetId); b?.onEvent?.(e); fx.onEvent(e, state, refs); } },
+    pas(dt = DT) {
+      const ev = update(state, M.joue ? M.joue(state) : M.input, dt);
+      for (const [m, p] of fixes) if (m.mode !== 'dead') { m.x = p.x; m.z = p.z; m.speed = 0; if (!m.technique) m.yaw = p.yaw; }
+      for (const m of state.mobs) if (estBete(m.espece) && !betes.has(m.id)) { const b = createBete(m); betes.set(m.id, b); stage.scene.add(b.group); }
+      M.fais(ev); M.suite?.(ev);
+      hero.update(dt, state); hero.group.visible = !(H.bond && H.bond.genre === 'saut_brume');
+      for (const [id, b] of betes) { const m = getWolf(state, id); b.group.visible = !!m; if (m) b.update(dt, m, state); }
+      rig.update(dt, state); decor.update(dt, H.x, H.z, camera); shared.uTime.value = state.time; camera.updateMatrixWorld();
+      const t = performance.now(); fx.update(dt, state, refs, camera); M.fxMs += performance.now() - t; M.fxN++;
+      return ev;
+    },
+    avance(s, dt = DT) { for (let i = Math.round(s / dt); i > 0; i--) M.pas(dt); return M; },
+    /** Avance jusqu'à un événement (type, ou une fonction), puis encore un peu. */
+    jusqua(quoi, encore = 0, max = 14) { for (let t = 0; t < max; t += DT) { const ev = M.pas(); if (ev.some(typeof quoi === 'string' ? (e) => e.type === quoi : quoi)) return M.avance(encore); } throw new Error(`${quoi} n’arrive pas`); },
+    vise(m) { selectTarget(state, m.id); return M; },
+    sort(id) { H.cds[id] = 0; const r = castSpell(state, id); if (!r.ok) throw new Error(`${id} : ${r.reason || r.code}`); return M; },
+    /** Force une technique du monstre, tout de suite. */
+    technique(m, id) { m.entree = { ...m.fiche.techniques?.[id], ...(m.fiche.liste.find((t) => t.id === id)) }; m.repos = 1e9; m.recup = 0; return M; },
+    appels() { let n = 0; for (const o of stage.scene.children) if (o.isMesh && o.visible && /^fx-|bolas/.test(o.name) || [fx.debug.trail, fx.debug.ring, fx.debug.ground, fx.debug.wind, fx.debug.dome, fx.debug.blobs].some((d) => d.mesh === o && o.visible)) n++; return n; },
+    /**
+     * Place l'œil à la main : tourné de `ang` par rapport au dos du personnage, à `dist` mètres, `haut` radians au-dessus,
+     * et regardant à `vers` mètres devant lui.
+     */
+    oeil({ ang = 0.6, dist = 8, haut = 0.38, vers = 2.5, y = 0.9, champ = 42 } = {}) {
+      const s = Math.sin(H.yaw), k = Math.cos(H.yaw), x = H.x + s * vers, z = H.z + k * vers, py = map.height(H.x, H.z) + y, a = H.yaw + Math.PI + ang;
+      camera.fov = champ; camera.updateProjectionMatrix(); camera.position.set(x + Math.sin(a) * Math.cos(haut) * dist, py + Math.sin(haut) * dist, z + Math.cos(a) * Math.cos(haut) * dist);
+      camera.position.y = Math.max(camera.position.y, map.height(camera.position.x, camera.position.z) + 0.6); camera.lookAt(x, py, z); camera.updateMatrixWorld();
+      fx.update(1e-4, state, refs, camera); decor.update(1e-4, H.x, H.z, camera);
+      return M;
+    },
+    /** Dessine dans une case de la planche, avec une copie figée des chiffres et des barres. */
+    dessine(x = 0, y = 0, label = '') {
+      const r = stage.renderer, c = getWolf(state, H.targetId ?? -1), py = map.height(H.x, H.z);
+      shared.uHero.value.set(H.x, py + 1, H.z); if (c) shared.uCible.value.set(c.x, map.height(c.x, c.z) + 1, c.z, 1); else shared.uCible.value.set(H.x, py + 1, H.z, 0);
+      stage.follow(H.x, py, H.z);
+      r.setScissorTest(true); r.setViewport(x, innerHeight - y - h, w, h); r.setScissor(x, innerHeight - y - h, w, h);
+      stage.render();
+      const box = document.createElement('div'); box.className = 'case'; box.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+      const copie = overlay.cloneNode(true); copie.style.visibility = 'visible'; copie.style.transformOrigin = '0 0'; copie.style.transform = `scale(${1 / grand})`;
+      box.append(copie); if (label) { const e = document.createElement('em'); e.textContent = label; box.append(e); }
+      document.getElementById('ui').append(box);
+      return M;
+    },
+    ferme() { fx.dispose(); overlay.remove(); stage.scene.remove(hero.group); hero.dispose(); for (const b of betes.values()) { stage.scene.remove(b.group); b.dispose?.(); } },
   };
-  return world;
+  return M;
 }
-
-/** Dessine le monde dans une case de la planche, avec une copie figée des chiffres et des barres. */
-export const stats = { calls: 0, tris: 0 };
-export function drawCell(world, x, y, label = '', { zoom = 1, cx = 0.5, cy = 0.5 } = {}) {
-  const [w, h] = world.size, H = innerHeight, renderer = engine();
-  renderer.setScissorTest(true);
-  shared.uEye.value.copy(world.camera.position);
-  renderer.setViewport(x, H - y - h, w, h);
-  renderer.setScissor(x, H - y - h, w, h);
-  if (zoom !== 1) world.camera.setViewOffset(w, h, w * cx - w / zoom / 2, h * cy - h / zoom / 2, w / zoom, h / zoom);
-  R.render(world.scene, world.camera);
-  if (zoom !== 1) world.camera.clearViewOffset();
-  const box = document.createElement('div');
-  box.className = 'case';
-  box.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
-  const copy = world.overlay.cloneNode(true);
-  copy.style.visibility = 'visible';
-  if (zoom !== 1) { copy.style.transformOrigin = '0 0'; copy.style.transform = `translate(${-(w * cx - w / zoom / 2) * zoom}px,${-(h * cy - h / zoom / 2) * zoom}px) scale(${zoom})`; }
-  box.append(copy);
-  if (label) { const e = document.createElement('em'); e.textContent = label; box.append(e); }
-  document.getElementById('ui').append(box);
-  const fxCalls = world.scene.children.filter((o) => o.isMesh && o.visible && o.renderOrder >= 9 && o.renderOrder <= 16).length;
-  stats.calls = Math.max(stats.calls, fxCalls);
-  return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles, fxCalls };
-}
-export function clearSheet() {
-  const renderer = engine();
+/** Efface la planche. */
+export function neuve() {
   document.querySelectorAll('.case').forEach((e) => e.remove());
-  renderer.setScissorTest(false);
-  renderer.setViewport(0, 0, innerWidth, innerHeight); renderer.setScissor(0, 0, innerWidth, innerHeight);
-  renderer.setClearColor(0x15181c); renderer.clear();
+  if (!stage) return;
+  const r = stage.renderer; r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.setClearColor(0x15181c); r.clear();
 }

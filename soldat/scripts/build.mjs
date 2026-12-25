@@ -1,6 +1,6 @@
 // Fabrication du jeu en un seul fichier hors ligne : dist/petit-soldat.html (s'ouvre directement, sans serveur).
-// Le balisage vient d'index.html (entre les marqueurs), le style de src/ui/style.css, le script de src/main.js
-// et three.js regroupés par esbuild. Échoue si quelque chose devait être chargé depuis le réseau.
+// Le balisage vient d'index.html (entre les marqueurs), le style de src/ui/style.css puis personnage.css, le script
+// de src/main.js et three.js regroupés par esbuild. Échoue si quelque chose devait être chargé depuis le réseau.
 import { build, transform } from 'esbuild';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -8,11 +8,12 @@ import { dirname, join } from 'node:path';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(RACINE, 'dist');
-const LIMITE = 3 * 1024 * 1024;   // taille visée, polices et banques de personnages (src/render/races/) comprises
-const RESUME = 'Petit Soldat est un jeu d’action en 3D pour téléphone, jouable hors ligne. '
-  + 'On dirige un petit soldat avec un joystick dans une forêt peuplée de loups, on touche un loup pour l’attaquer '
-  + 'et on lance quatre sorts : Tourbillon, Bouclier, Charge et Entaille. '
-  + 'Le style est celui d’un dessin animé : forêt bleu-vert, rais de lumière dorée, tunique rouge et casque d’acier.';
+const LIMITE = 9 * 1024 * 1024;   // taille visée, polices et banques de modèles (humains et bêtes) comprises
+const RESUME = 'Petit Soldat est un jeu de rôle et d’action en 3D pour téléphone, jouable hors ligne et en français. '
+  + 'On crée son personnage (visage, coiffure, carrure), on choisit une classe parmi trois, soldat, rôdeur ou mage, puis une voie et des talents. '
+  + 'On explore trois régions, la forêt de Chênebrume, le marais de Tristelande et les cols de Givrelune, avec leurs quêtes, leurs coffres, leurs monstres et leurs chefs, '
+  + 'pour rallumer les Veilleuses, ces grands feux qui tiennent la brume à distance. '
+  + 'Le style est celui d’un dessin animé ; on joue avec deux joysticks et six sorts, et quatre personnages se gardent dans le téléphone.';
 
 // 1. Script : un seul bloc minifié, sans module ni chargement
 const js = await build({
@@ -24,7 +25,7 @@ const script = js.outputFiles[0].text.replace(/<\/script/gi, '<\\/script').trim(
 
 // 2. Style : polices de assets/fonts/ intégrées en base64
 let fontes = 0;
-const source = readFileSync(join(RACINE, 'src', 'ui', 'style.css'), 'utf8')
+const source = ['style.css', 'personnage.css'].map((f) => readFileSync(join(RACINE, 'src', 'ui', f), 'utf8')).join('\n')
   .replace(/url\((['"]?)\.\.\/\.\.\/assets\/fonts\/([\w.-]+\.woff2)\1\)/g, (_, _q, nom) => {
     fontes++;
     return `url(data:font/woff2;base64,${readFileSync(join(RACINE, 'assets', 'fonts', nom)).toString('base64')})`;
@@ -56,7 +57,7 @@ const page = `<!DOCTYPE html>
 <meta charset="utf-8">
 <title>Petit Soldat</title>
 <meta name="claude:search" content="${RESUME}">
-<meta name="description" content="Jeu d’action en 3D pour téléphone : un petit soldat, une forêt et des loups. Hors ligne.">
+<meta name="description" content="Jeu de rôle et d’action en 3D pour téléphone : trois classes, trois régions, des quêtes et des chefs. Hors ligne.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#16271f">
 <meta name="color-scheme" content="dark">

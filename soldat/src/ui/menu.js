@@ -223,7 +223,9 @@ export function createPause(o) {
   const rangee = el('div', 'rangee');
   const plein = bouton('petit', 'Plein écran', `${icones.iconePleinEcran()}<span>Plein écran</span>`);
   const quitte = bouton('petit', o.onTitre ? 'Écran titre' : 'Recommencer', `<span>${o.onTitre ? 'Écran titre' : 'Recommencer'}</span>`);
-  const pasSur = deuxFois(quitte, `Vraiment${nb}?`, () => (o.onTitre || o.onRestart)?.());
+  let pasSur = () => {};
+  if (o.onTitre) auToucher(quitte, () => o.onTitre());               // la partie est gardée : rien à confirmer
+  else pasSur = deuxFois(quitte, `Vraiment${nb}?`, () => o.onRestart?.());
   rangee.append(plein, quitte);
   const colonne = el('div', 'colonne');
   colonne.append(reprendre, reglage, rangee);

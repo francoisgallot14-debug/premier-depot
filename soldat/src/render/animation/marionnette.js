@@ -121,7 +121,7 @@ export function createMarionnette(corps) {
     tete.D.copy(racineQ).multiply(euler(q1, P[TETE], P[TETE + 1], P[TETE + 2]));
     cou.p.copy(cou.v).applyQuaternion(s3.D).add(s3.p); cou.D.copy(s3.D).slerp(tete.D, 0.42); met(cou); place(tete); met(tete);
     // ── les bras : d'abord celui qui tient l'arme, l'autre peut la rejoindre
-    const g = famille === 'arc' ? 1 : 0; membre(bras[g], P, dt, 0); if (famille === 'arc') tend(P[CORDE]); membre(bras[1 - g], P, dt, P[LIBRE]);
+    const g = famille === 'arc' ? 1 : 0; membre(bras[g], P, dt, 0); membre(bras[1 - g], P, dt, P[LIBRE]); if (famille === 'arc') tend(P[CORDE], P[LIBRE]);
     serre(bras[0], P[DOIGTS_D]); serre(bras[1], P[DOIGTS_G]);
     neuf = false;
     monde();
@@ -181,11 +181,16 @@ export function createMarionnette(corps) {
     m.poignet.lerp(b, k);
   }
   const a4 = Qn();
-  /** La corde recule, les branches plient, la flèche suit. */
-  function tend(k) {
-    if (abs(k - corde) < 0.002) return; corde = k; const t = max(0, k) * L.allonge, r = repos;
-    os.corde.position.copy(r.corde.lp); os.corde.position.z -= t; os.fleche.position.copy(os.corde.position); os.fleche.quaternion.copy(r.fleche.lq);
-    os.arc_haut.quaternion.copy(r.arc_haut.lq).multiply(q1.setFromAxisAngle(a.set(1, 0, 0), -0.3 * max(0, k))); os.arc_bas.quaternion.copy(r.arc_bas.lq).multiply(q1.setFromAxisAngle(a.set(1, 0, 0), 0.3 * max(0, k)));
+  const APPUI = [0.02, 0.046, 0.01];   // la flèche passe à gauche de l'arc, posée sur l'index
+  /** La corde recule, les branches plient, la flèche suit. Quand les doigts la tiennent, c'est eux qu'elle suit, où que le poignet les ait menés. */
+  function tend(k, libre) {
+    k = max(0, k); const r = repos, tenue = doux(libre, 0.6, 1), o = os.corde.position; o.copy(r.corde.lp); o.z -= k * L.allonge;
+    if (tenue > 0) {
+      const md = T.hand_r, mg = T.hand_l; q.copy(mg.D).multiply(r.bouclier.q); a.copy(r.bouclier.p).sub(r.hand_l.p).applyQuaternion(mg.D).add(mg.p);
+      b.copy(L.pince).applyQuaternion(md.D).add(md.p).sub(a).applyQuaternion(q.invert()).sub(L.corde); b.z += k * L.allonge; o.addScaledVector(b, tenue);
+    } else if (k === corde) return;
+    corde = k; os.fleche.position.copy(o); os.fleche.position.y += 0.012; os.fleche.quaternion.setFromUnitVectors(a.set(0, 0, 1), b.fromArray(APPUI).sub(os.fleche.position).normalize());
+    os.arc_haut.quaternion.copy(r.arc_haut.lq).multiply(q1.setFromAxisAngle(a.set(1, 0, 0), -0.3 * k)); os.arc_bas.quaternion.copy(r.arc_bas.lq).multiply(q1.setFromAxisAngle(a.set(1, 0, 0), 0.3 * k));
   }
   function serre(m, k) { k = borne(k, 0, 1); if (abs(k - m.serre) > 0.012) { m.serre = k; corps.serre(m.s, k); } }
 

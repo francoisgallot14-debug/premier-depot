@@ -1,5 +1,5 @@
-// Les bolas : trois pierres au bout de cordes. Elles tournoient en vol, puis s'enroulent autour des pattes du loup
-// tant qu'il est ralenti. Deux objets en tout, dessinés seulement quand ils servent.
+// Les bolas : trois pierres au bout de cordes. Elles tournoient en vol, puis s'enroulent autour des pattes de la bête
+// tant qu'elle est ralentie. Deux appels de dessin en tout, seulement quand elles servent.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { characterMaterial } from './materials.js';
@@ -39,41 +39,54 @@ function enroulees() {
   return mergeGeometries(l);
 }
 
-export function createBolas(scene, map) {
+const MAX = 5;                   // avec le talent qui lance deux bolas, plusieurs monstres peuvent en porter
+export function createBolas(scene, map, monstre = (state, id) => (state.mobs || state.wolves).find((o) => o.id === id)) {
   const mat = characterMaterial({ rim: 0.25 });
-  const vol = new THREE.Mesh(enVol(), mat), prise = new THREE.Mesh(enroulees(), mat);
+  const vol = new THREE.InstancedMesh(enVol(), mat, MAX), prise = new THREE.InstancedMesh(enroulees(), mat, MAX);
   vol.name = 'bolas'; prise.name = 'bolas-enroulees';
-  vol.castShadow = prise.castShadow = false;
-  vol.visible = prise.visible = false;
-  vol.frustumCulled = prise.frustumCulled = false;
-  scene.add(vol, prise);
-  let prisT = 0, id = null;
+  for (const m of [vol, prise]) { m.castShadow = false; m.visible = false; m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
+  const o3 = new THREE.Object3D(), tenus = Array.from({ length: MAX }, () => ({ id: null, t: 0, vu: false }));
+  let tour = 0;
+  const pose = (m, i) => { o3.updateMatrix(); m.setMatrixAt(i, o3.matrix); };
+  const fini = (m, n) => { m.count = n; m.visible = n > 0; if (n) m.instanceMatrix.needsUpdate = true; };
+  /** Depuis quand ce monstre porte ses bolas : elles se serrent d'un coup au début. */
+  function tenue(id, dt) {
+    let l = null;
+    for (let i = 0; i < MAX; i++) { if (tenus[i].id === id) { l = tenus[i]; break; } if (!l && tenus[i].id == null) l = tenus[i]; }
+    if (!l) return 1;
+    if (l.id !== id) { l.id = id; l.t = 0; }
+    l.vu = true;
+    return (l.t += dt);
+  }
   return {
-    /** Point où se trouvent les bolas en vol (pour la poussière), ou null. */
-    get position() { return vol.visible ? vol.position : null; },
     update(dt, state) {
-      const t = state.tirs[0], w = t && state.wolves.find((o) => o.id === t.targetId);
-      vol.visible = !!w;
-      if (w) {
-        const k = Math.min(1, t.t / t.dur), x = t.x + (w.x - t.x) * k, z = t.z + (w.z - t.z) * k;
-        const y0 = map.height(t.x, t.z) + 1.15, y1 = map.height(w.x, w.z) + 0.34;
-        vol.position.set(x, y0 + (y1 - y0) * k + Math.sin(k * Math.PI) * 0.35, z);
-        vol.rotation.set(0.25, vol.rotation.y + dt * 24, 0.12);
-        vol.scale.setScalar(0.55 + 0.6 * Math.min(1, k * 4));
+      let n = 0;
+      tour += dt * 24;
+      for (let i = 0; i < state.tirs.length && n < MAX; i++) {
+        const t = state.tirs[i], w = t.genre === 'bolas' ? monstre(state, t.targetId) : null;
+        if (!w) continue;
+        const k = Math.min(1, t.t / t.dur), y0 = map.height(t.x, t.z) + 1.15, y1 = map.height(w.x, w.z) + 0.34;
+        o3.position.set(t.x + (w.x - t.x) * k, y0 + (y1 - y0) * k + Math.sin(k * Math.PI) * 0.35, t.z + (w.z - t.z) * k);
+        o3.rotation.set(0.25, tour, 0.12); o3.scale.setScalar(0.55 + 0.6 * Math.min(1, k * 4));
+        pose(vol, n++);
       }
-      const l = state.wolves.find((o) => o.slow && o.mode !== 'dead');
-      prise.visible = !!l;
-      if (!l) { id = null; return; }
-      if (l.id !== id) { id = l.id; prisT = 0; }
-      prisT += dt;
-      const serre = 1 + 0.9 * Math.exp(-prisT * 11) - 0.18 * Math.exp(-prisT * 5) * Math.sin(prisT * 26);   // elles se serrent d'un coup
-      const fin = Math.min(1, l.slow.t * 5);
-      const pas = Math.sin(state.time * 13) * Math.min(1, l.speed / 2);
-      prise.position.set(l.x, map.height(l.x, l.z) + (0.17 + 0.02 * pas) * l.size, l.z);
-      prise.rotation.set(0.05 * pas, l.yaw + 6 * Math.exp(-prisT * 9), 0.09 * pas);
-      prise.scale.set(l.size * serre * fin, l.size * fin, l.size * serre * fin);
+      fini(vol, n);
+      n = 0;
+      for (let i = 0; i < MAX; i++) tenus[i].vu = false;
+      const l = state.mobs || state.wolves;
+      for (let i = 0; i < l.length && n < MAX; i++) {
+        const w = l[i], r = w.effets ? w.effets.ralenti : w.slow;
+        if (!r || w.mode === 'dead' || (w.effets && r.sort !== 'bolas')) continue;
+        const t = tenue(w.id, dt), L = Math.max(w.size, (w.rayon || 0.5) * 1.8), serre = 1 + 0.9 * Math.exp(-t * 11) - 0.18 * Math.exp(-t * 5) * Math.sin(t * 26);   // elles se serrent d'un coup
+        const fin = Math.min(1, r.t * 5), pas = Math.sin(state.time * 13) * Math.min(1, w.speed / 2);
+        o3.position.set(w.x, map.height(w.x, w.z) + (0.17 + 0.02 * pas) * L, w.z);
+        o3.rotation.set(0.05 * pas, w.yaw + 6 * Math.exp(-t * 9), 0.09 * pas); o3.scale.set(L * serre * fin, L * fin, L * serre * fin);
+        pose(prise, n++);
+      }
+      fini(prise, n);
+      for (let i = 0; i < MAX; i++) if (!tenus[i].vu) tenus[i].id = null;
     },
-    clear() { vol.visible = prise.visible = false; id = null; },
-    dispose() { scene.remove(vol, prise); vol.geometry.dispose(); prise.geometry.dispose(); mat.dispose(); },
+    clear() { vol.visible = prise.visible = false; vol.count = prise.count = 0; for (const t of tenus) t.id = null; },
+    dispose() { scene.remove(vol, prise); vol.geometry.dispose(); prise.geometry.dispose(); vol.dispose(); prise.dispose(); mat.dispose(); },
   };
 }

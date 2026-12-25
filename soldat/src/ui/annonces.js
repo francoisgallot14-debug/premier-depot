@@ -80,6 +80,13 @@ export function createAnnonces({ regles: R, reduit }) {
       minuteur = setTimeout(() => { montre = null; suivante(); }, 420);
     }, a.duree);
   }
+  /** Oublie ce qui dit déjà ce nom : un moment plus fort arrive. */
+  function coupe(titre) {
+    file = file.filter((x) => x.titre !== titre);
+    if (montre?.titre !== titre) return;
+    clearTimeout(minuteur); e.classList.remove('la');
+    minuteur = setTimeout(() => { montre = null; suivante(); }, 300);
+  }
   const grande = (a) => ajoute({ genre: 'grande', duree: 2900, ...a });
   const petite = (a) => ajoute({ genre: 'petite', duree: 2000, ...a });
 
@@ -110,6 +117,7 @@ export function createAnnonces({ regles: R, reduit }) {
       case 'quete_rendue': petite({ sur: 'Quête terminée', titre: R.QUETES[ev.id].titre, dessin: icones.icone('coche'), rang: 2 }); break;
       case 'veilleuse': {
         const z = R.ZONES[ev.zone];
+        coupe(z.veilleuse.nom);
         grande({ sur: 'Le feu est revenu', titre: z.veilleuse.nom, sous: 'La Blême recule', dessin: icones.flamme('doree'), rang: 4, lueur: 'grand', duree: 4600 });
         break;
       }

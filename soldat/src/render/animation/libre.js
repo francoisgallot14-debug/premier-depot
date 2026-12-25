@@ -32,6 +32,19 @@ export const ATTITUDES = {
   feu: vit(MAINS_FEU, { torse: [0.45, 0.03, 0], d: [[-0.02, -0.38, 0.94], D([0.1, 0.4, 0.95], [0.9, 0.3, 0])] }),
 };
 export const ASSISES = new Set(['assis', 'platre', 'feu']);
+/** Ce que font les mains de quelqu'un qui salue ou qui parle ; le reste du corps vient de `base` (debout, appuyé sur un bâton…). gauche : la droite est prise. */
+export function politesses(base, gauche) {
+  const m = gauche ? 'g' : 'd', k = gauche ? -1 : 1, M = gauche ? G : D, x = (v) => [v[0] * k, v[1], v[2]], main = (place, doigts, pouce, coude = 0) => ({ [m]: [x(place), M(x(doigts), x(pouce)), coude] });
+  const b = Float32Array.from(base); b.fill(0, 0, 11); b.fill(0, 33, 43); const P = (o, prise) => { const p = posture(o, b); p[gauche ? 44 : 43] = prise; return p; };
+  const LEVE = P({ ...main([-0.12, 0.16, 0.6], [0.05, 1, 0.12], [1, 0, 0.1]), tete: [0.04, 0, 0] }, 0.08), PENCHE = P({ ...main([-0.18, 0.15, 0.6], [-0.3, 1, 0.12], [1, 0.3, 0.1]), tete: [0.1, 0, 0.03] }, 0.08);
+  return {
+    salue: geste([[0, b], [0.3, LEVE], [0.48, PENCHE], [0.66, LEVE], [0.84, PENCHE], [1.0, LEVE], [1.4, b]]),
+    dit: [
+      geste([[0, b], [0.35, P({ ...main([0.02, -0.5, 0.7], [0.15, 0.25, 1], [-1, 0.2, 0.1]), torse: [0.07, 0.03, 0], tete: [0.05, 0.04, 0] }, 0.12)], [0.75, P({ ...main([-0.1, -0.44, 0.74], [0, 0.35, 1], [-1, 0.25, 0.1]), torse: [0.08, 0, 0], tete: [-0.02, 0, 0.03] }, 0.1)], [1.3, b]]),
+      geste([[0, b], [0.4, P({ ...main([0.3, -0.3, 0.56], [0.8, 0.4, 0.3], [0.2, 0.9, 0.2]), torse: [0.04, 0.05, 0], tete: [0.08, 0.05, 0.05] }, 0.25)], [0.95, P({ ...main([0.32, -0.34, 0.54], [0.8, 0.35, 0.3], [0.2, 0.9, 0.2]), tete: [0.02, -0.05, 0] }, 0.25)], [1.5, b]]),
+    ],
+  };
+}
 
 export const VIDE = {
   repos: REPOS, garde: GARDE, mise: geste([[0, REPOS], [1, GARDE]]), miseCourse: geste([[0, COURSE], [1, COURSE]]), parade: geste([[0, GARDE], [0.6, GARDE]]), bras: [1, 1], autos: [POING], gestes: { poing: [POING, 0.2] },

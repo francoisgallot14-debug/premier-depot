@@ -7,7 +7,10 @@ import { rangeEquipement } from './objets.js';
 import { rangeTalents } from './talents.js';
 import { XP_NIVEAUX } from './niveaux.js';
 import { ZONES } from './zones.js';
-import { exporteMonde } from './monde.js';
+import { exporteMonde, lieuSur } from './monde.js';
+import { SOLDAT } from './data.js';
+import { collide } from './map.js';
+import { createGame } from './game.js';
 
 /** À augmenter seulement si la forme du texte change. Version 1 : un soldat sans niveau, dans la forêt. */
 export const VERSION_SAUVEGARDE = 2;
@@ -42,4 +45,26 @@ export function charge(texte) {
     ...rangeEquipement({ ...lu, classe }),
     quetes, coffres, caches, decouvertes, veilleuses,
   };
+}
+
+// ───────────────────────── Reprendre où l'on était ─────────────────────────
+const CALME = 16;                 // un monstre plus près que ça (m) : l'endroit n'est pas sûr, on reprend au refuge
+
+/** Comme sauve(), avec l'endroit où il se tient et la date (millisecondes). */
+export function sauvePartie(state, date = 0) {
+  const h = state.hero, r = (v) => Math.round(v * 100) / 100;
+  return JSON.stringify({ ...JSON.parse(sauve(state)), lieu: h.alive ? { x: r(h.x), z: r(h.z), yaw: r(h.yaw) } : null, date });
+}
+
+/** Texte → la partie, prête à jouer : sur place si l'endroit est sûr, sinon au refuge. null si le texte ne dit rien. */
+export function reprend(texte, opts = {}) {
+  const lu = charge(texte);
+  if (!lu) return null;
+  const state = createGame({ seed: 7, ...opts, ...lu }), { lieu } = JSON.parse(texte), { refuge, depart } = ZONES[state.zone], h = state.hero;
+  const bon = estObjet(lieu) && Number.isFinite(lieu.x) && Number.isFinite(lieu.z) && state.map.ouvert(lieu.x, lieu.z)
+    && (lieuSur(state, lieu.x, lieu.z) || state.mobs.every((m) => Math.hypot(m.x - lieu.x, m.z - lieu.z) > CALME));
+  const p = collide(state.map, bon ? { x: lieu.x, z: lieu.z } : { x: refuge.x, z: refuge.z }, SOLDAT.rayon);
+  h.x = p.x; h.z = p.z; h.yaw = bon && Number.isFinite(lieu.yaw) ? lieu.yaw : depart.yaw;
+  state.monde.sur.x = h.x; state.monde.sur.z = h.z;
+  return state;
 }

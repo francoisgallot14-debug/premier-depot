@@ -53,7 +53,7 @@ export function assemble(banque, genre, perso, liste) {
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), lis = new Int8Array(n * 4), uv = new Uint16Array(n * 2), si = new Uint8Array(n * 4), sw = new Uint8Array(n * 4), rg = new Uint8Array(n * 4), tri = new (n > 65535 ? Uint32Array : Uint16Array)(nt), neuf = new Int32Array(4096);
   const T = carrureDe(banque, genre, perso.carrure), F = traitsDe(banque, genre, perso), numArme = banque.os.findIndex((o) => o[0] === 'arme'), oeil = banque.corps[genre].oeil; let v = 0, t = 0;
   for (const e of liste) {
-    const { p } = e, S = lisse(p), P = p.pos, debut = v, table = p.n > neuf.length ? new Int32Array(p.n) : neuf; table.fill(-1, 0, p.n); const sour = e.sourcils && SOURCILS[perso.sourcils];
+    const { p } = e, S = lisse(p), P = p.pos, debut = v, table = p.n > neuf.length ? new Int32Array(p.n) : neuf; table.fill(-1, 0, p.n); const sour = e.sourcils && SOURCILS[perso.sourcils], cape = /\/cape\//.test(p.nom);
     for (let k = 0; k < e.tri.length; k++) {
       const i = e.tri[k]; let j = table[i];
       if (j < 0) {
@@ -73,7 +73,7 @@ export function assemble(banque, genre, perso, liste) {
           const M = I0.fill(0); for (let k2 = 0; k2 < 4; k2++) { const w = p.sw[i * 4 + k2] / 255; if (w) { const b = p.si[i * 4 + k2] * 6; for (let q = 0; q < 6; q++) M[q] += T[b + q] * w; } }
           x = x * M[0] + M[3]; y = y * M[1] + M[4]; z = z * M[2] + M[5];
         }
-        pos[j * 3] = x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = z; nor[j * 3] = nx; nor[j * 3 + 1] = ny; nor[j * 3 + 2] = nz; const z0 = p.zone ? p.zone[i] : 0, fin = e.visage && z > 0.05 && y > oeil.niveau - 0.092 && (y < oeil.niveau - 0.02 ? Math.abs(x) < 0.042 : y < oeil.niveau + 0.02 && Math.abs(x) < 0.02) ? 0 : e.visage && y < oeil.niveau - 0.155 ? 0 : (e.trait ?? 1) * (z0 & 8 ? 0.35 : 1);   // pas de contour autour du nez, au coin des lèvres ni dans le col
+        pos[j * 3] = x; pos[j * 3 + 1] = y; pos[j * 3 + 2] = z; nor[j * 3] = nx; nor[j * 3 + 1] = ny; nor[j * 3 + 2] = nz; const z0 = p.zone ? p.zone[i] : 0, fin = e.visage && z > 0.05 && y > oeil.niveau - 0.092 && (y < oeil.niveau - 0.02 ? Math.abs(x) < 0.042 : y < oeil.niveau + 0.02 && Math.abs(x) < 0.02) ? 0 : e.visage && y < oeil.niveau - 0.155 ? 0 : cape && (e.leger || (y < 1.36 && nx * S[i * 3] + ny * S[i * 3 + 1] + nz * S[i * 3 + 2] > 0.8)) ? 0 : (e.trait ?? 1) * (z0 & 8 ? 0.35 : 1);   // pas de contour autour du nez, au coin des lèvres ni dans le col ; à la cape, seulement sur les bords (ses deux faces se croisent quand elle plie), et pas du tout sur les figurants
         for (let q = 0; q < 3; q++) lis[j * 4 + q] = S[i * 3 + q] * 127 * fin;
         uv[j * 2] = p.uv[i * 2]; uv[j * 2 + 1] = p.uv[i * 2 + 1]; rg[j * 4] = e.rangee; rg[j * 4 + 1] = z0 & 7;
       }

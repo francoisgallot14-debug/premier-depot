@@ -102,10 +102,11 @@ export function creeMatiere(images, force = 2.5, trait = 0.0055, recul = 0.006) 
   const contour = outlineMaterial({ width: trait }), av = contour.onBeforeCompile;
   contour.onBeforeCompile = (s, r) => {
     av.call(contour, s, r); Object.assign(s.uniforms, { uPal: u.uPal });
-    s.vertexShader = s.vertexShader.replace('- 0.25 * loin', `- 0.25 * loin - ${recul.toFixed(4)}`);   // un peu en retrait : le contour d'une couche ne perce pas celle qui la couvre
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRangee; uniform vec4 uPal[72]; varying vec3 vTrait;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.vertexShader = s.vertexShader.replace('- 0.25 * loin', `- 0.25 * loin - ${recul.toFixed(4)} - (dot(aSmooth, aSmooth) < 0.01 ? 0.1 : 0.0)`);   // un peu en retrait : le contour d'une couche ne perce pas celle qui la couvre (et là où il n'y en a pas, il passe loin derrière)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aRangee; uniform vec4 uPal[72]; varying vec3 vTrait; varying float vSans;').replace('#include <project_vertex>', `#include <project_vertex>
+        vSans = dot(aSmooth, aSmooth) < 0.01 ? 1.0 : 0.0;   // un triangle entier sans contour (l'interieur d'une cape) n'est pas dessine du tout
         vec3 ct = uPal[int(aRangee.x + 0.5) * 4 + max(0, int(aRangee.y + 0.5) - 1)].rgb; vTrait = ct * ct / (dot(ct, vec3(0.3, 0.55, 0.15)) + 0.02); vTrait = aRangee.x < 0.5 ? vTrait * 0.16 : mix(vTrait * 0.1, vec3(0.008, 0.008, 0.016), 0.45);`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTrait;').replace('#include <color_fragment>', 'diffuseColor.rgb = vTrait;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTrait; varying float vSans;').replace('#include <color_fragment>', 'if (vSans > 0.995) discard; diffuseColor.rgb = vTrait;');
   };
   contour.customProgramCacheKey = () => `humain-contour${recul}`;
   return { corps, contour, palette, eclats, marques: u.uMarques.value, peinture: u.uPeinture.value, u };

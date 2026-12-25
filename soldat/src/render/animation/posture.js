@@ -40,7 +40,9 @@ export function posture(o, base = null) {
   for (const [k, m] of [['d', MAIN_D], ['g', MAIN_G]]) if (o[k]) { p.set(o[k][0], m); if (o[k][1]) p.set(o[k][1], m + QUAT); p[m + COUDE] = o[k][2] || 0; }
   return p;
 }
-export function normalise(p) { for (const q of QUATS) { const l = Math.hypot(p[q], p[q + 1], p[q + 2], p[q + 3]) || 1; p[q] /= l; p[q + 1] /= l; p[q + 2] /= l; p[q + 3] /= l; } }
+/** Longueur d'un vecteur (Math.hypot alloue à chaque appel, une racine non). */
+export const norme = (x, y = 0, z = 0, w = 0) => Math.sqrt(x * x + y * y + z * z + w * w);
+export function normalise(p) { for (const q of QUATS) { const l = norme(p[q], p[q + 1], p[q + 2], p[q + 3]) || 1; p[q] /= l; p[q + 1] /= l; p[q + 2] /= l; p[q + 3] /= l; } }
 
 /** Suite de postures dans le temps, reliées par une courbe douce. `cles` : [[temps, posture, arrêt ?], …]. */
 export function geste(cles) {

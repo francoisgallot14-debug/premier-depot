@@ -66,6 +66,7 @@ const FRAG = /* glsl */`
       o = sur(o, vC.rgb, bord(max(abs(r - R) - e, (tirets - 0.74) * R * 0.1), pm) * 0.95);
       o = sur(o, mix(vC.rgb, vec3(1.0), 0.6), bord(abs(r - R) - e * 1.5, pm) * step(tour, u) * (1.0 - pret));
       o = sur(o, vC.rgb, (0.05 + 0.10 * r / R) * step(r, R));
+      if (vB.y > 0.5) { float v = bruit(q * 1.7, t * 3.0), pv = fwidth(v) + 1e-3, dans = bord(r - R * (0.25 + 0.72 * u), pm); o = sur(o, vC.rgb, dans * bord(0.6 - v, pv) * (0.15 + 0.45 * u)); o = sur(o, vec3(1.0, 0.92, 0.55), dans * bord(1.5 - v, pv) * u * 0.8); }   // la terre chauffe
       float dent = abs(fract(tour * 4.0 + 0.5) - 0.5) / 4.0 * 6.28318 * r;
       o = sur(o, vC.rgb, bord(max(dent - (r - R * 0.80) * 0.5, r - R * 0.93), pm) * 0.85);
     } else if (g == ${NAPPE}) {                           // ───── spores, Blême, brume : une nappe à bosses qui respire
@@ -149,7 +150,7 @@ export function createMarques(scene, map) {
 
   const l = Array.from({ length: N }, (_, i) => ({
     i, on: false, uid: 0, dessin: 0, x: 0, z: 0, yaw: 0, u: 0, age: 0, a: 1, p1: 1, p2: 0, graine: 0, apres: 0, r: 1, g: 1, b: 1, hostile: 0, dedans: 0, ar: 1, ag: 1, ab: 1,
-    vie: 0, pousse: 0, fondu: 0.3, priorite: 0, etat: 0, bx: NaN, bz: NaN, byaw: 0, b1: 0, b2: 0,
+    vie: 0, pousse: 0, fondu: 0.3, priorite: 0, etat: 0, nature: '', de: 0, seme: 0, bx: NaN, bz: NaN, byaw: 0, b1: 0, b2: 0,
   }));
 
   /** Tend le tapis sur le relief, juste assez grand pour la forme. Rien à faire si elle n'a pas bougé. */
@@ -185,7 +186,7 @@ export function createMarques(scene, map) {
       if (!m) return null;
       m.on = true; m.uid = uid; m.dessin = dessin; m.x = x; m.z = z; m.yaw = yaw; m.p1 = p1; m.p2 = p2; m.r = col[0]; m.g = col[1]; m.b = col[2];
       m.vie = vie; m.pousse = pousse; m.fondu = fondu; m.a = a; m.hostile = hostile; m.priorite = priorite; m.graine = graine;
-      m.age = 0; m.u = 0; m.apres = 0; m.dedans = 0; m.etat = 0; m.bx = NaN;
+      m.age = 0; m.u = 0; m.apres = 0; m.dedans = 0; m.etat = 0; m.nature = ''; m.de = 0; m.seme = 0; m.bx = NaN;
       return m;
     },
     cherche(uid) { for (let i = 0; i < N; i++) if (l[i].on && l[i].uid === uid) return l[i]; return null; },
@@ -211,7 +212,7 @@ export function createMarques(scene, map) {
       mesh.visible = n > 0;
       geo.setDrawRange(0, n * G * G * 6);
     },
-    clear() { for (const m of l) m.on = false; },
+    clear() { for (const m of l) m.on = false; mesh.visible = false; },
     dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
   };
 }

@@ -1,0 +1,136 @@
+// Tout ce qui vit à l'écran, sauf le héros : les bêtes, les ennemis humains, les gens des refuges.
+// Une vue par monstre de state.mobs et par personnage de state.pnj. Les plus proches bougent à chaque image,
+// les autres une image sur deux ou trois ; au loin, plus de contour ni d'ombre ; dans la brume, plus rien.
+import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
+import { BESTIAIRE } from '../core/index.js';
+import { createBete, estBete, prepareBetes } from '../render/betes/index.js';
+import { gabarit } from '../render/betes/especes.js';
+import { createEnnemi, createHabitant } from '../render/figurant.js';
+
+/** Distances en mètres. */
+export const VUE = {
+  loin: 45,              // perdu dans la brume : ni dessiné, ni animé
+  gens: 34,              // les gens des refuges, plus petits détails
+  contour: 21, ombre: 16,
+  detail: 10,            // tant de monstres au plus sont animés à chaque image
+  moyen: 26,             // au-delà, une image sur trois
+};
+
+/** Une vue de monstre : bête ou humain, même mode d'emploi. */
+function creeVue(mob) {
+  const v = estBete(mob.espece) ? createBete(mob) : createEnnemi(mob), g = gabarit(mob.espece), k = mob.size || 1;
+  return { id: mob.id, mob, v, group: v.group, d: 0, retard: 0, ombre: null, contour: null, haut: v.hauteur || g.hauteur * k, large: v.rayon || g.rayon * k };
+}
+/** Ombre et contour : seulement quand ils changent. */
+function habille(vue, v) {
+  const ombre = vue.d < VUE.ombre, contour = vue.d < VUE.contour;
+  if (vue.ombre !== ombre) { vue.ombre = ombre; if (v.setOmbre) v.setOmbre(ombre); else v.corps.mesh.castShadow = ombre; }
+  if (vue.contour !== contour) { vue.contour = contour; if (v.setContour) v.setContour(contour); else v.corps.contour.visible = contour; }
+}
+
+export function createVivants(scene) {
+  const vues = new Map(), rang = [];          // rang : les mêmes vues, de la plus proche à la plus loin
+  const gens = new Map();
+  const champ = new Frustum(), vp = new Matrix4(), boule = new Sphere(new Vector3(), 1);
+  let image = 0;
+
+  function ajoute(mob) {
+    const vue = creeVue(mob);
+    vue.group.visible = false;
+    scene.add(vue.group);
+    vues.set(mob.id, vue); rang.push(vue);
+    return vue;
+  }
+  function retire(id) {
+    const vue = vues.get(id);
+    if (!vue) return;
+    vues.delete(id); rang.splice(rang.indexOf(vue), 1);
+    vue.group.removeFromParent();
+    vue.v.dispose();
+  }
+  /** Une vue pour chaque monstre présent, aucune pour les autres. */
+  function synchronise(state) {
+    for (const m of state.mobs) { const v = vues.get(m.id); if (v && v.mob !== m) retire(m.id); if (!vues.has(m.id)) ajoute(m); }
+    if (vues.size > state.mobs.length) for (const v of [...vues.values()]) if (!state.mobs.includes(v.mob)) retire(v.id);
+  }
+  /** Les gens de la zone. Celui qui n'a pas bougé reste le même. */
+  function synchroniseGens(state) {
+    for (const [id, g] of gens) {
+      const p = state.pnj.find((q) => q.id === id && q.x === g.x && q.z === g.z);
+      if (p) g.pnj = p; else { g.f.group.removeFromParent(); g.f.dispose(); gens.delete(id); }
+    }
+    for (const p of state.pnj) {
+      if (gens.has(p.id)) continue;
+      const f = createHabitant(p.id).place(p.x, p.z, p.repos, state.map);
+      f.group.visible = false;
+      scene.add(f.group);
+      gens.set(p.id, { id: p.id, pnj: p, x: p.x, z: p.z, f, d: 0, retard: 0, ombre: null, contour: null });
+    }
+  }
+
+  function dansLeChamp(x, y, z, r) {
+    boule.center.set(x, y, z); boule.radius = r;
+    return champ.intersectsSphere(boule);
+  }
+
+  return {
+    vues, gens,
+    /** La vue d'un monstre par son numéro (effets, événements), ou null. */
+    vue: (id) => vues.get(id)?.v || null,
+    /** À qui le joueur parle (identifiant), ou null : il le regarde et hoche la tête. Rend cette personne. */
+    parleA(id) { for (const g of gens.values()) g.f.parle = false; const g = id ? gens.get(id) : null; if (g) g.f.parle = true; return g || null; },
+    synchronise, synchroniseGens,
+    /** Ce qui sert à toutes les bêtes d'une zone, préparé derrière le rideau. */
+    prepare(state) {
+      const especes = new Set();
+      for (const m of state.mobs) { especes.add(m.espece); for (const t of Object.values(BESTIAIRE[m.espece].techniques || {})) if (t.appelle) especes.add(t.appelle.espece); }
+      prepareBetes([...especes]);
+    },
+    onEvent(e, state) {
+      if (e.type === 'mob_apparait' || e.type === 'mob_part') synchronise(state);
+      else if (e.type === 'pnj_change') synchroniseGens(state);
+      for (let i = 0; i < rang.length; i++) if (rang[i].d < VUE.loin) rang[i].v.onEvent(e);
+    },
+    /** Une fois par image, après les règles. Rend true si un ennemi vivant est tout près et à l'écran. */
+    update(dt, state, camera) {
+      const h = state.hero, map = state.map;
+      let pres = false;
+      image++;
+      champ.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      for (let i = 0; i < rang.length; i++) { const v = rang[i]; v.d = Math.hypot(v.mob.x - h.x, v.mob.z - h.z); }
+      for (let i = 1; i < rang.length; i++) {            // presque déjà trié : quelques échanges suffisent
+        const v = rang[i]; let k = i - 1;
+        while (k >= 0 && rang[k].d > v.d) { rang[k + 1] = rang[k]; k--; }
+        rang[k + 1] = v;
+      }
+      let vus = 0;
+      for (let i = 0; i < rang.length; i++) {
+        const v = rang[i], m = v.mob;
+        v.retard += dt;
+        if (v.d > VUE.loin) { v.group.visible = false; v.retard = 0; continue; }
+        const r = Math.max(v.haut, v.large * 2), vu = dansLeChamp(m.x, map.height(m.x, m.z) + (m.haut || 0) + v.haut * 0.5, m.z, r + 0.6);
+        v.group.visible = vu;
+        if (vu && v.d < 20 && m.mode !== 'dead') pres = true;
+        habille(v, v.v);
+        const chaque = vu ? (vus++ < VUE.detail || m.id === h.targetId ? 1 : v.d < VUE.moyen ? 2 : 3) : 3;
+        if (chaque > 1 && (image + m.id) % chaque) continue;
+        v.v.update(Math.min(0.1, v.retard), m, state);
+        v.retard = 0;
+      }
+      for (const g of gens.values()) {
+        g.d = Math.hypot(g.x - h.x, g.z - h.z);
+        g.f.group.visible = g.d < VUE.gens && dansLeChamp(g.x, map.height(g.x, g.z) + 1, g.z, 2);
+        if (!g.f.group.visible) continue;
+        habille(g, g.f);
+        g.f.update(dt, state);
+      }
+      return pres;
+    },
+    /** Tout retirer (changement de zone, autre partie). */
+    vide() {
+      for (const id of [...vues.keys()]) retire(id);
+      for (const g of gens.values()) { g.f.group.removeFromParent(); g.f.dispose(); }
+      gens.clear();
+    },
+  };
+}

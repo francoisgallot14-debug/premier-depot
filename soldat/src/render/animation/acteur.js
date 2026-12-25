@@ -9,7 +9,7 @@ import { ARC } from './arc.js';
 import { BATON } from './baton.js';
 import { VIDE } from './libre.js';
 
-const { sin, cos, abs, min, max, exp, hypot, PI } = Math;
+const { sin, cos, abs, min, max, exp } = Math;
 export const FAMILLES = { epee: EPEE, arc: ARC, baton: BATON, vide: VIDE };
 for (const f of Object.values(FAMILLES)) { f.chute = mort(f.mort, f.garde); f.debout = releve(f.releve, f.repos); }
 const TOURS = 6;                  // tours complets pendant le tourbillon : il finit exactement face à son cap
@@ -28,8 +28,8 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
   const pas = { n: 0, x: 0, z: 0, side: 1 }, marche = createMarche(), appuis = createAppuis(pas, marche), sols = [0, 0], O = { dt: 0, spin: 0, nx: 0, nz: 0, debout: 1 };
   const P = new Float32Array(N), S = new Float32Array(N), B = new Float32Array(N), avant = new Float32Array(N), depart = new Float32Array(N), ajout = new Float32Array(N), voulu = new Float32Array(N);
   let F = VIDE, temps = 0, garde = 0, vivant = true, coup = null, coupT = 9, coupFondu = 1, coupVite = 1, incT = 0, incG = null, inc = 0;
-  let paradeT = 9, freinT = 9, morT = 9, releveT = 9, tenue = 0, tourne = 0, spin = 0, fonce = 0, vol = 0, volK = 0, volT = 9, sonne = 0, souffleT = 0, calme = 0, regard = 0, regardY = 0, flane = 0, change = 0;
-  let flash = 0, grimace = 0, clin = 2, cligne = 0, ferme = 0;
+  let paradeT = 9, freinT = 9, morT = 9, releveT = 9, tenue = 0, tourne = 0, spin = 0, fonce = 0, vol = 0, volK = 0, volT = 9, sonne = 0, surPlace = false, souffleT = 0, calme = 0, regard = 0, regardY = 0, flane = 0;
+  let fleche = null, flash = 0, grimace = 0, clin = 2, cligne = 0, ferme = 0;
   const choc = new Float32Array(4), chocV = new Float32Array(4), ex = { fache: 0, effort: 0, surpris: 0, triste: 0, content: 0 };   // petites secousses à ressort : [buste avant/arrière, buste gauche/droite, hanches, main gauche]
 
   /** Les commandes, à remplir avant chaque anime(). */
@@ -45,19 +45,22 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
   function habille() {
     pantin.mesure(); F = FAMILLES[pantin.famille] || VIDE; cape?.mesure(!!corps.equipement?.dos);
     if (!cape) for (const n in corps.os) if (/^cape/.test(n)) { const b = corps.os[n]; b.quaternion.copy(corps.repos[n].lq); b.updateMatrix(); }
-    avant.set(F.repos); coup = null; coupT = 9; inc = tenue = 0; incG = null; paradeT = freinT = 9; change = 1;
+    avant.set(F.repos); coup = null; coupT = 9; inc = tenue = 0; incG = null; paradeT = freinT = 9; fleche = null;
   }
-  /** Lance un coup : [geste, instant où il touche]. impact, fin : la durée voulue. */
-  function frappe(g, impact, duree) { coup = g[0]; coupVite = 1; coupT = 0; coupFondu = 0; depart.set(avant); if (g[1] > 0 && impact > 0) coupVite = g[1] / impact; void duree; }
+  /** Lance un coup : [geste, instant où il touche]. impact : l'instant voulu, le geste s'étire en conséquence. */
+  function frappe(g, impact) { coup = g[0]; coupT = 0; coupFondu = 0; coupVite = g[1] > 0 && impact > 0 ? g[1] / impact : 1; depart.set(avant); }
+
+  /** Renonce au coup en cours (étourdi, interrompu). */
+  function annule() { if (coup) { depart.set(avant); coupFondu = 0; coupT = coup.fin; coupVite = 1; A.coupT = -1; } }
 
   function anime(dt) {
-    const { x, z, yaw, map } = A, charge = A.charge, whirl = A.tourbillon, bond = A.bond, J = pantin.L.jambe; temps += dt;
+    const { x, z, yaw, map } = A, charge = A.charge, whirl = A.tourbillon, bond = A.bond, echelle = group.scale.y, J = pantin.L.jambe * echelle; temps += dt;
     marche.suit(dt, x, z, yaw, charge || !!bond, J);
     if (marche.saute) { if (cape) cape.prete = false; pantin.neuf(); }
     const { bouge, course } = marche;
 
     // — Ce qui commence, ce qui finit —
-    if (A.vivant !== vivant) { vivant = A.vivant; depart.set(avant); coup = null; coupT = 9; if (vivant) { releveT = 0; if (cape) cape.prete = false; } else { morT = 0; paradeT = freinT = releveT = 9; } }
+    if (A.vivant !== vivant) { vivant = A.vivant; depart.set(avant); coup = null; coupT = 9; if (vivant) { releveT = 0; surPlace = !marche.saute; if (cape) cape.prete = false; } else { morT = 0; paradeT = freinT = releveT = 9; } }
     if (coup) coupT = A.coupT >= 0 ? A.coupT * coupVite : coupT + dt * coupVite;
     paradeT += dt; freinT += dt; volT += dt;
     const combat = vivant && (A.combat || charge || !!whirl), v = combat ? 5 : -2.2; garde = borne(garde + dt * v, 0, 1);
@@ -116,7 +119,7 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
       meleTout(P, S, tourne); P[RACINE + 3] += tourne * marche.dirZ * min(0.14, marche.vitesse * 0.026); P[RACINE + 4] -= tourne * marche.dirX * min(0.14, marche.vitesse * 0.026);
     }
     // — Charge —
-    fonce += ((charge ? 1 : 0) - fonce) * vers(dt, charge ? 26 : 20);
+    fonce += ((charge ? 1 : 0) - fonce) * vers(dt, charge ? 26 : 9);
     if (fonce > 0.002) { S.set(F.charge || EPEE.charge); S[HANCHES + 1] -= 0.05 * marche.rebond; S[MAIN_D + 2] += 0.1 * sin(marche.w); S[TORSE + 1] += 0.1 * cos(marche.w); mele(P, S, RACINE, TORSE, fonce); meleHaut(P, S, fonce * (1 - force)); }
     // — Bond : ramassé, groupé en l'air, amorti —
     if (bond) { if (volT > 0.5 || volK < 0.2) pas.n++; volK = 1; volT = 0; vol = borne(bond.t / max(0.05, bond.dur), 0, 1); } else volK = max(0, 1 - doux(volT, 0.02, 0.22));
@@ -130,9 +133,9 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
     ajoute(P, ajout, RACINE, TORSE, 1); ajoute(P, ajout, PIED_D, PRISE, 1);
 
     // — Se relever, tomber : tout le corps —
-    if (releveT < F.debout.fin) { releveT += dt * (1 + 2.2 * bouge); lis(F.debout, releveT, S); meleTout(P, S, (1 - doux(releveT, F.debout.fin - 0.25, F.debout.fin)) * (1 - 0.8 * bouge)); }
+    if (releveT < F.debout.fin) { releveT += dt * (1 + 2.2 * bouge); lis(F.debout, releveT, S); meleTout(P, S, (1 - doux(releveT, F.debout.fin - 0.25, F.debout.fin)) * (1 - 0.8 * bouge));
+      if (surPlace && releveT < 0.4) { S.set(P); P.set(depart); meleTout(P, S, doux(releveT, 0, 0.4)); } }   // pas déplacé entre-temps : du sol au genou, sans saut
     if (!vivant) { morT += dt; lis(F.chute, max(A.deadT, 0), S); const w = doux(morT, 0, 0.12); if (w < 1) { P.set(depart); meleTout(P, S, w); } else P.set(S); }
-    if (change > 0) { change = max(0, change - dt * 6); }
     avant.set(P);
 
     // — Secousses —
@@ -146,13 +149,13 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
     if (map) { const e = 0.3, hx = map.height(x + e, z) - map.height(x - e, z), hz = map.height(x, z + e) - map.height(x, z - e); O.nx = (hx * cy - hz * sy) / (2 * e); O.nz = (hx * sy + hz * cy) / (2 * e); } else O.nx = O.nz = 0;
     appuis.tient(dt, P, marche, A, map, y, J, sols, !vivant || tourne > 0.05 || !!bond || (releveT < 0.6 && bouge < 0.1));
     O.dt = dt; O.spin = spin * (vivant ? 1 : 0); O.debout = bond ? 0 : vivant ? 1 : 1 - doux(A.deadT, 0.4, 0.8);
-    pantin.jambes[0].sol = sols[0]; pantin.jambes[1].sol = sols[1];
+    pantin.jambes[0].sol = sols[0] / echelle; pantin.jambes[1].sol = sols[1] / echelle;
     pantin.applique(P, O);
     if (pantin.famille === 'arc') montreFleche(vivant && P[LIBRE] > 0.6);
     visage(dt);
     const inv = dt > 1e-5 ? 1 / dt : 0; cape?.update(dt, y, marche.mx * inv, marche.mz * inv);
   }
-  let fleche = null; function montreFleche(oui) { if (oui !== fleche) corps.fleche((fleche = oui)); }
+  function montreFleche(oui) { if (oui !== fleche) corps.fleche((fleche = oui)); }
 
   /** Clignements, regard, sourcils ; les yeux se ferment quand il tombe. */
   function visage(dt) {
@@ -166,13 +169,12 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
   const force01 = () => (coup && coupT < 0.4 ? 0.8 : 0);
   function vise(nom, but, dt) { const w = ex[nom] + (but - ex[nom]) * vers(dt, 14); if (abs(w - ex[nom]) > 0.004 || (w > 0.004 && w < 0.996 && abs(but - w) > 0.004)) { ex[nom] = w; corps.exprime(nom, w); } }
 
-  habille(); change = 0;
+  habille();
   return {
-    A, P, pas, pantin, marche, appuis, cape, habille, frappe, anime,
+    A, P, pas, pantin, marche, appuis, cape, habille, frappe, annule, anime,
     get famille() { return F; }, get coup() { return coup; },
     pare() { paradeT = 0; }, freine() { freinT = 0; }, humeur(nom, k) { if (nom === 'content') ex.vContent = k; else ex.vFache = k; },
     /** Pousse les ressorts : buste en arrière, buste de côté, hanches, main gauche. */
     choque(a, b, c, d) { chocV[0] += a; chocV[1] += b; chocV[2] += c; chocV[3] += d; }, touche(k = 1) { flash = k; grimace = 1; },
-    hypot, PI,
   };
 }

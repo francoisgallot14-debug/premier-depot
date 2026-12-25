@@ -17,7 +17,8 @@ import { ZONES } from '../core/zones.js';
 export function createTitre(root, on) {
   const ecran = creeEcran(root, 'titre', 'Petit Soldat', () => ferme());
   const lignes = el('ul', 'p-registre-lignes');
-  const jouer = bouton('p-gros', () => (choisie == null ? on.surNouveau(premiereVide()) : on.surJoue(choisie)));
+  let attend = null;                  // préparation du jeu en cours : part de 0 à 1
+  const jouer = bouton('p-gros', () => { if (attend == null) { if (choisie == null) on.surNouveau(premiereVide()); else on.surJoue(choisie); } });
   const coller = bouton('p-lien', ouvreColler, 'Coller une partie');
   const page = el('div', 'p-registre', el('div', 'p-papier', lignes, coller));
   const accroche = el('p', 'p-accroche', 'Cinq feux tiennent la Blême à distance. Cette nuit, l’un d’eux s’est éteint.');
@@ -30,7 +31,7 @@ export function createTitre(root, on) {
 
   function ligneVide(place) {
     const li = el('li', 'p-place p-vide');
-    li.append(bouton('p-qui', () => on.surNouveau(place), el('span', 'p-portrait', dessin('', PLUS)), el('span', 'p-mots', el('b', 'p-nom', 'Nouveau personnage'))));
+    li.append(bouton('p-qui', () => { if (attend == null) on.surNouveau(place); }, el('span', 'p-portrait', dessin('', PLUS)), el('span', 'p-mots', el('b', 'p-nom', 'Nouveau personnage'))));
     return li;
   }
   function lignePartie(p, place) {
@@ -67,10 +68,18 @@ export function createTitre(root, on) {
     lignes.replaceChildren(...liste.map((p, i) => (p ? lignePartie(p, i) : ligneVide(i))));
     ecran.section.classList.toggle('p-premiere', !pleines.length);
     coller.hidden = premiereVide() < 0;
-    jouer.textContent = pleines.length ? 'Jouer' : 'Commencer';
+    ditJouer();
     // par défaut, la partie la plus récente : un seul toucher pour reprendre
     const recente = pleines.reduce((a, b) => (!a || (b.date || 0) > (a.date || 0) ? b : a), null);
     choisit(pleines.some((p) => p.id === choisie) ? choisie : recente ? recente.id : null);
+  }
+
+  /** Le mot du grand bouton ; pendant la préparation, il se remplit. */
+  function ditJouer() {
+    jouer.textContent = attend != null ? 'Chargement…' : liste.some(Boolean) ? 'Jouer' : 'Commencer';
+    jouer.classList.toggle('p-attend', attend != null);
+    jouer.setAttribute('aria-disabled', String(attend != null));
+    jouer.style.setProperty('--part', `${Math.round((attend || 0) * 100)}%`);
   }
 
   // ───────── Copier, coller : un texte à garder dans ses notes ─────────
@@ -124,6 +133,9 @@ export function createTitre(root, on) {
   return {
     ouvre() { rafraichis(); fermeBoite(); ecran.ouvre(); },
     ferme, rafraichis,
+    /** Préparation du jeu : part de 0 à 1, puis null quand on peut jouer. */
+    attente(part) { attend = part; ditJouer(); },
+    get ouvert() { return ecran.ouvert; },
     /** Bouton « retour » du téléphone : ferme ce qui est ouvert par-dessus. false : il n'y avait rien. */
     retour() { const oui = !boite.hidden; fermeBoite(); return oui; },
     dispose: ecran.dispose,

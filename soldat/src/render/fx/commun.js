@@ -1,5 +1,6 @@
 // Ce que tous les effets partagent : couleurs, mélange des pixels, petits calculs.
 import * as THREE from 'three';
+import { gabarit } from '../betes/especes.js';
 
 // Couleurs directement en couleurs d'écran (les effets ne passent pas par la lumière).
 export const rgb = (hex) => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
@@ -35,6 +36,12 @@ export function creeHasard(seed = 1234567) {
 }
 /** Un chiffre fixe entre 0 et 1 pour deux entiers : sert à placer des éclats toujours au même endroit. */
 export const hache = (a, b) => { const v = sin(a * 127.1 + b * 311.7) * 43758.5453; return v - floor(v); };
+
+/** Hauteurs d'un monstre au-dessus du sol (m) : le milieu du corps, le haut de la tête. */
+export const corpsDe = (w) => (w.haut || 0) + 0.66 * gabarit(w.espece).hauteur * (w.size || 1);
+export const sommetDe = (w) => (w.haut || 0) + gabarit(w.espece).hauteur * (w.size || 1);
+/** Sa largeur : 1 pour un loup. */
+export const largeurDe = (w) => max(w.size || 1, (w.rayon || 0.5) * 1.8);
 
 /** Deux fonctions utiles à tous les dessins calculés : bord net (px : taille d'un pixel) et hasard. */
 export const GLSL = /* glsl */`

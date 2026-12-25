@@ -191,6 +191,7 @@ export function createCreation(root, on) {
     zone: () => rectangle(vitrine),
     /** Bouton « retour » du téléphone. */
     retour() { recule(); return true; },
+    get ouvert() { return ecran.ouvert; },
     dispose: ecran.dispose,
   };
 }

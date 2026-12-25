@@ -93,6 +93,8 @@ export function exporteMonde(state) {
 
 const tireCache = (state, zone, sauf) => (state.rngButin || createRng(state.seed)).pick(ZONES[zone].caches.filter((c) => c.id !== sauf)).id;
 
+const PORTE_ENTREE = 10;            // m : assez loin de la porte pour que son arche, dans le dos de la caméra, ne bouche pas la vue
+
 /** Emmène le personnage dans une autre zone. Il arrive par la porte de la zone d'où il vient, sinon au départ. */
 export function changeZone(state, id) {
   const Z = ZONES[id], h = state.hero, avant = state.zone;
@@ -101,8 +103,8 @@ export function changeZone(state, id) {
   state.zone = id;
   state.map = createMap(id, state.seed);
   const porte = Z.passages.find((p) => p.vers === avant), y = porte ? porte.yaw : Z.depart.yaw;
-  h.x = porte ? porte.x + Math.sin(arrivee(porte)) * 6 : Z.depart.x;
-  h.z = porte ? porte.z + Math.cos(arrivee(porte)) * 6 : Z.depart.z;
+  h.x = porte ? porte.x + Math.sin(arrivee(porte)) * PORTE_ENTREE : Z.depart.x;
+  h.z = porte ? porte.z + Math.cos(arrivee(porte)) * PORTE_ENTREE : Z.depart.z;
   h.yaw = porte ? arrivee(porte) : y;
   h.vx = h.vz = h.speed = h.tourneV = 0;
   h.targetId = h.blow = h.whirl = h.charge = h.bond = h.incante = h.queued = null;

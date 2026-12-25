@@ -8,13 +8,15 @@
 <!-- Page de développement : servir le dossier (python3 -m http.server) puis ouvrir index.html.
      Le jeu à distribuer est la page unique fabriquée par « npm run build ». -->
 <link rel="stylesheet" href="src/ui/style.css">
+<link rel="stylesheet" href="src/ui/personnage.css">
 <script type="importmap">
 { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
 </script>
 </head>
 <body>
 <!-- balisage:debut -->
-<canvas id="c" aria-label="La forêt et le petit soldat"></canvas>
+<canvas id="c" aria-label="Le monde et ton personnage"></canvas>
+<div id="ecrans"></div>
 <div id="ui"></div>
 <noscript><p style="position:fixed;inset:0;display:grid;place-items:center;color:#f7ecd2;font:18px sans-serif">Le jeu a besoin de JavaScript.</p></noscript>
 <!-- balisage:fin -->

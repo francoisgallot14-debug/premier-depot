@@ -83,7 +83,7 @@ const PARADE = geste([
   [0.6, SEUL],
 ]);
 /** Mur d'acier : genoux fléchis, tout le corps derrière le bouclier, l'épée prête au-dessus. Tient tant que dure la garde. */
-const MUR = posture({ hanches: [0, -0.19, 0.02], bassin: [0.1, -0.2, 0], torse: [0.2, -0.24, 0], tete: [0.02, 0, 0], d: [[-0.44, 0.1, 0.12], epee([0.1, 0.45, 0.9], [-0.1, 0.8, -0.4]), 0.35], g: [[-0.34, -0.12, 0.8], bouclier([0.02, 0.06, 1])], piedD: [-0.19, 0, -0.42, 0, -0.85], piedG: [0.14, 0, 0.3, 0, 0], prise: [1, 1] });
+const MUR = posture({ hanches: [0, -0.29, 0.05], bassin: [0.16, -0.2, 0], torse: [0.26, -0.2, 0], tete: [-0.1, 0, 0], d: [[-0.5, 0.3, 0.1], epee([0.16, 0.14, 1], [-0.1, 0.9, -0.2]), 0.4], g: [[-0.3, 0.1, 0.86], bouclier([0.02, 0.1, 1])], piedD: [-0.2, 0, -0.5, 0.15, -0.85], piedG: [0.15, 0, 0.36, 0, 0], prise: [1, 1] });
 const TOURBILLON = posture({ hanches: [0, -0.09, 0], torse: [0.04, 0.24, 0], tete: [0.04, 0.12, 0], d: [[-1.02, -0.1, 0.2], epee([-1, 0, 0.05], [-0.7, 0, 1])], g: [[0.72, -0.24, 0.18], bouclier([0.78, 0.1, -0.5])], piedD: [-0.16, 0, -0.04, 0.2, -0.2], piedG: [0.16, 0, 0.04, 0.2, 0.2], prise: [1, 1] });
 /** Charge : couché derrière le bouclier, l'épée en arrière. */
 const CHARGE = posture({ racine: [0, -0.02, 0, 0.2, 0], hanches: [0, -0.07, -0.05], bassin: [0.12, -0.15, 0], torse: [0.36, -0.36, 0], tete: [-0.1, 0.05, 0], d: [[-0.5, -0.66, -0.42], epee([-0.36, 0.1, -0.92], [-0.2, -0.9, 0])], g: [[-0.3, -0.12, 0.76], bouclier([0.05, 0.1, 1])], prise: [1, 1] });

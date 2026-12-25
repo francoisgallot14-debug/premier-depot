@@ -23,4 +23,4 @@ export { RACES, RUBRIQUES, personnageParDefaut, hasard, valide, nettoieNom, trou
 export * from './monde.js';
 export * from './quetes.js';
 export * from './dialogues.js';
-export { VERSION_SAUVEGARDE, sauve, charge } from './sauvegarde.js';
+export { VERSION_SAUVEGARDE, sauve, charge, sauvePartie, reprend } from './sauvegarde.js';

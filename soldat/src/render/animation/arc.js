@@ -7,8 +7,8 @@ const REPOS = posture({ hanches: [0.02, -0.012, 0], bassin: [0, 0.1, 0], torse: 
 const GARDE = posture({ hanches: [0, -0.09, -0.01], bassin: [0.05, -0.5, 0], torse: [0.12, -0.4, 0], tete: [0.04, 0, 0], d: [[0.1, -0.5, 0.5], main([0.45, -0.15, 0.9], [0.1, 1, 0.1])], g: [[-0.02, -0.5, 0.78], arc([0.05, -0.3, 1], [-0.5, 0.85, 0.2])], piedD: [-0.17, 0, -0.32, 0, -1], piedG: [0.12, 0, 0.26, 0, -0.05], prise: [0.72, 1, 0.12, 1] });
 const COURSE = posture({ racine: [0, 0, 0, 0.09, 0], hanches: [0, -0.03, 0], bassin: [0.06, 0, 0], torse: [0.14, 0, 0], tete: [-0.02, 0, 0], d: [[-0.2, -0.66, 0.34], main([0.3, -0.1, 1], [0.2, 1, 0])], g: [[0.34, -0.84, 0.12], arc([0.25, -0.75, 0.55], [-0.05, 0.6, 0.8])], prise: [0.55, 1, 0, 0] });
 const COURSE_GARDE = posture({ racine: [0, 0, 0, 0.07, 0], hanches: [0, -0.05, 0], bassin: [0.06, 0, 0], torse: [0.18, -0.3, 0], d: [[0.1, -0.56, 0.44], main([0.5, -0.2, 0.85], [0.1, 1, 0.1])], g: [[0.02, -0.56, 0.68], arc([0.02, -0.45, 0.9], [-0.6, 0.75, 0.3])], prise: [0.72, 1, 0.12, 1] });
-/** La main va prendre une flèche derrière la hanche droite, puis l'encoche. */
-const PREND = { d: [[-0.4, -0.72, -0.4], main([0.2, -0.8, -0.6], [0.6, -0.2, 0.6])] };
+/** La main va prendre une flèche par-dessus l'épaule droite, puis l'encoche. */
+const PREND = { d: [[0.08, 0.42, -0.2], main([0.2, -0.15, -1], [1, 0.25, 0.1]), 0.5] };
 const MISE = geste([[0, REPOS], [0.45, posture({ ...PREND, hanches: [0, -0.06, 0], bassin: [0.03, -0.3, 0], torse: [0.12, -0.2, 0], g: [[0.1, -0.66, 0.66], arc([0.1, -0.5, 0.8], [-0.4, 0.8, 0.3])], prise: [0.5, 1, 0, 0] }, GARDE)], [1, GARDE]]);
 const MISE_COURSE = geste([[0, COURSE], [0.45, posture({ ...PREND, g: [[0.16, -0.7, 0.5], arc([0.12, -0.6, 0.7], [-0.3, 0.7, 0.5])], prise: [0.5, 1, 0, 0] }, COURSE)], [1, COURSE_GARDE]]);
 
@@ -26,18 +26,20 @@ function lache(vise, plus = {}) {
 const HORS = { hanches: [0, 0, 0], bassin: [0, 0, 0], piedD: [0, 0, 0, 0, 0], piedG: [0, 0, 0, 0, 0] };
 const REPREND = posture({ ...HORS, ...PREND, torse: [0.08, -0.35, 0], g: [[-0.02, -0.32, 0.78], arc([0.05, -0.2, 1], [-0.4, 0.85, 0.2])], prise: [0.6, 1, 0, 0] }), PRET = posture(HORS, GARDE);
 /** Un tir : lever, tendre, lâcher à `t`, reprendre une flèche. */
-const tir = (vise, t, bout, plus) => geste([[0, PRET], [t * 0.55, bande(vise * 0.7, 0.55, plus)], [t * 0.9, bande(vise, 1, plus)], [t, bande(vise, 1, plus), 1], [t + 0.03, lache(vise, plus), 1], [t + 0.12, lache(vise * 0.8, plus)], [t + (bout - t) * 0.72, REPREND], [bout, PRET]]);
+export const tir = (vise, t, bout, plus) => geste([[0, PRET], [t * 0.55, bande(vise * 0.7, 0.55, plus)], [t * 0.9, bande(vise, 1, plus)], [t, bande(vise, 1, plus), 1], [t + 0.03, lache(vise, plus), 1], [t + 0.12, lache(vise * 0.8, plus)], [t + (bout - t) * 0.72, REPREND], [bout, PRET]]);
 const VIF = tir(0, 0.28, 0.62), BAS = tir(-0.16, 0.2, 0.52, { hanches: [0, -0.12, 0.04] }), CIEL = tir(0.98, 0.22, 0.62, { hanches: [0, -0.1, -0.03], piedG: [0, 0, 0.1, 0, 0] }), FILET = tir(0.5, 0.25, 0.62);
 /** Viser longuement : de 0 à 1 pendant l'incantation. PERCE : plus bas, plus tendu, tout le corps dans la ligne. */
 const VISE = geste([[0, PRET], [0.2, bande(0.08, 0.35)], [0.5, bande(0.02, 0.92)], [0.8, bande(0, 1)], [1, bande(0, 1.02), 1]]);
-const PLUS = { hanches: [0, -0.18, 0], bassin: [0.03, -0.26, 0], piedD: [0, 0, -0.12, 0, 0], piedG: [0, 0, 0.16, 0, 0] }, PERCE = geste([[0, PRET], [0.16, bande(-0.35, 0.2, PLUS)], [0.42, bande(-0.04, 0.8, PLUS)], [0.75, bande(0, 1.04, PLUS)], [1, bande(0, 1.1, PLUS), 1]]);
+/** Bas sur ses jambes : tout le corps dans la ligne. */
+export const ACCROUPI = { hanches: [0, -0.18, 0], bassin: [0.03, -0.26, 0], piedD: [0, 0, -0.12, 0, 0], piedG: [0, 0, 0.16, 0, 0] };
+const PLUS = ACCROUPI, PERCE = geste([[0, PRET], [0.16, bande(-0.35, 0.2, PLUS)], [0.42, bande(-0.04, 0.8, PLUS)], [0.75, bande(0, 1.04, PLUS)], [1, bande(0, 1.1, PLUS), 1]]);
 const LACHE = geste([[0, bande(0, 1), 1], [0.025, lache(0), 1], [0.14, lache(0)], [0.32, REPREND], [0.45, PRET]]);
 /** Poser un piège : un genou presque à terre, la main droite au sol. */
 const POSE = geste([
   [0, PRET],
   [0.09, posture({ hanches: [0, -0.24, 0.05], bassin: [0.2, -0.1, 0], torse: [0.4, -0.1, 0], tete: [0.25, 0, 0], ...PREND, g: [[0.4, -0.7, 0.2], arc([0.4, -0.3, 0.85], [-0.2, 0.8, 0.2])], piedD: [0, 0, -0.16, 0.5, 0.4], piedG: [0, 0, 0.14, 0, 0], prise: [0.5, 1, 0, 0] })],
-  [0.19, posture({ hanches: [0, -0.52, 0.1], bassin: [0.34, 0.1, 0], torse: [0.72, 0.14, 0], tete: [0.55, 0, 0], d: [[0.16, -1.02, 0.5], main([0.15, -0.85, 0.5], [0.95, 0.1, 0.1])], g: [[0.6, -0.5, 0.05], arc([0.8, -0.3, 0.6], [-0.1, 0.8, -0.3])], piedD: [0, 0, -0.2, 1, 0.5], piedG: [0, 0, 0.16, 0, 0], prise: [0.25, 1, 0, 0] })],
-  [0.28, posture({ hanches: [0, -0.5, 0.1], bassin: [0.33, 0.1, 0], torse: [0.7, 0.1, 0], tete: [0.4, 0, 0], d: [[0.14, -1, 0.5], main([0.15, -0.85, 0.5], [0.95, 0.1, 0.1])], g: [[0.6, -0.5, 0.05], arc([0.8, -0.3, 0.6], [-0.1, 0.8, -0.3])], piedD: [0, 0, -0.2, 0.95, 0.5], piedG: [0, 0, 0.16, 0, 0], prise: [0.1, 1, 0, 0] }), 1],
+  [0.19, posture({ hanches: [0, -0.52, 0.1], bassin: [0.34, 0.1, 0], torse: [0.72, 0.14, 0], tete: [0.55, 0, 0], d: [[0.16, -1.02, 0.5], main([0.15, -0.85, 0.5], [0.95, 0.1, 0.1])], g: [[0.66, -0.3, 0.04], arc([0.86, -0.1, 0.5], [-0.1, 0.8, -0.3])], piedD: [0, 0, -0.2, 1, 0.5], piedG: [0, 0, 0.16, 0, 0], prise: [0.25, 1, 0, 0] })],
+  [0.28, posture({ hanches: [0, -0.5, 0.1], bassin: [0.33, 0.1, 0], torse: [0.7, 0.1, 0], tete: [0.4, 0, 0], d: [[0.14, -1, 0.5], main([0.15, -0.85, 0.5], [0.95, 0.1, 0.1])], g: [[0.66, -0.3, 0.04], arc([0.86, -0.1, 0.5], [-0.1, 0.8, -0.3])], piedD: [0, 0, -0.2, 0.95, 0.5], piedG: [0, 0, 0.16, 0, 0], prise: [0.1, 1, 0, 0] }), 1],
   [0.55, REPREND], [0.68, PRET],
 ]);
 /** Bouclier de fortune : l'arc en travers, le corps effacé. */

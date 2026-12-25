@@ -3,7 +3,7 @@
 @font-face { font-family: 'Grenze'; font-weight: 700; font-display: block; src: url('../../assets/fonts/grenze-700-latin.woff2') format('woff2'); }
 @font-face { font-family: 'Inter'; font-weight: 100 900; font-display: block; src: url('../../assets/fonts/inter-latin.woff2') format('woff2'); }
 
-html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #16271f; }
+html, body { margin: 0; height: 100%; overflow: hidden; overflow: clip; overscroll-behavior: none; background: #16271f; }
 body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #c { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
 #c.cache { opacity: 0; }
@@ -21,7 +21,7 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
   --jeu: 7px;                                    /* écart entre deux boutons */
   --jauge: clamp(108px, 17.5vw, 160px);
   --p: 52px;                                      /* portrait */
-  position: fixed; inset: 0; overflow: hidden; pointer-events: none;
+  position: fixed; inset: 0; overflow: hidden; overflow: clip; pointer-events: none;
   font: 600 13px/1.2 var(--corps); font-variant-numeric: tabular-nums; color: var(--lin);
   -webkit-user-select: none; user-select: none;
 }
@@ -405,6 +405,16 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .ui .nouveau-sort small { font: 600 12px/1.2 var(--corps); margin: 0; color: #e9d3a4; }
 .annonce.petite { top: calc(var(--sh) + 23%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 40px); padding: 6px 17px 7px 10px; border-radius: 5px; text-align: left; background: var(--papier), linear-gradient(#fbf2dc, #ecd9ad); box-shadow: 0 0 0 1.5px #6d4526, 0 4px 9px rgba(5, 15, 10, .4); color: var(--plume); }
 .ui:not(.debout) .annonce.petite { top: calc(var(--sh) + 84px); }
+/* téléphone couché : la grande annonce tient au-dessus de la tête du personnage */
+@media (max-height: 520px) {
+  .ui:not(.debout) .annonce.grande { top: calc(var(--sh) + 2px); width: min(520px, 56vw); padding: 10px 24px 20px; }
+  .ui:not(.debout) .annonce.grande strong { font-size: 31px; }
+  .ui:not(.debout) .annonce.grande .filet { margin: 5px auto 5px; }
+  .ui:not(.debout) .annonce.grande .annonce-dessin { width: 31px; height: 31px; margin-bottom: 0; }
+  .ui:not(.debout) .annonce.grande.niveau small { font-size: 18px; margin-bottom: 3px; }
+  .ui:not(.debout) .annonce.grande.niveau strong { font-size: 54px; }
+  .ui:not(.debout) .annonce.grande .nouveau-sort i { width: 38px; height: 38px; }
+}
 .annonce.petite i { flex: none; width: 27px; height: 27px; }
 .annonce.petite b { display: block; font: 700 17.5px/1.05 var(--titre); }
 .annonce.petite small { display: block; font-size: 11.5px; font-weight: 600; color: var(--plume2); }

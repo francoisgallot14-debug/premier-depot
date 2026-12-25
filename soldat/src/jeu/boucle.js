@@ -1,0 +1,144 @@
+// La boucle : doigts → règles → images. Une image coûte le moins possible, et rien n'est créé en route.
+import { Matrix4 } from 'three';
+import { commandes, update } from '../core/index.js';
+import { loupEnFace } from '../render/camera.js';
+import { shared } from '../render/materials.js';
+import { pickWolf } from '../render/picking.js';
+
+const DEGAGE = 10;          // le décor s'efface aussi devant le monstre qu'on combat, jusqu'à cette distance (m)
+const RETARD_DOIGT = 0.12;  // temps entre l'image que l'œil a vue et le doigt qui se pose
+const MS_MIN = 10.5;        // écran à 120 images/s : on en dessine une sur deux, le téléphone chauffe moins
+const PAS_MAX = 0.1;        // si une image a pris trop longtemps, le jeu ralentit au lieu de sauter
+const ARRET = 0.05;         // sur le coup qui tue, tout ralentit un instant (secondes)
+const ARRET_VITESSE = 0.2;
+const LENTS = new Set(['saignement', 'poison', 'brulure', 'brule', 'saigne']);   // une mort à petit feu n'arrête pas l'image
+
+/** @param {object} jeu voir demarrage.js  @param {{ surEvenement: (e, state) => void, surImage: (dt) => void }} on */
+export function createBoucle(jeu, { surEvenement, surImage }) {
+  const ordres = { avance: 0, cote: 0, tourne: 0, incline: 0 };   // les deux joysticks, traduits en commandes
+  const extra = { move: null, look: null, wolfSeen: false, yaw: 0 };   // ce que l'interface doit savoir en plus de l'état
+  const face = { x: 0, z: 0, combat: 0 };                         // le monstre en face, par rapport au héros (en douceur)
+  // où était la caméra aux dernières images (voir sousLeDoigt)
+  const film = Array.from({ length: 16 }, () => ({ t: 0, matrixWorld: new Matrix4(), matrixWorldInverse: new Matrix4() }));
+  let image = 0, horloge = 0, ralenti = 0, avant = 0, auto = true, taille = false, redessine = false, retard = 0;
+
+  /** Les règles avancent de dt, puis tout ce qui se voit suit. */
+  function avance(dt) {
+    const { state, monde, touch, heros } = jeu;
+    commandes(touch.gauche, touch.droite, ordres);
+    monde.cam.incline(ordres.incline, dt);
+    let dtJeu = dt;
+    if (ralenti > 0) { const r = Math.min(ralenti, dt); ralenti -= r; dtJeu = dt - r * (1 - ARRET_VITESSE); }
+    const evenements = update(state, ordres, dtJeu);
+    for (let i = 0; i < evenements.length; i++) {
+      const e = evenements[i];
+      if (e.type === 'zone_entree') { jeu.ui.onEvent(e, state); surEvenement(e, state); continue; }   // l'image de cette zone arrive derrière le rideau
+      heros.onEvent(e, state);
+      if (e.type === 'hit' && e.kill && !LENTS.has(e.source)) ralenti = ARRET;
+      monde.onEvent(e, state);
+      jeu.ui.onEvent(e, state);
+      surEvenement(e, state);
+    }
+    anime(dtJeu, dt);
+  }
+
+  /** Tout ce qui se voit rejoint l'état du jeu. */
+  function anime(dt, dtCam = dt) {
+    const { state, monde, heros, stage } = jeu;
+    heros.update(dt, state);
+    extra.wolfSeen = monde.update(dt, dtCam, state, jeu.ui.screen === 'dialogue');
+    extra.yaw = monde.cam.yaw;
+    const vue = film[++image % film.length];
+    vue.t = horloge += dtCam;
+    vue.matrixWorld.copy(stage.camera.matrixWorld);
+    if (jeu.mode === 'jeu') jeu.ui.update(state, extra);
+  }
+
+  function dessine(dt) {
+    const { state, monde, stage } = jeu, h = state.hero, y = state.map.height(h.x, h.z);
+    shared.uTime.value += dt;
+    shared.uHero.value.set(h.x, y + 1, h.z);
+    shared.uEye.value.copy(stage.camera.position);
+    // le décor s'efface aussi devant le monstre qu'on combat ; hors combat, ce point rejoint le héros
+    const v = h.alive && jeu.mode === 'jeu' ? loupEnFace(state) : null, w = v && Math.hypot(v.x - h.x, v.z - h.z) < DEGAGE ? v : null, k = 1 - Math.exp(-7 * dt);
+    face.x += ((w ? w.x - h.x : 0) - face.x) * k; face.z += ((w ? w.z - h.z : 0) - face.z) * k;
+    face.combat += ((w ? 1 : 0) - face.combat) * k;
+    shared.uCible.value.set(h.x + face.x, y + 1 - 0.3 * face.combat, h.z + face.z, face.combat);
+    stage.follow(h.x, y, h.z);
+    monde.decor.update(dt, h.x, h.z, stage.camera);
+    stage.render();
+  }
+
+  function remesure() {
+    taille = false;
+    jeu.stage.resize();
+    jeu.monde.cam?.update(1e-4, jeu.state);
+    redessine = true;
+    jeu.autoQ.skip();
+  }
+
+  function boucle(t) {
+    requestAnimationFrame(boucle);
+    const ms = t - avant;
+    if (ms >= 0 && ms < MS_MIN && !redessine && !taille) return;
+    avant = t;
+    if (!jeu.pret || jeu.perdu || !auto || document.hidden || ms <= 0) return;
+    if (taille) remesure();
+    pas(Math.min(PAS_MAX, ms / 1000), ms);
+  }
+
+  /** Une image, quel que soit l'écran. */
+  function pas(dt, ms = 0, montre = true) {
+    if (jeu.mode === 'studio') {                  // création, fiche : le studio prend la place du monde
+      jeu.autoQ.skip();
+      if (jeu.ecrans.studio?.ouvert) { jeu.ecrans.studio.update(dt); if (montre) jeu.ecrans.studio.rend(); }
+      return;
+    }
+    if (!jeu.monde.cam) return;                   // entre deux zones : le rideau cache tout
+    if (jeu.mode === 'titre') {                   // derrière le titre, le monde respire mais rien n'arrive
+      jeu.autoQ.skip();
+      anime(dt); redessine = false;
+      if (montre) dessine(dt);
+      return;
+    }
+    if (jeu.ui.paused) {                          // menu, carnet, rideau : l'image reste, rien ne bouge
+      jeu.ui.update(jeu.state, extra);
+      if (redessine && montre) { redessine = false; dessine(0); }
+      jeu.autoQ.skip();
+      return;
+    }
+    // avant de dessiner : changer la taille de l'image l'efface
+    if (ms && jeu.options.qualite === 'auto') jeu.autoQ.frame(ms, !jeu.state.hero.inCombat);
+    redessine = false;
+    avance(dt);
+    if (montre && jeu.monde.cam) dessine(dt);
+    retard += dt;
+    if (retard > 0.25) { surImage(retard); retard = 0; }
+  }
+
+  return {
+    extra,
+    demarre() { taille = true; avant = performance.now(); requestAnimationFrame(boucle); },
+    /** La fenêtre a changé, ou l'image est revenue : tout remettre à la bonne taille à la prochaine image. */
+    remesure() { taille = true; },
+    redessine() { redessine = true; },
+    /** On revient d'une longue absence : le temps passé ne compte pas. */
+    reprend() { avant = performance.now(); jeu.autoQ.skip(); },
+    /** Une image complète tout de suite, sans faire avancer les règles (chargement, chauffe). */
+    image(dt = 0) { anime(dt || 1 / 60); dessine(dt); },
+    oublie() { ralenti = 0; face.x = face.z = face.combat = 0; for (const f of film) f.matrixWorld.copy(jeu.stage.camera.matrixWorld); },
+    /**
+     * Le monstre sous le doigt, ou null. Quand la caméra tourne vite, le doigt vise l'image d'il y a un instant :
+     * s'il n'y a personne dessous maintenant, on regarde qui était là à ce moment-là.
+     */
+    sousLeDoigt(x, y) {
+      const { state, stage, canvas } = jeu, r = canvas.getBoundingClientRect(), qui = (c) => pickWolf(state, c, x - r.left, y - r.top, r.width, r.height, state.hero.targetId);
+      const vue = film.reduce((a, f) => (Math.abs(horloge - f.t - RETARD_DOIGT) < Math.abs(horloge - a.t - RETARD_DOIGT) ? f : a));
+      vue.projectionMatrix = stage.camera.projectionMatrix;
+      return qui(stage.camera) ?? qui(vue);
+    },
+    /** false : la boucle s'arrête, seul pas() fait avancer le jeu (essais automatiques). */
+    get auto() { return auto; }, set auto(v) { auto = v; avant = performance.now(); },
+    pas(dt = 1 / 60, montre = true) { if (taille) remesure(); pas(dt, 0, montre); },
+  };
+}

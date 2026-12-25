@@ -301,6 +301,6 @@ export function createParticles(scene, map, rand) {
   }
   return {
     P, add, vel, sprite, update, mesh, gpu, get count() { return n; }, get dessinees() { return geo.instanceCount; },
-    clear() { n = ns = 0; }, dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
+    clear() { n = ns = 0; mesh.visible = false; }, dispose() { scene.remove(mesh); geo.dispose(); mat.dispose(); },
   };
 }

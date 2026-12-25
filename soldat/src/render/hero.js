@@ -6,7 +6,7 @@
 //   hero.swordTip(v) · swordBase(v)       le tranchant de l'épée, le haut du bâton ou de l'arc, dans le monde, juste après update
 //   hero.foyer(v) · mainLibre(v) · buste(v) · tete(v)   d'où partent flèches et sorts, où naît la magie, où l'on touche, où l'on écrit
 //   hero.step                             { n, x, z, side } : le dernier pied posé (n augmente à chaque pas)
-import { SORTS, PANOPLIE } from '../core/data.js';
+import { SORTS, EQUIPEMENT_DEPART } from '../core/data.js';
 import { OBJETS } from '../core/objets.js';
 import { valide } from '../core/perso.js';
 import { createHumain } from './humains/index.js';
@@ -24,7 +24,7 @@ const PAR_TYPE = { tir: ['lache', 'jette', 'lancer', 'vif'], frappe: ['entaille'
 
 /** L'équipement avec lequel on commence. */
 export function equipementDeDepart() {
-  const e = {}; for (const id of PANOPLIE?.pieces || []) if (OBJETS[id]) e[OBJETS[id].emplacement] = { base: id, score: 1, rarete: 'commun' };
+  const e = {}; for (const id of EQUIPEMENT_DEPART.pieces) if (OBJETS[id]) e[OBJETS[id].emplacement] = { base: id, score: 1, rarete: 'commun' };
   return e;
 }
 

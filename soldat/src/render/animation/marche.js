@@ -1,8 +1,8 @@
 // Marcher, courir, reculer, faire un pas de côté, se replacer.
 // createMarche() lit le déplacement réel et en tire une foulée ; createAppuis() tient les pieds : un pied posé garde SA place dans le monde jusqu'à ce qu'il se lève.
-import { HANCHES, BASSIN, TORSE, TETE, RACINE, MAIN_D, MAIN_G, PIED_D, PIED_G, TAU, borne, doux, tour, vers } from './posture.js';
+import { HANCHES, BASSIN, TORSE, TETE, RACINE, MAIN_D, MAIN_G, PIED_D, PIED_G, TAU, borne, doux, tour, vers, norme } from './posture.js';
 
-const { sin, cos, abs, min, max, hypot, PI, atan2, floor } = Math, J0 = 0.88;
+const { sin, cos, abs, min, max, PI, atan2, floor } = Math, J0 = 0.88;
 
 // Le pied en l'air : [instant, place (0 : là où il quitte le sol, 1 : là où il se repose), hauteur (longueurs de jambe), pointe vers le bas (radians)].
 const VOL_MARCHE = [[0, 0, 0, 0.95], [0.22, 0.12, 0.075, 1.0], [0.48, 0.5, 0.075, 0.4], [0.76, 0.93, 0.055, -0.16], [0.9, 1.02, 0.025, -0.26], [1, 1, 0, -0.27]];
@@ -29,7 +29,7 @@ export function createMarche() {
     /** Lit le déplacement depuis l'image d'avant. rapide : charge ou bond (pas de lissage). */
     suit(dt, x, z, yaw, rapide = false, jambe = J0) {
       m.saute = false; if (!(abs(x - lastX) + abs(z - lastZ) < 5)) m.recale(x, z, yaw);
-      const mx = m.mx = x - lastX, mz = m.mz = z - lastZ, dist = hypot(mx, mz), inv = dt > 1e-5 ? 1 / dt : 0, sy = sin(yaw), cy = cos(yaw), avant = m.vitesse;
+      const mx = m.mx = x - lastX, mz = m.mz = z - lastZ, dist = norme(mx, mz), inv = dt > 1e-5 ? 1 / dt : 0, sy = sin(yaw), cy = cos(yaw), avant = m.vitesse;
       m.tourne = tour(yaw - lastYaw) * inv; lastX = x; lastZ = z; lastYaw = yaw;
       m.vitesse += (min(dist * inv, rapide ? 30 : 9) - m.vitesse) * vers(dt, rapide ? 40 : 20);
       if (dist > 1e-4 && m.vitesse > 0.15) { const k = m.actif ? vers(dt, 15) : 1; m.dirX += ((mx * cy - mz * sy) / dist - m.dirX) * k; m.dirZ += ((mx * sy + mz * cy) / dist - m.dirZ) * k; }
@@ -99,8 +99,8 @@ export function createAppuis(pas, marche) {
         let p = m.phase + (i ? 0.5 : 0); p -= floor(p); const porte = m.actif ? p < m.appui : true;
         if (libre || neuf || !f.place) { f.pose = false; f.t = 1; f.dur = PETIT_PAS; f.rx = f.rz = f.ryaw = 0; f.place = true; f.lx = dx; f.lz = dz; f.lyaw = dyaw; f.y = hy; f.tangage = P[o + 3]; } else if (f.pose) {
           const wx = f.x - h.x, wz = f.z - h.z; f.lx = wx * cy - wz * sy; f.lz = wx * sy + wz * cy; f.lyaw = tour(f.yaw - h.yaw);
-          const e = hypot(f.lx - dx, f.lz - dz), et = abs(tour(f.lyaw - dyaw)); f.ecart = e + et * 0.2;
-          if (m.actif) { if (!porte || hypot(f.lx - P[HANCHES] * J, f.lz) > J * 0.86) decolle(f, dx, dz, dyaw, min(0.16, (1 - m.appui) * m.long / max(1, m.vitesse) * 0.55)); }
+          const e = norme(f.lx - dx, f.lz - dz), et = abs(tour(f.lyaw - dyaw)); f.ecart = e + et * 0.2;
+          if (m.actif) { if (!porte || norme(f.lx - P[HANCHES] * J, f.lz) > J * 0.86) decolle(f, dx, dz, dyaw, min(0.16, (1 - m.appui) * m.long / max(1, m.vitesse) * 0.55)); }
           // à l'arrêt : un pied trop loin de sa place se lève et se repose, l'un après l'autre
           else if (hy > 0.02 || ((e > (vite ? 0.11 : 0.035) || et > (vite ? 0.36 : 0.12)) && (g.pose || g.t > g.dur * 0.75) && (f.ecart >= g.ecart - 1e-4 || !g.pose))) decolle(f, dx, dz, dyaw, PETIT_PAS);
         } else if (m.bascule) decolle(f, dx, dz, dyaw, PETIT_PAS);
@@ -108,7 +108,7 @@ export function createAppuis(pas, marche) {
         if (!f.pose && !libre) {
           f.t += dt; const u = min(1, f.t / f.dur), k = 1 - doux(u, 0, 1), but = m.actif ? 0 : borne(m.tourne * 0.1, -0.3, 0.3);          // il se repose un peu en avance sur la rotation
           f.lx = dx + f.rx * k; f.lz = dz + f.rz * k; f.lyaw = dyaw + f.ryaw * k + but * (1 - k);
-          if (porte && f.t < f.dur) leve = LEVE * sin(PI * u) * min(1, 0.35 + (hypot(f.rx, f.rz) + abs(f.ryaw) * 0.15) * 6);
+          if (porte && f.t < f.dur) leve = LEVE * sin(PI * u) * min(1, 0.35 + (norme(f.rx, f.rz) + abs(f.ryaw) * 0.15) * 6);
           if (u >= 1 && porte && hy < 0.02) {
             f.pose = true; f.ecart = 0; f.x = h.x + f.lx * cy + f.lz * sy; f.z = h.z - f.lx * sy + f.lz * cy; f.yaw = h.yaw + f.lyaw; f.h = map ? map.height(f.x, f.z) : 0;
             if (m.actif && m.bouge > 0.4) { pas.n++; pas.side = i ? 1 : -1; pas.x = f.x; pas.z = f.z; }

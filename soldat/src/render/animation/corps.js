@@ -3,10 +3,11 @@ import { posture, geste } from './posture.js';
 
 /** Fin de charge ou de bond : pieds plantés, buste en arrière (s'ajoute). */
 export const FREIN = geste([
-  [0, posture({ racine: [0, 0, 0, 0.1, 0], hanches: [0, -0.05, 0] })],
-  [0.07, posture({ racine: [0, 0, 0, -0.1, 0], hanches: [0, -0.2, -0.07], bassin: [-0.08, 0, 0], piedD: [-0.04, 0, -0.16, 0, -0.1], piedG: [0.02, 0, 0.34, -0.18, 0] })],
-  [0.2, posture({ racine: [0, 0, 0, -0.04, 0], hanches: [0, -0.17, 0], piedD: [-0.04, 0, -0.16, 0.1, -0.1], piedG: [0.02, 0, 0.34, 0, 0] })],
-  [0.55, posture({})],
+  [0, posture({ racine: [0, 0, 0, 0.1, 0], hanches: [0, -0.05, 0.05] })],
+  [0.08, posture({ racine: [0, 0, 0, 0.1, 0], hanches: [0, -0.16, 0.08], torse: [0.1, 0, 0], piedD: [-0.04, 0, -0.1, 0.1, -0.1], piedG: [0.02, 0, 0.34, -0.18, 0] })],
+  [0.2, posture({ racine: [0, 0, 0, -0.08, 0], hanches: [0, -0.2, -0.04], bassin: [-0.05, 0, 0], piedD: [-0.04, 0, -0.16, 0.05, -0.1], piedG: [0.02, 0, 0.34, -0.05, 0] })],
+  [0.32, posture({ racine: [0, 0, 0, -0.02, 0], hanches: [0, -0.13, 0], piedD: [-0.04, 0, -0.16, 0.1, -0.1], piedG: [0.02, 0, 0.34, 0, 0] })],
+  [0.62, posture({})],
 ]);
 
 /** Il encaisse, plie, bascule en arrière et reste étendu. m : les mains [droite, gauche] à quatre instants. */

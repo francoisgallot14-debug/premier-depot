@@ -1,0 +1,228 @@
+// Le démarrage : l'écran titre d'abord, la 3D pendant qu'on le regarde, puis la boucle.
+// `jeu` est ce que partagent tous les morceaux :
+//   canvas, options, ui, stage, touch, autoQ · state (la partie), id (sa place) · heros, monde, vignettes, ecrans
+//   mode 'titre' | 'jeu' | 'studio' · pret, perdu
+import { ZONES, castSpell, createGame, cycleTarget, RAISONS, revive, selectTarget } from '../core/index.js';
+import { chargeBetes } from '../render/betes/index.js';
+import { createHero } from '../render/hero.js';
+import { chargeHumains } from '../render/humains/index.js';
+import { createStage } from '../render/scene.js';
+import { createVignettes } from '../render/vignettes.js';
+import { createTouch } from '../ui/touch.js';
+import { createUi } from '../ui/ui.js';
+import { createAutoQuality, NIVEAUX } from '../quality.js';
+import { createBoucle } from './boucle.js';
+import { createEcrans } from './ecrans.js';
+import { chauffe } from './chauffe.js';
+import * as parties from './parties.js';
+import { createMonde } from './zone.js';
+
+const TOUTES_LES = 20;            // la partie se garde toute seule, au moins toutes les tant de secondes de jeu
+/** Ce qu'on ne veut pas perdre : la partie est gardée dans la seconde. */
+const IMPORTANTS = new Set(['niveau', 'quete_prise', 'quete_rendue', 'quete_prete', 'quete_avance', 'quete_abandonnee', 'coffre_ouvert', 'loot_take', 'ramasse', 'butin_quete',
+  'decouverte', 'veilleuse', 'chapitre', 'talent', 'specialisation', 'equip_change', 'hero_revive', 'zone_entree']);
+
+/** Les phrases d'aide de la toute première partie (voir ui.helpDone). */
+const AIDES = ['marcher', 'tourner', 'loup', 'approche', 'sort'];
+
+/** Laisse le navigateur afficher la page entre deux étapes lourdes. */
+const souffle = () => new Promise((f) => { let fait = false; const ok = () => { if (!fait) { fait = true; f(); } }; requestAnimationFrame(() => setTimeout(ok, 0)); setTimeout(ok, 120); });
+
+export async function demarre() {
+  const canvas = document.getElementById('c'), temps = {}, t0 = performance.now();
+  canvas.classList.add('cache');
+  const jeu = { canvas, options: parties.litOptions(), ui: null, stage: null, touch: null, autoQ: null, state: null, id: null, heros: null, monde: null, vignettes: null, ecrans: null, mode: 'titre', pret: false, perdu: false };
+  let bonnesBanques, mauvaisesBanques;
+  const banques = new Promise((oui, non) => { bonnesBanques = oui; mauvaisesBanques = non; });
+  banques.catch(() => {});
+
+  // ───────────────────────── Garder la partie ─────────────────────────
+  let depuis = 0, aGarder = false;
+  function sauve() {
+    depuis = 0; aGarder = false;
+    if (jeu.id && jeu.state && jeu.mode !== 'titre') parties.garde(jeu.id, jeu.state);
+  }
+
+  // ───────────────────────── L'interface de jeu ─────────────────────────
+  const ui = jeu.ui = createUi(document.getElementById('ui'), {
+    titre: false, quality: jeu.options.qualite,
+    onSpell: (id) => castSpell(jeu.state, id),
+    onRevive() { ui.curtain(); if (revive(jeu.state)) { jeu.monde.cam.snap(jeu.state); boucle.oublie(); sauve(); } },
+    onReleaseTarget: () => selectTarget(jeu.state, null),
+    onNextTarget: () => cibleSuivante(),
+    onZone: () => change(jeu.state),
+    onSac: () => jeu.ecrans.ouvreFiche(),
+    onTitre() { sauve(); jeu.monde.cam.orbit(true); jeu.ecrans.ouvreTitre(); },
+    onCopie() { sauve(); return parties.texteDe(jeu.id); },
+    onTalents: sauve, onChapitre: sauve,
+    onQuality(q) { jeu.options.qualite = q; jeu.options.cran = 0; parties.gardeOptions(jeu.options); if (jeu.pret) regleQualite(); },
+    onScreen: (ecran) => jeu.touch?.setEnabled(ecran === 'jeu'),
+    portraitPnj: (id) => { const p = jeu.state.pnj.find((x) => x.id === id); return p ? jeu.vignettes.portrait(p.perso, p.equipement) : null; },
+    vignette: (o) => jeu.vignettes.objet(o),
+  });
+
+  const boucle = createBoucle(jeu, {
+    surEvenement(e) {
+      if (IMPORTANTS.has(e.type)) aGarder = true;
+      if (e.type === 'pas_en_face') ui.say(RAISONS.pas_en_face);
+      if (e.type === 'equip_change') habille();
+    },
+    surImage(dt) { depuis += dt; if (depuis > TOUTES_LES || (aGarder && depuis > 1)) sauve(); },
+  });
+
+  /** Le héros porte ce que dit la partie, et son portrait suit. */
+  let porte = '';
+  function habille() {
+    const { perso, equipement } = jeu.state, cle = JSON.stringify([perso, equipement]);
+    if (cle === porte) return;
+    porte = cle;
+    jeu.heros.habille({ perso, equipement });
+    jeu.vignettes.portrait(perso, equipement).then((url) => { if (cle === porte) ui.portrait(url); }).catch(() => {});
+  }
+
+  // ───────────────────────── Qualité ─────────────────────────
+  const autoQ = jeu.autoQ = createAutoQuality((niveau, cran) => {
+    metNiveau(niveau.qualite, niveau.pixels);
+    if (jeu.options.cran !== cran) { jeu.options.cran = cran; parties.gardeOptions(jeu.options); }
+  }, jeu.options.cran);
+  function metNiveau(q, pixels) {
+    if (jeu.stage.quality !== q) { jeu.stage.setQuality(q); jeu.monde.setQuality(q); }
+    jeu.stage.setPixelRatioScale(pixels);
+    boucle.redessine();
+  }
+  function regleQualite() { if (jeu.options.qualite === 'auto') autoQ.apply(); else metNiveau(jeu.options.qualite, 1); }
+
+  // ───────────────────────── Passer d'une zone, d'une partie à l'autre ─────────────────────────
+  /** Construit l'image de la zone et prépare la carte graphique. À faire derrière un rideau. */
+  async function change(state) {
+    jeu.state = state;
+    const detail = await jeu.monde.ouvre(state);
+    habille();
+    boucle.image();
+    const t = performance.now();
+    await chauffe(jeu.stage);
+    detail.chauffe = Math.round(performance.now() - t);
+    boucle.oublie(); boucle.redessine();
+    aGarder = true;
+    return (temps.zone = detail);
+  }
+  /** Une partie commence ou reprend. recit : la page à lire avant (nouvelle partie). */
+  async function commence(state, id, { recit = null } = {}) {
+    const prete = jeu.state === state && jeu.monde.etat === state;
+    jeu.state = state; jeu.id = id; jeu.mode = 'jeu';
+    ui.annonces.vide();
+    if (state.hero.niveau > 1 || state.quetes.faites.length) for (const a of AIDES) ui.helpDone(a);     // il sait déjà jouer
+    if (prete) { jeu.monde.cam.orbit(false); ui.play(); sauve(); return; }
+    const travail = change(state), z = ZONES[state.zone];
+    if (recit) await ui.story(recit);
+    let fini = false;
+    travail.then(() => { fini = true; });
+    await Promise.resolve();
+    if (!recit || !fini) await ui.changeZone({ ...z, allumee: state.veilleuses.includes(z.id) }, () => travail); else await travail;
+    ui.curtain();
+    sauve();
+  }
+  jeu.ecrans = createEcrans(document.getElementById('ecrans'), jeu, { commence, sauve, tenueChangee: habille, pret: banques });
+
+  // ───────────────────────── Doigts ─────────────────────────
+  /** Bouton de droite (ou Tab au clavier) : l'ennemi suivant. */
+  const cibleSuivante = () => cycleTarget(jeu.state, jeu.monde.cam.yaw);
+  jeu.touch = createTouch(canvas, {
+    stickZone: ui.stick.zone, onStick: ui.stick.draw,
+    // hors des joysticks : regarder autour de soi sans tourner le héros ; tant que le doigt reste posé, la caméra ne revient pas
+    onDrag: (dx, dy) => jeu.monde.cam?.drag(dx, dy),
+    onDragEnd: () => jeu.monde.cam?.release(),
+    onPinch: (f) => jeu.monde.cam?.zoom(f),
+    // l'ennemi est cherché quand le doigt se pose : quand il se lève, la caméra a pu tourner
+    onPress: (x, y) => boucle.sousLeDoigt(x, y),
+    onTap: (x, y, vu) => { const id = vu ?? boucle.sousLeDoigt(x, y); if (id != null) selectTarget(jeu.state, id); },
+    onSpellKey: ui.pressSpell, onMenu: () => { if (!retour()) ui.toggleMenu(); }, onNextTarget: cibleSuivante,
+    onAction: ui.interact, onPageKey: ui.openPage,
+  });
+  jeu.touch.setEnabled(false);
+  boucle.extra.move = jeu.touch.gauche; boucle.extra.look = jeu.touch.droite;
+
+  // ───────────────────────── Le bouton « retour » du téléphone, l'écran éteint, la fenêtre ─────────────────────────
+  /** Ferme l'écran du personnage qui est ouvert. */
+  function retour() { return jeu.mode !== 'jeu' && !!jeu.ecrans.retour(); }
+  const garde = () => { try { history.pushState({ jeu: 1 }, ''); } catch { /* cadre fermé : le bouton fera ce qu'il veut */ } };
+  addEventListener('popstate', () => { if (retour()) garde(); else if (jeu.mode === 'jeu') { ui.toggleMenu(); garde(); } });
+  addEventListener('pointerup', garde, { once: true });
+
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { ui.openMenu(); sauve(); } else boucle.reprend(); });
+  addEventListener('pagehide', () => { ui.openMenu(); sauve(); });
+
+  // Prise pour les essais automatiques (tests/smoke.mjs) : lire l'état, avancer d'un pas exact.
+  window.__jeu = {
+    get state() { return jeu.state; }, get pret() { return jeu.pret; }, get mode() { return jeu.mode; }, get id() { return jeu.id; }, get stage() { return jeu.stage; }, get cam() { return jeu.monde.cam; }, get monde() { return jeu.monde; },
+    get fx() { return jeu.monde.fx; }, get hero() { return jeu.heros; }, get vues() { return jeu.monde.vivants.vues; }, get touch() { return jeu.touch; }, get ecrans() { return jeu.ecrans; }, get vignettes() { return jeu.vignettes; },
+    ui, options: jeu.options, autoQ, temps, sauve,
+    /** false : la boucle s'arrête, seul step() fait avancer le jeu. */
+    get auto() { return boucle.auto; }, set auto(v) { boucle.auto = v; },
+    step: (dt, image) => boucle.pas(dt, image),
+  };
+
+  // ───────────────────────── Chargement ─────────────────────────
+  let t1 = t0;
+  const { titre } = jeu.ecrans;
+  const etape = async (nom, part) => { temps[nom] = Math.round(performance.now() - t1); titre.attente(part); await souffle(); t1 = performance.now(); };
+  titre.attente(0.04);
+  jeu.ecrans.ouvreTitre();
+  await souffle();
+  t1 = performance.now();
+  const niveau = jeu.options.qualite === 'auto' ? NIVEAUX[autoQ.level] : { qualite: jeu.options.qualite, pixels: 1 };
+  try { jeu.stage = createStage(canvas, { quality: niveau.qualite }); } catch {
+    titre.ferme();
+    ui.message('Pas d’image 3D', 'Ce navigateur ne peut pas afficher la 3D (WebGL est absent ou coupé). Essaie avec une version récente de Chrome, Firefox ou Safari.');
+    return;
+  }
+  ecoutePerte();
+  jeu.stage.setPixelRatioScale(niveau.pixels);
+  await etape('scene', 0.12);
+  try { await Promise.all([chargeHumains({ reduit: (navigator.deviceMemory || 8) <= 3 }), chargeBetes()]); } catch (e) { mauvaisesBanques(e); throw e; }
+  jeu.vignettes = createVignettes(jeu.stage);
+  bonnesBanques();
+  await etape('banques', 0.35);
+
+  // derrière le titre : la dernière partie jouée, ou un soldat au refuge
+  const derniere = parties.derniere();
+  jeu.state = (derniere && parties.ouvre(derniere.id)) || createGame({ seed: 7 });
+  jeu.id = derniere?.id || null;
+  jeu.heros = createHero({ perso: jeu.state.perso, equipement: jeu.state.equipement });
+  jeu.stage.scene.add(jeu.heros.group);
+  jeu.monde = createMonde(jeu.stage, { heros: jeu.heros, overlay: ui.overlay, qualite: niveau.qualite, souffle });
+  await etape('heros', 0.45);
+  temps.zone = await jeu.monde.ouvre(jeu.state);
+  habille();
+  await etape('monde', 0.75);
+  jeu.monde.cam.orbit(true);
+  boucle.image();
+  await etape('image', 0.85);
+  await chauffe(jeu.stage);
+  await etape('chauffe', 1);
+  temps.total = Math.round(performance.now() - t0);
+
+  new ResizeObserver(() => boucle.remesure()).observe(canvas);
+  jeu.pret = true;
+  titre.attente(null);
+  boucle.demarre();
+  requestAnimationFrame(() => requestAnimationFrame(() => canvas.classList.remove('cache')));
+  // le studio, pendant que le joueur regarde le titre
+  setTimeout(() => jeu.ecrans.prepare(), 600);
+
+  /** Le téléphone peut reprendre la mémoire de l'image à tout moment, même pendant le chargement. */
+  function ecoutePerte() {
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      jeu.perdu = true;
+      ui.openMenu(); sauve();
+      ui.message('L’image s’est arrêtée', 'Le téléphone a repris de la mémoire. Le jeu revient tout seul dans un instant.', 4);
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      if (!jeu.pret) { location.reload(); return; }   // en plein chargement : on reprend tout
+      jeu.perdu = false; boucle.remesure();
+      jeu.vignettes.vide();
+      ui.message(null);
+    });
+  }
+}
