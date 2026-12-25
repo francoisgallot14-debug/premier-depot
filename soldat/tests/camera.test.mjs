@@ -253,6 +253,14 @@ describe('limites', () => {
       assert.ok(Number.isFinite(c.pitch + c.dist) && c.dist >= CAMERA.distMin - 1e-6 && c.dist <= CAMERA.distMax + 1e-6);
     }
   });
+  test('regarder le ciel est un geste : on ne le retrouve ni après une porte, ni relevé, ni le lendemain', () => {
+    const { rig, camera } = setup(PAYSAGE), s = fake();
+    rig.snap(s); rig.incline(1, 5); run(rig, s, 1, 60);
+    assert.ok(rig.pitch < CAMERA.angleSol * Math.PI / 180 - 0.1, 'le joueur regarde bien le ciel');
+    run(rig, s, 5, 60); assert.ok(rig.pitch < CAMERA.angleSol * Math.PI / 180 - 0.1, 'et tant qu’il joue, personne n’y touche');
+    const demain = createCameraRig(camera, PLAT).reprend(JSON.parse(JSON.stringify(rig.reglages)));
+    for (const r of [demain, rig]) { r.snap(s); r.update(1 / 60, s); near(r.pitch, CAMERA.angleSol * Math.PI / 180, 1e-3); }
+  });
   test('un pincement téléphone debout ne change pas le cadrage téléphone couché', () => {
     const { rig, camera } = setup(PORTRAIT), s = fake();
     rig.snap(s); rig.zoom(3); run(rig, s, 2, 60);

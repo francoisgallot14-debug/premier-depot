@@ -29,3 +29,10 @@ export function disqueFeuillu() {
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(idx);
   return g;
 }
+
+/**
+ * Matières de la carte d'ombres, une par façon de dessiner (en série, à l'unité). Sans elles, three.js prête la même à tout le monde,
+ * corps animés compris, et refait sa fiche à chaque changement, donc à chaque image.
+ */
+const profondeur = () => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+export const OMBRE_SERIE = profondeur(), OMBRE_SIMPLE = profondeur();

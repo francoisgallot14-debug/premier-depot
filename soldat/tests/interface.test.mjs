@@ -308,6 +308,14 @@ test('annonces : une à la fois, et pas en plein combat', { skip }, async () => 
   assert.equal(await dans(() => document.querySelectorAll('.annonce.la').length), 1);
 });
 
+test('annonces : une quête rendue ne se dit plus « à rendre »', { skip }, async () => {
+  await dans(() => { __partie({ niveau: 4 }); const h = __etat().hero; h.inCombat = true; __ui.update(__etat(), {}); __ui.annonces.combat(true); for (const type of ['quete_prete', 'quete_rendue']) __ui.onEvent({ type, id: 'f1' }, __etat()); });
+  assert.equal(await dans(() => __ui.annonces.enAttente), 1, 'il n’en reste qu’une à dire');
+  await dans(() => __ui.annonces.combat(false));
+  await page.waitForFunction(() => document.querySelector('.annonce.la'), null, { timeout: 9000 });
+  assert.match(await dans(() => document.querySelector('.annonce.la').textContent), /Quête terminée/);
+});
+
 // ───────── Ce qui se voit pendant le jeu ─────────
 /** Les lignes du suivi, telles qu'on les lit : [titre, but, distance]. */
 const lignes = () => dans(() => [...document.querySelectorAll('.suivi-quete.la')].map((l) => ['b', 'small', 'em'].map((x) => l.querySelector(x).textContent)));

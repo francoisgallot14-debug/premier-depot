@@ -88,7 +88,28 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
     auToucher(voir, () => surCarte(id));
     boite.append(suivre, voir);
     d.prepend(boite);                                    // couché, à côté du titre ; debout, juste avant la parole (order, dans style.css)
+    if (!q.histoire) d.append(abandon(id));
     return d;
+  }
+
+  /** Laisser tomber un à-côté : un mot discret tout en bas, puis une question à sa place. Jamais pour l'histoire. */
+  function abandon(id) {
+    const boite = el('div', 'journal-abandon');
+    const demande = bouton('papier-btn discret', 'Abandonner cette quête', '<span>Abandonner</span>');
+    auToucher(demande, () => {
+      const garder = bouton('papier-btn', 'Garder la quête', '<span>Garder</span>'), sur = bouton('papier-btn sur', 'Oui, abandonner la quête', '<span>Abandonner</span>');
+      auToucher(garder, () => boite.replaceChildren(demande));
+      auToucher(sur, () => {
+        if (!R.abandonneQuete(etat, id).ok) return;
+        choisie = null;
+        surSuit();
+        montre();
+      });
+      boite.replaceChildren(el('p', '', { role: 'alert' }, propre(`Abandonner cette quête${nb}? Ce que tu as déjà fait sera perdu, mais tu pourras la reprendre du début.`)), garder, sur);
+      boite.scrollIntoView({ block: 'nearest' });
+    });
+    boite.append(demande);
+    return boite;
   }
 
   /** `touchee` : la ligne qu'on vient de toucher ; elle reste sous le doigt, même si une autre se replie au-dessus d'elle. */

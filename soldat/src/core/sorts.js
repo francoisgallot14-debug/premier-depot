@@ -128,7 +128,7 @@ function part(state, id) {
     h.mur = { t: s.duree + h.mods.murDuree };
     emit(state, 'mur_debut', { duree: h.mur.t });
   } else if (s.type === 'garde') {
-    const amount = Math.round(s.absorption * h.force * (1 + h.mods.garde));
+    const amount = Math.round(s.absorption * h.vigueur * (1 + h.mods.garde));
     h.shield = { amount, max: amount, t: s.duree, sort: id, pris: 0 };
     emit(state, 'shield_start', { x: h.x, z: h.z, sort: id });
   } else if (s.type === 'charge') {
@@ -594,7 +594,7 @@ export function detailsSort(state, id) {
   const de = ([a, b]) => `${arrondi(a * k)} à ${arrondi(b * k)}`;
   if (s.degats) out.push({ nom: s.intervalle && s.duree && s.type !== 'frappe' ? 'Dégâts à chaque coup' : 'Dégâts', valeur: de(s.degats) });
   if (s.brise) out.push({ nom: 'Quand la glace se brise', valeur: de(s.brise) });
-  if (s.absorption) out.push({ nom: 'Encaisse', valeur: String(arrondi(s.absorption * h.force * (1 + m.garde))) });
+  if (s.absorption) out.push({ nom: 'Encaisse', valeur: String(arrondi(s.absorption * h.vigueur * (1 + m.garde))) });
   const dot = id === 'entaille' ? ['Saignement', s.saignement * (1 + m.saigne)] : s.effets?.brule ? ['Brûlure', s.effets.brule.parSeconde * (1 + m.brule)] : s.effets?.poison ? ['Poison', s.effets.poison.parSeconde] : null;
   if (dot) out.push({ nom: dot[0], valeur: `${arrondi(dot[1] * h.force)} par seconde` });
   if (vise(s) || s.type === 'zone_sol') out.push({ nom: 'Portée', valeur: s.type === 'frappe' ? 'au contact' : `${s.porteeMin ? `${s.porteeMin} à ` : ''}${String(porteeSort(state, id)).replace('.', ',')} m` });

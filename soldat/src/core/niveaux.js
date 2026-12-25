@@ -2,10 +2,10 @@
 import { PROGRESSION, SCORE, SORTS, RANGS } from './data.js';
 import { CLASSES, SPECIALISATIONS } from './classes.js';
 import { cumule, pointsDepenses } from './talents.js';
-import { puissanceDe } from './objets.js';
+import { baseDe, equipementDepart, puissanceDe, scoresDe } from './objets.js';
 import { emit } from './outils.js';
 
-const { niveauMax, parNiveau, parPuissance, puissanceDepart, niveauSignature } = PROGRESSION;
+const { niveauMax, parNiveau, parPuissance, puissanceDepart, ecart, niveauSignature } = PROGRESSION;
 
 /** Expérience à gagner DANS chaque niveau pour passer au suivant : XP_NIVEAUX[1] mène du niveau 1 au niveau 2. */
 export const XP_NIVEAUX = [0, 240, 620, 1100, 1750, 2050, 2400, 2800, 3250, 3750, 4500, 5200, 6000, 6800, 7600, 0];
@@ -32,8 +32,38 @@ export const MONSTRES = {
 };
 
 const borne = (n) => Math.max(1, Math.min(niveauMax, Math.round(n) || 1));
-/** Le score que porte normalement un personnage de ce niveau. */
+/** Le score d'un objet courant laissé par un monstre de ce niveau. */
 export const scoreNormal = (niveau) => SCORE.niveau1 + SCORE.parNiveau * (borne(niveau) - 1);
+
+/** Les trois premiers niveaux, on s'habille : la tenue de départ, puis pièce par pièce. Ensuite, un petit peu mieux que ce que laissent les monstres. */
+const ATTENDU_DEBUT = [0, 3, 8, 14], ATTENDU_AVANCE = 1;
+/** Le score qu'on attend d'un personnage de ce niveau, mesuré sur les robots qui font l'histoire et la moitié des à-côtés (tests/histoire.mjs). */
+export const scoreAttendu = (niveau) => ATTENDU_DEBUT[borne(niveau)] || scoreNormal(niveau) + ATTENDU_AVANCE;
+
+/** Ce que valent `d` points d'avance (ou de retard) sur le score attendu : 1.2 = 20 % de mieux. Doux aux deux bouts. */
+const penche = (d, { plus, large, moins, loin }) => (d > 0 ? 1 + plus * Math.tanh(d / large) : 1 - moins * Math.tanh(-d / loin));
+
+/**
+ * La force d'une classe, d'un niveau et d'une tenue, sans les talents : { degats, vie }, par rapport au niveau 1 en tenue de départ.
+ * Monter d'un niveau sans changer de tenue ne rend jamais plus faible (tests/objets.test.mjs).
+ */
+export function forcesDe(classe, niveau, equipement) {
+  const n = borne(niveau), a = scoreAttendu(n), porte = scoresDe(equipement), normal = n > 1 ? { degats: a, vie: a } : scoresDe(equipementDepart(classe));
+  const base = (1 + parNiveau * (n - 1)) * (1 + parPuissance * Math.max(0, a - puissanceDepart));
+  return { degats: base * penche(porte.degats - normal.degats, ecart.degats), vie: base * penche(porte.vie - normal.vie, ecart.vie) * (1 + (CLASSES[classe].elan?.[n - 1] || 0)) };
+}
+
+/** Qui porte cet équipement ? (pour les écrans qui ne connaissent que la tenue) */
+const porteurs = new WeakMap();
+/**
+ * Ce que change un objet si on le porte à la place de l'autre : { degats: 0.12 (+12 %), vie: 30 (points de vie) }.
+ * qui : { classe, niveau, equipement }, comme state.hero et state.equipement. objet null : ce que coûterait d'enlever la pièce de cet `emplacement`.
+ */
+export function effetObjet({ classe, niveau, equipement }, objet, emplacement = baseDe(objet)?.emplacement) {
+  const h = porteurs.get(equipement), pv = CLASSES[classe].pv * (1 + (h?.mods.pv || 0));
+  const avant = forcesDe(classe, niveau, equipement), apres = forcesDe(classe, niveau, { ...equipement, [emplacement]: objet });
+  return { degats: apres.degats / avant.degats - 1, vie: Math.round(pv * apres.vie) - Math.round(pv * avant.vie) };
+}
 
 /** L'écart avec un monstre, pour la couleur de son niveau : 'gris' (rien à gagner), 'vert', 'jaune', 'orange', 'rouge'. */
 export function couleurNiveau(state, mob) {
@@ -70,17 +100,19 @@ export function barreSorts(state) {
 /**
  * Refait la force du personnage. À appeler après tout ce qui la change : niveau, talents, spécialisation, équipement.
  *  hero.mods      : tous les effets des talents et de la spécialisation, additionnés (voir talents.js)
- *  hero.puissance : la moyenne des scores portés
- *  hero.force     : par quoi sont multipliés ses dégâts et ce que ses protections encaissent
+ *  hero.puissance : ce que valent les scores portés (voir puissanceDe)
+ *  hero.force     : par quoi sont multipliés ses dégâts
+ *  hero.vigueur   : par quoi sont multipliés sa vie et ce que ses protections encaissent
  *  hero.maxHp     : sa vie (la part qui lui reste ne change pas)
  */
 export function recalcule(state) {
   const h = state.hero, c = CLASSES[h.classe];
   h.mods = cumule(h);
   h.puissance = puissanceDe(state.equipement);
-  const grandi = (1 + parNiveau * (h.niveau - 1)) * (1 + parPuissance * Math.max(0, h.puissance - puissanceDepart));
-  h.force = grandi;
-  const max = Math.round(c.pv * grandi * (1 + h.mods.pv));
+  const f = forcesDe(h.classe, h.niveau, state.equipement);
+  h.force = f.degats; h.vigueur = f.vie;
+  porteurs.set(state.equipement, h);
+  const max = Math.round(c.pv * h.vigueur * (1 + h.mods.pv));
   const part = h.maxHp ? h.hp / h.maxHp : 1;
   h.hp = part >= 1 ? max : h.hp > 0 ? Math.max(1, Math.round(max * part)) : 0;
   h.maxHp = max;

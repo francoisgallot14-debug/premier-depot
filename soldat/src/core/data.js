@@ -158,27 +158,35 @@ export const BUTIN = {
 };
 
 /**
- * La progression. Le détail des niveaux (expérience, force des monstres) est dans niveaux.js.
- * UNE SEULE règle pour l'équipement : chaque point de puissance au-delà de la tenue de départ donne 1 % de vie et 1 % de dégâts.
+ * La progression. Le détail des niveaux (expérience, force des monstres, score attendu) est dans niveaux.js.
+ * UNE SEULE règle pour l'équipement : à chaque niveau, on attend un certain score. Le porter donne la force normale de ce niveau ;
+ * mieux équipé, chaque point ajoute presque 2 % ; moins bien, il en enlève autant. Très loin en dessous, on ne perd presque plus rien : jamais un mur.
  */
 export const PROGRESSION = {
   niveauMax: 15,
-  parNiveau: 0.12,          // +12 % de vie et de dégâts par niveau
-  parPuissance: 0.01,       // +1 % par point de puissance (la moyenne des scores portés)
-  puissanceDepart: 3,
+  parNiveau: 0.12,          // la force normale : +12 % de vie et de dégâts par niveau…
+  parPuissance: 0.01,       // …et +1 % par point de score attendu à ce niveau
+  puissanceDepart: 4,
+  // part de l'arme dans chaque force ; le reste vient des autres pièces, à parts égales
+  arme: { degats: 0.5, vie: 0.1 },
+  // plus, large : au mieux +45 %, et la montée ralentit vers 28 points d'avance. moins, loin : la même chose pour le retard.
+  ecart: {
+    degats: { plus: 0.45, large: 28, moins: 0.5, loin: 31 },
+    vie: { plus: 0.45, large: 28, moins: 0.3, loin: 26 },
+  },
   niveauSpe: 5,             // on choisit sa spécialisation
   niveauSignature: 10,      // et on reçoit son sort signature
 };
 
-/** Le score d'un objet : ce que porte normalement un personnage de ce niveau, plus la rareté, plus ou moins un peu de chance. */
+/** Le score d'un objet : celui des monstres de ce niveau, plus la rareté, plus ou moins un peu de chance. */
 export const SCORE = { depart: 5, niveau1: 8, parNiveau: 4, hasard: 4 };
 
 /** Les raretés, de la plus courante à la plus précieuse. `bonus` : points de score en plus. */
 export const RARETES = {
   commun: { nom: 'Commun', bonus: 0, couleur: '#d8cfbd' },
-  soigne: { nom: 'Soigné', bonus: 4, couleur: '#7cc47f' },
-  rare: { nom: 'Rare', bonus: 9, couleur: '#6db3e8' },
-  legendaire: { nom: 'Légendaire', bonus: 16, couleur: '#f0a83c' },
+  soigne: { nom: 'Soigné', bonus: 5, couleur: '#7cc47f' },
+  rare: { nom: 'Rare', bonus: 14, couleur: '#6db3e8' },
+  legendaire: { nom: 'Légendaire', bonus: 22, couleur: '#f0a83c' },
 };
 
 /** Un élite ou un chef ne lâche pas pour quelques pas en arrière : il perd ta trace bien plus loin qu'un monstre normal. */

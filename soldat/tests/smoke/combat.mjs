@@ -68,8 +68,9 @@ export default async function combat(o) {
   // ───── la cible ─────
   await ev(() => __place(9)); await avance(0.4);
   const ecranDe = () => ev(() => { const w = __jeu.state.mobs.find((l) => l.id === __loup), v = __jeu.stage.camera.position.clone().set(w.x, __jeu.state.map.height(w.x, w.z) + 0.6, w.z).project(__jeu.stage.camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; });
-  await touche(...(await ecranDe())); e = await avance(0.2);
-  assert.equal(e.cible, await ev(() => __loup), 'toucher un loup le cible');
+  const ou = await ecranDe();
+  await touche(...ou); e = await avance(0.2);
+  assert.equal(e.cible, await ev(() => __loup), `toucher un loup le cible (${await ev(() => JSON.stringify({ cam: [__jeu.cam.dist, __jeu.cam.pitch], ...__jeu.cam.reglages }))}, touché ${ou})`);
   await appuie('.lacher'); e = await avance(0.1);
   assert.equal(e.cible, null, 'la croix lâche la cible');
 

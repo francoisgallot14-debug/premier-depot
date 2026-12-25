@@ -4,6 +4,7 @@
 import * as icones from './icons.js';
 import { nb, propre, el, bouton, un, auToucher } from './menu.js';
 import { cadeaux, conseil } from './journal.js';
+import { effetsDits } from './effet.js';
 
 /** Pose une image qui peut arriver plus tard (adresse, ou promesse d'adresse). */
 export function image(e, source) {
@@ -118,7 +119,7 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
       page(`<h3>${propre(q.titre)}<small class="gain-xp">+${r.xp}${nb}XP</small></h3>${r.choix.length > 1 ? '<p class="consigne">Choisis ce que tu gardes.</p>' : ''}<div class="lots"></div>`, 'recompense');
       const lots = un(corps, '.lots'), cartes = (r.choix.length ? r.choix : r.objets).map((o, i) => {
         const base = R.baseDe(o), porte = etat.equipement?.[base.emplacement], d = o.score - (porte?.score || 0);
-        const c = bouton(`lot${pris === i || !r.choix.length ? ' choisi' : ''}`, R.nomObjet(o), `<span class="lot-image">${icones.icone('sac')}</span><b>${propre(R.nomObjet(o))}</b><small>${propre(R.NOMS_EMPLACEMENTS[base.emplacement])} · ${o.score}</small><em class="${d > 0 ? 'plus' : d < 0 ? 'moins' : ''}">${d > 0 ? `+${d}` : d < 0 ? `−${-d}` : 'égal'}</em>`);
+        const c = bouton(`lot${pris === i || !r.choix.length ? ' choisi' : ''}`, R.nomObjet(o), `<span class="lot-image">${icones.icone('sac')}</span><b>${propre(R.nomObjet(o))}</b><small>${propre(R.NOMS_EMPLACEMENTS[base.emplacement])} · ${o.score}</small><em class="${d > 0 ? 'plus' : d < 0 ? 'moins' : ''}">${d > 0 ? `▲${nb}${d}` : d < 0 ? `▼${nb}${-d}` : 'égal'}</em><small class="lot-effets">${effetsDits(R.effetObjet({ ...etat.hero, equipement: etat.equipement }, o)).map((x) => `<span>${x.nom}${nb}<b class="${x.sens > 0 ? 'plus' : x.sens < 0 ? 'moins' : ''}">${x.valeur}</b></span>`).join(' ')}</small>`);
         c.style.setProperty('--r', R.RARETES[o.rarete].couleur);
         c.disabled = !r.choix.length;
         image(un(c, '.lot-image'), on.vignette?.(o));

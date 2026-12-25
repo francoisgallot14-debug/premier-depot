@@ -3,7 +3,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, createMap, createRng, update, selectTarget, castSpell, revive, spellStatus, getTarget, targetDistance,
-  poseMob, creeMobs, recalcule, tireObjet, donneObjet, nouvelObjet, puissanceDe, peutPorter, nomObjet, scoreNormal,
+  poseMob, creeMobs, recalcule, tireObjet, donneObjet, nouvelObjet, puissanceDe, scoresDe, forcesDe, effetObjet, scoreAttendu, peutPorter, nomObjet, scoreNormal,
   SOLDAT, LOUP, BUTIN, SAC, EQUIPEMENT_DEPART, RAISONS, RARETES, RANGS, CLASSES, PROGRESSION, ZONES,
   EMPLACEMENTS, NOMS_EMPLACEMENTS, ENSEMBLES, OBJETS, baseDe, avecArticle, scoreGlobal, rangeEquipement,
   equiper, retirer, jeter, comparer, butinProche, ramasser,
@@ -103,11 +103,11 @@ describe('équipement de départ et score', () => {
     assert.equal(EQUIPEMENT_DEPART.pieces.length, 6);
     assert.deepEqual([s.sac, s.butins], [[], []]);
   });
-  test('score global : moyenne des 11 emplacements, vide = 0, arrondie', () => {
-    assert.equal(scoreGlobal(createGame({ seed: 7, map: MAP }).equipement), 3);   // 6 × 5 / 11 = 2,7
+  test('puissance : l’arme en fait un peu moins du tiers, les autres pièces se partagent le reste ; vide = 0, arrondie', () => {
+    assert.equal(scoreGlobal(createGame({ seed: 7, map: MAP }).equipement), 3);   // 0,3 × 5 + 0,7 × 5 × 5 / 10 = 3,25
     const tout = Object.fromEntries(EMPLACEMENTS.map((e) => [e, objet('x', 12)]));
     assert.equal(scoreGlobal(tout), 12);
-    assert.equal(scoreGlobal({ ...tout, tete: null }), 11);                      // 120 / 11 = 10,9
+    assert.equal(scoreGlobal({ ...tout, tete: null }), 11);                      // il manque une pièce sur dix : 11,2
     for (const vide of [{}, null, undefined]) assert.equal(scoreGlobal(vide), 0);
   });
   test('deux parties ne partagent jamais leurs objets', () => {
@@ -381,25 +381,74 @@ describe('équiper, retirer, jeter, comparer', () => {
     assert.equal(comparer(s, s.equipement.torse.uid), 0);
     assert.equal(comparer(s, 9999), null);
   });
-  test('la puissance donne de la vie et des dégâts : 1 % par point au-delà de la tenue de départ', () => {
-    const neuf = calme();
-    assert.deepEqual([neuf.hero.maxHp, neuf.hero.force], [SOLDAT.pv, 1]);
-    for (const score of [3, 13, 53]) {
-      const pieces = catalogue.filter((o) => o.ensemble === 'plaques' && peutPorter('soldat', o));
-      const s = calme({ equipement: Object.fromEntries(pieces.map((o) => [o.emplacement, objet(o.id, score)])) });
-      assert.equal(scoreGlobal(s.equipement), score);
-      assert.ok(Math.abs(s.hero.force - (1 + (score - 3) / 100)) < 1e-9);
-      assert.equal(s.hero.maxHp, Math.round(SOLDAT.pv * s.hero.force));
+  /** Une tenue complète où chaque pièce a ce score (un nombre, ou une fonction de l'emplacement). */
+  const complete = (classe, score) => Object.fromEntries(catalogue.filter((o) => o.ensemble === CLASSES[classe].armures[2] && peutPorter(classe, o)).map((o) => [o.emplacement, objet(o.id, typeof score === 'function' ? score(o.emplacement) : score)]));
+  const parRapport = (classe, n, tenue, repere = complete(classe, scoreAttendu(n))) => { const a = forcesDe(classe, n, tenue), b = forcesDe(classe, n, repere); return { degats: a.degats / b.degats - 1, vie: a.vie / b.vie - 1 }; };
+  const entre = (v, a, b, quoi) => assert.ok(v >= a && v <= b, `${quoi} : ${(v * 100).toFixed(1)} %, attendu de ${a * 100} à ${b * 100} %`);
+  const NIVEAUX15 = Array.from({ length: 15 }, (_, i) => i + 1);
+
+  test('en tenue de départ au niveau 1, la force vaut 1 ; avec le score attendu, elle suit la courbe normale du niveau', () => {
+    for (const classe of Object.keys(CLASSES)) {
+      const neuf = calme({ classe }), c = CLASSES[classe];
+      assert.deepEqual([neuf.hero.maxHp, neuf.hero.force], [Math.round(c.pv * (1 + (c.elan?.[0] || 0))), 1]);
+      for (const n of NIVEAUX15.slice(3)) {
+        const f = forcesDe(classe, n, complete(classe, scoreAttendu(n))), normal = (1 + 0.12 * (n - 1)) * (1 + (scoreNormal(n) - 3) / 100);
+        assert.ok(Math.abs(f.degats / normal - 1) < 0.01 && Math.abs(f.vie / normal / (1 + (c.elan?.[n - 1] || 0)) - 1) < 0.01, `${classe} niveau ${n}`);
+      }
+    }
+  });
+  test('garder sa tenue de départ coûte cher : au niveau 10, 40 à 50 % de dégâts et 25 à 30 % de vie en moins ; pas de mur au début', () => {
+    for (const classe of Object.keys(CLASSES)) {
+      const depart = createGame({ seed: 1, map: MAP, classe }).equipement, a = (n) => parRapport(classe, n, depart);
+      entre(a(10).degats, -0.5, -0.4, `${classe}, dégâts au niveau 10`);
+      entre(a(10).vie, -0.3, -0.25, `${classe}, vie au niveau 10`);
+      entre(a(15).degats, -0.5, -0.4, `${classe}, dégâts au niveau 15`);
+      entre(a(2).degats, -0.1, 0, `${classe}, dégâts au niveau 2`);
+      entre(a(3).degats, -0.2, 0, `${classe}, dégâts au niveau 3`);
+    }
+  });
+  test('une tenue entière rare ou légendaire du bon niveau : 20 à 30 % de mieux que la normale', () => {
+    for (const classe of Object.keys(CLASSES)) for (const n of NIVEAUX15.slice(3)) for (const rarete of ['rare', 'legendaire']) {
+      const a = parRapport(classe, n, complete(classe, scoreNormal(n) + RARETES[rarete].bonus));
+      entre(a.degats, 0.195, 0.3, `${classe} niveau ${n} ${rarete}, dégâts`); entre(a.vie, 0.195, 0.3, `${classe} niveau ${n} ${rarete}, vie`);
+    }
+  });
+  test('une arme de 10 points de mieux se sent tout de suite dans les dégâts, une armure dans la vie ; pareil pour les trois classes', () => {
+    for (const n of [1, 2, 5, 10, 15]) {
+      const vus = Object.keys(CLASSES).map((classe) => {
+        const a = scoreAttendu(n), arme = parRapport(classe, n, complete(classe, (e) => a + (e === 'arme' ? 10 : 0))), reste = parRapport(classe, n, complete(classe, (e) => a + (e === 'arme' ? 0 : 10)));
+        entre(arme.degats, 0.06, 0.1, `${classe} niveau ${n}, dégâts de l’arme`);
+        assert.ok(arme.degats > 3 * arme.vie && reste.vie > 1.5 * reste.degats, `${classe} niveau ${n}`);
+        return [arme.degats, arme.vie, reste.degats, reste.vie];
+      });
+      for (const v of vus) v.forEach((x, i) => assert.ok(Math.abs(x - vus[0][i]) < 0.005, `niveau ${n} : ${vus.join(' / ')}`));
+    }
+  });
+  test('monter d’un niveau sans changer de tenue ne rend jamais plus faible', () => {
+    for (const classe of Object.keys(CLASSES)) for (const n of NIVEAUX15.slice(0, 14)) for (let score = 1; score < 100; score += 3) for (const plus of [-12, 0, 12]) {
+      const t = complete(classe, (e) => Math.max(1, score + (e === 'arme' ? plus : 0))), a = forcesDe(classe, n, t), b = forcesDe(classe, n + 1, t);
+      assert.ok(b.degats >= a.degats && b.vie >= a.vie, `${classe}, niveau ${n + 1}, score ${score}, arme ${plus}`);
+    }
+  });
+  test('ce que la fiche annonce est vrai : effetObjet donne les dégâts et la vie qu’on gagne vraiment', () => {
+    for (const [classe, base, talents] of [['soldat', 'epee_guet', { main_ferme: 2, cuir_tanne: 1 }], ['soldat', 'cotte_mailles', { main_ferme: 2, cuir_tanne: 2 }], ['mage', 'robe_encre', {}], ['rodeur', 'arc_affut', {}]]) {
+      const s = calme({ classe, niveau: 8, talents, sac: [objet(base, 45)] }), h = s.hero, o = s.sac[0], dit = effetObjet({ ...h, equipement: s.equipement }, o), avant = [h.force, h.maxHp];
+      equiper(s, o.uid);
+      assert.ok(Math.abs(h.force / avant[0] - 1 - dit.degats) < 1e-9 && dit.degats > 0, base);
+      assert.equal(h.maxHp - avant[1], dit.vie, base);
+      const perd = effetObjet({ ...h, equipement: s.equipement }, null, OBJETS[base].emplacement), la = [h.force, h.maxHp];
+      retirer(s, OBJETS[base].emplacement);
+      assert.ok(perd.degats < 0 && Math.abs(h.force / la[0] - 1 - perd.degats) < 1e-9 && h.maxHp - la[1] === perd.vie, base);
     }
     // changer d'arme se sent tout de suite, et la part de vie qui reste ne bouge pas
     const s = calme({ sac: [objet('epee_guet', 49)] });
     s.hero.hp = s.hero.maxHp / 2;
     equiper(s, s.sac[0].uid);
-    assert.ok(s.hero.force > 1.03 && Math.abs(s.hero.hp / s.hero.maxHp - 0.5) < 0.01);
+    assert.ok(s.hero.force > 1.2 && Math.abs(s.hero.hp / s.hero.maxHp - 0.5) < 0.01);
   });
-  test('un arc et un bâton se tiennent à deux mains : ils comptent pour deux', () => {
+  test('un arc et un bâton se tiennent à deux mains : la main du bouclier ne manque pas', () => {
     const tenue = (classe) => Object.fromEntries(catalogue.filter((o) => o.ensemble === CLASSES[classe].armures[1] && peutPorter(classe, o)).map((o) => [o.emplacement, objet(o.id, 20)]));
-    for (const classe of Object.keys(CLASSES)) assert.equal(puissanceDe(tenue(classe)), 20, classe);
+    for (const classe of Object.keys(CLASSES)) assert.ok(Math.abs(puissanceDe(tenue(classe)) - 20) < 1e-9 && Object.values(scoresDe(tenue(classe))).every((v) => Math.abs(v - 20) < 1e-9), classe);
   });
   test('on ne porte que ce qui est fait pour sa classe', () => {
     const s = calme({ classe: 'mage', sac: [objet('epee_guet'), objet('bonnet_laine'), objet('casque_cuir')] });

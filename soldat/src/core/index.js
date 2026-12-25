@@ -13,10 +13,10 @@ export {
 } from './talents.js';
 export { BESTIAIRE, especesDe } from './bestiaire.js';
 export {
-  XP_NIVEAUX, XP_MONSTRE, MONSTRES, xpQuete, xpMonstre, scoreNormal, couleurNiveau, gagneXp, recalcule, barreSorts, sortsConnus,
+  XP_NIVEAUX, XP_MONSTRE, MONSTRES, xpQuete, xpMonstre, scoreNormal, scoreAttendu, forcesDe, effetObjet, couleurNiveau, gagneXp, recalcule, barreSorts, sortsConnus,
 } from './niveaux.js';
 export {
-  EMPLACEMENTS, NOMS_EMPLACEMENTS, ENSEMBLES, OBJETS, baseDe, nomObjet, avecArticle, peutPorter, puissanceDe, scoreGlobal, rangeEquipement,
+  EMPLACEMENTS, NOMS_EMPLACEMENTS, ENSEMBLES, OBJETS, baseDe, nomObjet, avecArticle, peutPorter, scoresDe, puissanceDe, scoreGlobal, rangeEquipement,
   equiper, retirer, jeter, comparer, butinProche, ramasser, tireObjet, donneObjet, nouvelObjet,
 } from './objets.js';
 export { RACES, RUBRIQUES, personnageParDefaut, hasard, valide, nettoieNom, trouveChoix } from './perso.js';

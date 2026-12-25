@@ -2,9 +2,9 @@
 // Un objet tient en quatre mots : { uid (son numéro, unique), base (sa ligne du catalogue), score, rarete }.
 // Aucune 3D ici : l'affichage lit state.equipement, state.sac et state.butins.
 //
-// Pas de feuille de statistiques : la moyenne des scores portés fait la « puissance », et chaque point de puissance
-// donne un peu de vie et de dégâts (voir PROGRESSION dans data.js et recalcule() dans niveaux.js). C'est tout.
-import { BUTIN, SAC, SCORE, RARETES, RANGS, UTILE, RAISONS } from './data.js';
+// Pas de feuille de statistiques : les scores portés font la vie et les dégâts, l'arme surtout les dégâts, le reste surtout la vie
+// (voir PROGRESSION dans data.js et forcesDe() dans niveaux.js). La « puissance » qu'on montre est la moyenne des deux. C'est tout.
+import { BUTIN, SAC, SCORE, RARETES, RANGS, UTILE, RAISONS, PROGRESSION } from './data.js';
 import { CLASSES } from './classes.js';
 import { collide } from './map.js';
 import { recalcule, scoreNormal } from './niveaux.js';
@@ -236,21 +236,27 @@ const equipementVide = () => Object.fromEntries(EMPLACEMENTS.map((e) => [e, null
 export const nouvelObjet = (state, base, score, rarete = 'commun') => ({ uid: state.prochainUid++, base, score, rarete });
 
 /**
- * La puissance : la moyenne des 11 emplacements, un emplacement vide compte 0.
- * Un arc et un bâton se tiennent à deux mains : leur score compte aussi pour la main du bouclier.
+ * Ce que valent les scores portés : { degats, vie }, deux moyennes où l'arme n'a pas la même part (PROGRESSION.arme). Un emplacement vide compte 0.
+ * Un arc et un bâton se tiennent à deux mains : la main du bouclier ne compte pas, et les autres pièces pèsent un peu plus.
  */
+export function scoresDe(equipement) {
+  const arme = equipement?.arme, a = arme?.score || 0;
+  let reste = 0;
+  for (const e of EMPLACEMENTS) if (e !== 'arme') reste += equipement?.[e]?.score || 0;
+  reste /= EMPLACEMENTS.length - (arme && !equipement.bouclier && ['arc', 'baton'].includes(baseDe(arme)?.famille) ? 2 : 1);
+  const part = PROGRESSION.arme;
+  return { degats: part.degats * a + (1 - part.degats) * reste, vie: part.vie * a + (1 - part.vie) * reste };
+}
+/** La puissance : la moyenne de ce que les scores valent pour les dégâts et pour la vie. */
 export function puissanceDe(equipement) {
-  let total = 0;
-  for (const e of EMPLACEMENTS) total += equipement?.[e]?.score || 0;
-  const arme = equipement?.arme;
-  if (arme && !equipement.bouclier && ['arc', 'baton'].includes(baseDe(arme)?.famille)) total += arme.score;
-  return total / EMPLACEMENTS.length;
+  const s = scoresDe(equipement);
+  return (s.degats + s.vie) / 2;
 }
 /** La puissance arrondie, telle qu'on la montre. */
 export const scoreGlobal = (equipement) => Math.round(puissanceDe(equipement));
 
 /** Ce que porte un nouveau personnage (voir `depart` dans classes.js). */
-function equipementDepart(classe) {
+export function equipementDepart(classe) {
   const equipement = equipementVide();
   for (const base of CLASSES[classe].depart) equipement[OBJETS[base].emplacement] = { base, score: SCORE.depart, rarete: 'commun' };
   return equipement;

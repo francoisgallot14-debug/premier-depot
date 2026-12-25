@@ -3,6 +3,8 @@
 import { EMPLACEMENTS, NOMS_EMPLACEMENTS, baseDe, nomObjet, avecArticle, peutPorter, scoreGlobal } from '../core/objets.js';
 import { SAC, RARETES } from '../core/data.js';
 import { CLASSES } from '../core/classes.js';
+import { effetObjet } from '../core/niveaux.js';
+import { effetsDits } from './effet.js';
 import { ecusson, creeEcran, creeVitrine, rectangle, el, bouton, dessin, nomme, dis, nb } from './titre.js';
 
 // l'arme et le bouclier ferment les colonnes, du côté de la main qui les tient
@@ -149,6 +151,11 @@ export function createFiche(root, on) {
     return true;
   }
 
+  /** Ce que ça change pour de vrai : « Dégâts +8 % · Vie +30 ». */
+  const effets = (e) => el('p', 'p-effets', ...effetsDits(e).map((x) => el('span', '', `${x.nom} `, el('b', x.sens > 0 ? 'p-gagne' : x.sens < 0 ? 'p-perd' : '', x.valeur))));
+  /** Ce que donne la pièce portée ici : l'inverse de ce qu'on perdrait à l'enlever. */
+  const apport = (e) => { const p = effetObjet(lu, null, e); return { degats: 1 / (1 + p.degats) - 1, vie: -p.vie }; };
+
   function montreObjet(o) {
     choisi = o.uid;
     const { emplacement } = baseDe(o), porte = lu.equipement[emplacement], d = ecart(o), non = interdit(o);
@@ -168,6 +175,7 @@ export function createFiche(root, on) {
           el('span', `p-ecart ${sens(d)}`, signe(d)),
           el('span', 'p-contre', el('small', '', porte ? 'Tu portes' : 'Tu ne portes rien ici'), porte ? el('span', '', nomObjet(porte)) : null),
           porte ? el('b', 'p-porte', porte.score) : null),
+      non ? null : effets(effetObjet(lu, o)),
       f);
   }
 
@@ -182,7 +190,7 @@ export function createFiche(root, on) {
     }));
     ouvreEtiquette('sac',
       o ? entete(o) : el('div', 'p-objet p-rien', el('div', '', el('h3', '', NOMS_EMPLACEMENTS[e]), el('p', 'p-ambiance', clos || 'Tu ne portes rien ici.'))),
-      o ? el('div', 'p-compare', el('span', 'p-chiffre', el('small', '', 'Score'), el('b', '', o.score)), el('span', 'p-contre'), bouton('p-encre', () => fait(on.surRetire(e)), 'Retirer')) : null,
+      o ? el('div', 'p-compare', el('span', 'p-chiffre', el('small', '', 'Score'), el('b', '', o.score)), el('span', 'p-contre', el('small', '', 'Ce que tu y gagnes'), effets(apport(e))), bouton('p-encre', () => fait(on.surRetire(e)), 'Retirer')) : null,
       clos ? null : el('p', 'p-petit-titre', mieux.length ? 'Dans ton sac, pour ici' : 'Rien d’autre pour ici dans ton sac.'),
       mieux.length ? rang : null);
   }

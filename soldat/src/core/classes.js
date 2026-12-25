@@ -172,6 +172,7 @@ for (const id in SORTS) { SORTS[id].id = id; SORTS[id].texte = fr(SORTS[id].text
  * Les classes.
  * arme : la famille d'arme qu'elle sait tenir. armures : ses ensembles, du plus simple au plus beau.
  * portee, cadence, degats, impact, dureeGeste : l'attaque automatique. vol : vitesse du projectile (null : à l'épée).
+ * elan : part de vie en plus aux premiers niveaux (le premier chiffre est pour le niveau 1).
  * sorts : dans l'ordre où on les apprend. barre : dans l'ordre de l'écran ; la signature vient après.
  */
 export const CLASSES = {
@@ -179,7 +180,8 @@ export const CLASSES = {
     id: 'soldat', nom: 'Soldat', arme: 'epee', bouclier: true, armures: ['cuir', 'mailles', 'plaques'],
     idee: 'Au contact, solide.',
     texte: 'Il va au-devant des coups, l’épée dans une main, le bouclier dans l’autre. Il encaisse, il tient, et il finit ce qu’il commence.',
-    pv: SOLDAT.pv, portee: SOLDAT.portee, cadence: SOLDAT.cadence, degats: SOLDAT.degats, impact: SOLDAT.impact, dureeGeste: SOLDAT.dureeGeste,
+    pv: SOLDAT.pv, elan: [0.15, 0.15, 0.12, 0.08, 0.04],      // un peu de vie en plus aux niveaux 1 à 5 : au contact dès le début, il prend tous les coups
+    portee: SOLDAT.portee, cadence: SOLDAT.cadence, degats: SOLDAT.degats, impact: SOLDAT.impact, dureeGeste: SOLDAT.dureeGeste,
     projectile: null, vol: null,
     sorts: ['entaille', 'bolas', 'bouclier', 'charge', 'tourbillon'],
     barre: ['tourbillon', 'bouclier', 'charge', 'bolas', 'entaille'],

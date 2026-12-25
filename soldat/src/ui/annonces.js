@@ -152,8 +152,15 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
         else for (const x of (ev.objets || []).slice(0, 2)) trouve(x, state);
         break;
       }
+      case 'loot_drop': {                        // personne ne l'a laissé tomber : une récompense ou un coffre, et plus de place dans le sac
+        if (ev.fromId != null) break;
+        const ici = () => { const b = state.butins.find((x) => x.id === ev.id), h = state.hero; return !!b && Math.hypot(b.x - h.x, b.z - h.z) < 8; };
+        petite({ titre: 'Sac plein : l’objet est à tes pieds.', dessin: icones.icone('sac'), duree: 3600, rang: 3, vaut: ici });
+        break;
+      }
       case 'loot_take': for (const o of ev.objets.slice(0, 3)) trouve(o, state); break;
-      case 'quete_rendue': petite({ sur: 'Quête terminée', titre: R.QUETES[ev.id].titre, dessin: icones.icone('coche'), rang: 2 }); break;
+      case 'quete_abandonnee': coupe(R.QUETES[ev.id].titre); break;
+      case 'quete_rendue': coupe(R.QUETES[ev.id].titre); petite({ sur: 'Quête terminée', titre: R.QUETES[ev.id].titre, dessin: icones.icone('coche'), rang: 2 }); break;
       case 'veilleuse': {
         const z = R.ZONES[ev.zone];
         coupe(z.veilleuse.nom);

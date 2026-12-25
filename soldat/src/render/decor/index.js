@@ -12,7 +12,7 @@ import { cuireCarte, cuireEau, matiereSol, creerSol } from './sol.js';
 import { creerEau } from './eau.js';
 import { matiereSemis, geosSousBois, semer, PLACES } from './sousbois.js';
 import { Lot, Semis, Tampon, CASE, N_CASES, BORD } from './lots.js';
-import { axesSoleil, matSilhouette, disqueFeuillu } from './ombres.js';
+import { axesSoleil, matSilhouette, disqueFeuillu, OMBRE_SERIE, OMBRE_SIMPLE } from './ombres.js';
 import { creerRais, creerPoussieres, creerNappes, creerVolants } from './air.js';
 import { batir, basculer } from './accessoires.js';
 import { creerFeux } from './feux.js';
@@ -157,7 +157,7 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   const matOmbre = garder(new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   const ombre = (geo, liste) => {
     const im = new THREE.InstancedMesh(garder(geo), matOmbre, max(1, liste.length));
-    im.castShadow = true; im.frustumCulled = false; im.count = 0; im.layers.set(CALQUE_OMBRE); im.matrixAutoUpdate = false; im.name = 'ombre';
+    im.castShadow = true; im.frustumCulled = false; im.count = 0; im.layers.set(CALQUE_OMBRE); im.matrixAutoUpdate = false; im.name = 'ombre'; im.customDepthMaterial = OMBRE_SERIE;
     group.add(im);
     return { im, liste, t: new Tampon(im.instanceMatrix) };
   };
@@ -168,7 +168,7 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   group.add(...feux.meshes);
   const paquets = B.paquets.map((p) => {
     const m = new THREE.Mesh(garder(p.geo), pose);
-    m.name = 'accessoires'; m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1.4; group.add(m);
+    m.name = 'accessoires'; m.customDepthMaterial = OMBRE_SIMPLE; m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1.4; group.add(m);
     return { ...p, m };
   });
   for (const l of B.lumieres) { l.feu = feux.ajouter(l.genre, l.x, l.y, l.z, l.taille, l.allume ? 1 : 0); if (!l.allume) basculer(l.geo, l.de, l.a, false); }

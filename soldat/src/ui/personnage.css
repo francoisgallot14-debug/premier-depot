@@ -312,6 +312,9 @@
 .pe .p-compare .p-contre { flex: 1; min-width: 0; line-height: 1.2; }
 .pe .p-compare .p-contre span { font-weight: 650; }
 .pe .p-compare .p-porte { font: 700 24px/1 var(--titre); color: var(--encre2); }
+.pe .p-effets { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: -2px; font-size: 15.5px; font-weight: 600; }
+.pe .p-effets b { font-weight: 800; } .pe .p-effets .p-gagne { color: #35651c; } .pe .p-effets .p-perd { color: #8c2b20; }
+.pe .p-contre .p-effets { gap: 0 12px; margin-top: 1px; font-size: 14px; }
 .pe .p-refus { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: 6px; background: rgba(140, 43, 32, .13); color: #7c2419; font-weight: 650; }
 .pe .p-refus .p-dessin { width: 22px; height: 22px; }
 .pe .p-actions .p-rang { justify-content: space-between; padding: 4px 5px 5px 0; }
@@ -371,4 +374,11 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .pe, .pe *, .pe *::before { animation: none !important; transition: none !important; }
+}
+/* petit téléphone, debout : l'étiquette tient sans défiler, avec ce que l'objet change */
+@media (max-height: 700px) and (orientation: portrait) {
+  .pe-fiche .p-etiquette .p-papier { gap: 7px; padding: 12px 15px 11px; }
+  .pe-fiche .p-objet .p-vue { width: 62px; height: 62px; }
+  .pe-fiche .p-objet .p-ambiance { margin-top: 3px; font-size: 13px; line-height: 1.25; }
+  .pe-fiche .p-compare { padding: 6px 2px; }
 }

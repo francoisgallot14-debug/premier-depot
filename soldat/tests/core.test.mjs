@@ -3,10 +3,12 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, createMap, update, selectTarget, cycleTarget, faitFace, commandes, castSpell, spellStatus, revive, getTarget, poseMob, creeMobs,
-  SOLDAT, SORTS, LOUP, ZONES, collide, steer, createRng, ORDRE_SORTS,
+  SOLDAT, SORTS, LOUP, ZONES, CLASSES, collide, steer, createRng, ORDRE_SORTS,
 } from '../src/core/index.js';
 
 const MAP = createMap(7);
+/** La vie d'un soldat neuf : celle de sa classe, et son petit élan des premiers niveaux. */
+const PV = Math.round(SOLDAT.pv * (1 + CLASSES.soldat.elan[0]));
 const NO = { avance: 0, tourne: 0 };
 const AVANCE = { avance: 1, tourne: 0 }, RECULE = { avance: -1, tourne: 0 };
 /** Le joystick d'un joueur qui veut regarder dans cette direction : il tourne du bon côté, et avance quand il y est presque. */
@@ -372,7 +374,7 @@ describe('Bouclier', () => {
     castSpell(s, 'bouclier');
     const ev = bite(s, 7);
     assert.ok(ev.some((e) => e.type === 'absorb'));
-    assert.equal(s.hero.hp, SOLDAT.pv);
+    assert.equal(s.hero.hp, PV);
     assert.ok(s.hero.shield.amount < SORTS.bouclier.absorption);
   });
   test('disparaît au bout de 8 s', () => {
@@ -519,7 +521,7 @@ describe('loups', () => {
     const ev = run(s, 6);
     assert.equal(new Set(ev.filter((e) => e.type === 'aggro').map((e) => e.id)).size, 2);
     assert.ok(hits(ev, 'morsure').length > 1);
-    assert.ok(s.hero.hp < SOLDAT.pv);
+    assert.ok(s.hero.hp < PV);
     assert.ok(getTarget(s), 'le soldat riposte sur celui qui le mord');
   });
   test('s’écarter à temps fait mordre dans le vide', () => {
@@ -530,7 +532,7 @@ describe('loups', () => {
     s.hero.yaw = Math.PI; s.hero.vz = -SOLDAT.vitesse;          // il court déjà, dos au loup
     ev = run(s, 0.5, AVANCE);
     assert.ok(ev.some((e) => e.type === 'bite_miss'));
-    assert.equal(s.hero.hp, SOLDAT.pv);
+    assert.equal(s.hero.hp, PV);
   });
   test('reculer évite des morsures, mais pas toutes ; courir les évite presque toutes', () => {
     // `v` : sa vitesse au moment où le loup ouvre la gueule
@@ -631,7 +633,7 @@ describe('vie et mort', () => {
     run(s, 3);
     assert.equal(s.hero.hp, 50);
     run(s, 20);
-    assert.equal(s.hero.hp, SOLDAT.pv);
+    assert.equal(s.hero.hp, PV);
   });
   test('à 0 PV il tombe, les loups repartent, et on peut se relever', () => {
     const s = arena([{ x: 0, z: 1.8 }], { passive: false });
@@ -641,7 +643,7 @@ describe('vie et mort', () => {
     assert.equal(castSpell(s, 'bouclier').code, 'mort');
     assert.notEqual(s.wolves[0].mode, 'chase');
     assert.ok(revive(s));
-    assert.equal(s.hero.hp, SOLDAT.pv);
+    assert.equal(s.hero.hp, PV);
     assert.ok(s.hero.alive);
   });
 });

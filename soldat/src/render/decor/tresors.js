@@ -5,6 +5,7 @@ import { shared } from '../materials.js';
 import { Pate, teinte, sin, cos, PI, min, hypot, doux, mel, fois } from './outils.js';
 import { plan, bloc, rondin, disque, tour, surface, caillou } from './menuiserie.js';
 import { petiteLanterne, embleme } from './accessoires.js';
+import { OMBRE_SIMPLE } from './ombres.js';
 
 /** Les deux coffres. l, p, h : dimensions (m) ; caisse : hauteur sous le couvercle ; bois, fer, or : couleurs. */
 const COFFRES = {
@@ -75,7 +76,7 @@ export function creerTresors(groupe, C, mat, sol, feux) {
   const geos = {}, geo = (cle, f) => (geos[cle] ||= f()), coffres = [], objets = [];
   const leCoffre = (id) => { for (let i = 0; i < coffres.length; i++) if (coffres[i].id === id) return coffres[i]; return null; };
   const lObjet = (uid) => { for (let i = 0; i < objets.length; i++) if (objets[i].uid === uid) return objets[i]; return null; };
-  const maille = (g, nom, x, y, z, rot) => { const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.rotation.y = rot; m.castShadow = m.receiveShadow = true; m.renderOrder = 1.4; m.name = nom; return m; };
+  const maille = (g, nom, x, y, z, rot) => { const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.rotation.y = rot; m.castShadow = m.receiveShadow = true; m.customDepthMaterial = OMBRE_SIMPLE; m.renderOrder = 1.4; m.name = nom; return m; };
 
   function poserCoffre({ id, x, z, rare = false, ouvert = false, rot }) {
     retirerCoffre(id);

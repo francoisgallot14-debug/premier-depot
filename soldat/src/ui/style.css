@@ -300,6 +300,7 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .ui:not(.debout) .planche { width: min(620px, 100%); padding: 16px 26px 20px; flex-flow: row wrap; gap: 14px 24px; }
 .ui:not(.debout) .planche h2 { flex: 0 0 100%; }
 .ui:not(.debout) .rappel { padding: 0 0 0 22px; border: 0; border-left: 1.5px solid rgba(255, 214, 160, .2); justify-content: space-between; }
+.ui:not(.debout) .rappel:not(:has(li:nth-child(6))) { justify-content: flex-start; gap: 16px; }   /* les premiers niveaux : deux ou trois sorts, rangés en haut */
 
 /* Debout, aides et petites annonces se posent sous les quêtes suivies (--suivi-h : leur hauteur, donnée par ui.js). */
 .jeu { --sous: calc(var(--sh) + 92px + var(--suivi-h, 0px)); }
@@ -620,6 +621,9 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .journal-fiche .cadeaux ~ .dit { order: 2; }
 .journal-actions { order: 1; display: flex; flex-wrap: wrap; gap: 8px; }
 .journal-actions .papier-btn { flex: 1 1 auto; white-space: nowrap; }
+.journal-abandon { order: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.journal-abandon p { flex: 1 1 100%; font-size: 13.5px; font-weight: 600; line-height: 1.35; color: #7c2419; text-wrap: pretty; }
+.ui .journal-abandon .discret { min-height: 44px; padding: 4px 4px 6px; box-shadow: none; color: var(--plume2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(122, 82, 38, .45); }
 .ui .vide { padding: 18px 8px; font-size: 14.5px; font-weight: 500; line-height: 1.45; color: var(--plume2); text-wrap: pretty; }
 .recit { padding: 2px 4px 16px; }
 .ui .recit p { margin-bottom: 9px; font-size: 14.8px; font-weight: 480; line-height: 1.5; color: #46301b; text-wrap: pretty; }
@@ -787,6 +791,7 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .ui .lot-image img { width: 100%; height: 100%; object-fit: contain; }
 .lot b { margin-top: 3px; font: 700 15.5px/1.04 var(--titre); text-wrap: balance; }
 .lot small { font-size: 11.5px; font-weight: 550; color: var(--plume2); }
+.ui .lot .lot-effets { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 7px; font-size: 12px; } .lot-effets span { white-space: nowrap; } .lot .lot-effets b { margin: 0; font: inherit; font-weight: 750; }
 .lot em { font-size: 13px; font-weight: 750; color: #7a6448; } .lot .plus { color: #3f7a23; } .lot .moins { color: #a5321f; }
 .ui .lot.choisi { background: #fdf0c8; box-shadow: inset 0 0 0 2.5px #c98a24, 0 3px 8px rgba(80, 45, 15, .3); }
 

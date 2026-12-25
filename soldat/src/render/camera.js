@@ -28,7 +28,7 @@ export const CAMERA = {
   duelPortrait: { angle: 22, meute: 0.55, monte: 0 },
   // un monstre bien plus haut que nous (de `de` à `a` mètres) : elle recule de `recul` pour voir sa tête, et monte moins,
   // puisqu'on le voit déjà par-dessus le personnage
-  grand: { de: 2, a: 3.3, recul: 0.68, reculPortrait: 0.1, angle: 1, anglePortrait: 0.65, monte: -0.13, loin: 11 },
+  grand: { de: 2, a: 3.3, recul: 0.68, reculPortrait: 0.16, angle: 1, anglePortrait: 0.65, monte: -0.13, montePortrait: -0.06, loin: 11 },
   // conversation : elle se met de côté pour montrer les deux, puis revient exactement où le joueur l'avait laissée
   parle: { cote: 38, angle: 13, distPaysage: 4.7, distPortrait: 5.6, montePaysage: 0.2, montePortrait: 0.13, haut: 1.15 },
   recul: 0.08,            // recule d'autant par loup en plus autour du soldat (0,08 = 8 %)
@@ -110,7 +110,7 @@ export function createCameraRig(camera, map, opts = {}) {
     goal.fov = lerp(a.fov, b.fov, p);
     goal.haut = lerp(a.haut, b.haut, p);
     goal.cote = lerp(a.cote || 0, b.cote || 0, p);
-    goal.monte = lerp(a.monte || 0, b.monte || 0, p) + cadreAuto * lerp(CAMERA.duelPaysage.monte, CAMERA.duelPortrait.monte, p) * (1 - grand) + grand * CAMERA.grand.monte * (1 - p);
+    goal.monte = lerp(a.monte || 0, b.monte || 0, p) + cadreAuto * lerp(CAMERA.duelPaysage.monte, CAMERA.duelPortrait.monte, p) * (1 - grand) + grand * lerp(CAMERA.grand.monte, CAMERA.grand.montePortrait, p);
     const base = lerp(a.dist, b.dist, p);
     goal.dist = orbiting ? base : clamp(base * lerp(zooms[0], zooms[1], p), CAMERA.distMin, CAMERA.distMax);
     goal.avant = lerp(a.avant, b.avant, p) * (goal.dist / base);
@@ -215,6 +215,7 @@ export function createCameraRig(camera, map, opts = {}) {
     /** Se replace d'un coup derrière le soldat (nouvelle partie, « Se relever »). La hauteur et le rapprochement choisis restent. */
     snap(state) {
       const h = state.hero;
+      if (sienne != null) sienne = Math.max(sienne, CAMERA.angleSol * RAD);      // lever le nez vers le ciel est un geste, pas un réglage : il s'arrête là
       yaw = yawGoal = h.yaw;
       pitch = pitchGoal = sienne ?? CAMERA.angle * RAD;
       capH = dos = h.yaw;
@@ -253,6 +254,7 @@ export function createCameraRig(camera, map, opts = {}) {
       if (settle === 1) {
         dos = yaw; regard = regardGoal = 0;
         yawGoal = yaw + angleDiff(yaw, h.yaw);
+        if (sienne != null) sienne = Math.max(sienne, CAMERA.angleSol * RAD);
         pitchGoal = sienne ?? CAMERA.angle * RAD; aLui = sienne != null;
       }
       settle = Math.max(0, settle - dt / 1.6);

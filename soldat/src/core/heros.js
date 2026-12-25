@@ -13,7 +13,7 @@ export function createHero({ classe = 'soldat', spe = null, niveau = 1, xp = 0, 
   return {
     x: lieu.x, z: lieu.z, yaw: lieu.yaw || 0, vx: 0, vz: 0, speed: 0, tourneV: 0,
     classe, spe, niveau, xp, xpMax: 0, talents, points: 0,
-    sorts: [], mods: null, puissance: 0, force: 1,       // refaits par recalcule()
+    sorts: [], mods: null, puissance: 0, force: 1, vigueur: 1,       // refaits par recalcule()
     hp: 0, maxHp: 0,
     alive: true, deadT: 0,
     effets: sansEffet(),
