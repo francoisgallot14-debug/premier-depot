@@ -9,6 +9,8 @@ import { createFx } from '../render/fx.js';
 import { createMarqueurs } from '../render/marqueurs.js';
 import { createVivants } from './vivants.js';
 
+/** Les coups qui font trembler l'image (0 à 1) ; ceux que l'on reçoit et la fin d'une charge, la caméra les voit toute seule. */
+const SECOUSSES = { coup_de_grace: 0.5, colonne_feu: 0.5, tombeau_glace: 0.45, onde_froide: 0.4, perce_coeur: 0.4 };
 const PAS_LENT = 0.4;             // les petites flammes des quêtes sont relues deux fois par seconde
 
 /** Ce point « Allumer » (une lanterne du col) a-t-il déjà servi ? */
@@ -83,6 +85,9 @@ export function createMonde(stage, { heros, overlay, qualite, souffle }) {
       if (e.type === 'dialogue') enParole = e.pnj;
       if (e.type === 'veilleuse') { decor.setVeilleuse(true); portes(state); }
       else if (e.type === 'active' && ZONES[state.zone].points.find((p) => p.id === e.lieu)?.action === 'Allumer') decor.setFeu(e.x, e.z, true);
+      if (e.type === 'phase') cam.shake(0.6);
+      else if (e.type === 'explosion') cam.shake(SECOUSSES[e.genre] || 0);
+      else if (e.type === 'hit') cam.shake(SECOUSSES[e.source] || 0);
       if (e.type.startsWith('quete_') || e.type === 'pnj_change') lent = 0;
       vivants.onEvent(e, state);
       fx.onEvent(e, state, refs);

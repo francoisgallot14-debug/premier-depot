@@ -26,6 +26,9 @@ export const OBJETS_QUETE = typo({
  * histoire: true pour le fil principal.  ordre: true si les buts se font dans l'ordre.
  * Un but : tuer | butin (tombe sur les monstres, `chance` sur 1) | ramasser (au sol) | parler | atteindre | activer.
  *   n : combien.  texte : la ligne affichée dans le suivi.  enfin: true : possible seulement quand tout ce qui précède est fait.
+ *   zone : quand ce but se fait dans une autre zone que celle de la quête (`zone` de la quête : là où on la rend).
+ *   unique : le nom d'une bête précise (« La Borgne ») ; les autres de son espèce ne comptent pas.
+ *   indice : { x, z, r, nom } : le repère ne montre qu'un grand rond. L'endroit exact, on le trouve d'après la phrase ou le dessin.
  * recompense : choix (le joueur en prend un parmi ces emplacements) ou objets (combien, au hasard, pour sa classe) ; rarete.
  */
 const LISTE = [
@@ -571,11 +574,11 @@ function pourChaque(state, type, f) {
   }
 }
 
-/** Un monstre est mort : il compte, et laisse peut-être un objet de quête (jamais plus de malchance que le double du normal). */
-export function avanceMort(state, espece) {
-  pourChaque(state, 'tuer', (id, i, b) => { if (liste(b.espece).includes(espece)) avance(state, id, i); });
+/** Un monstre est mort (`nom` : s'il en a un à lui) : il compte, et laisse peut-être un objet de quête (jamais plus de malchance que le double du normal). */
+export function avanceMort(state, espece, nom) {
+  pourChaque(state, 'tuer', (id, i, b) => { if (concerne(b, espece, nom)) avance(state, id, i); });
   pourChaque(state, 'butin', (id, i, b) => {
-    if (!liste(b.espece).includes(espece)) return;
+    if (!concerne(b, espece, nom)) return;
     const e = state.quetes.encours[id];
     e.rate = (e.rate || 0) + 1;
     if (e.rate * b.chance < 2 && state.rngButin.next() >= b.chance) return;
@@ -598,10 +601,10 @@ export function avanceLieu(state, type, lieu) {
   });
   return n;
 }
-/** Peut-on toucher ce lieu maintenant ? 'veilleuse' vaut pour celle de la zone de la quête. */
+/** Peut-on toucher ce lieu maintenant ? 'veilleuse' vaut pour celle de la zone de la quête (ou du but). */
 export function lieuUtile(state, lieu, zone) {
   let oui = false;
-  pourChaque(state, 'activer', (id, i, b) => { if ((b.lieux || [b.lieu]).includes(lieu) && QUETES[id].zone === zone && !state.quetes.encours[id].vus?.includes(lieu)) oui = true; });
+  pourChaque(state, 'activer', (id, i, b) => { if ((b.lieux || [b.lieu]).includes(lieu) && (b.zone || QUETES[id].zone) === zone && !state.quetes.encours[id].vus?.includes(lieu)) oui = true; });
   return oui;
 }
 /** Ramasse un objet de quête posé au sol. `cle` : lequel (voir objetsVoulus). */
@@ -651,26 +654,28 @@ export function placePnj(state, pnj) {
 /** Ce personnage est-il là ? (`des` et `jusqua` : des quêtes rendues) */
 export const present = (state, p) => (!p.des || state.quetes.faites.includes(p.des)) && (!p.jusqua || !state.quetes.faites.includes(p.jusqua));
 
-/** Range dans `out` l'endroit où aller pour ce but : { zone, x, z, r, nom, ici }. Hors de la zone : la porte qui y mène. */
 const TROP_FORT = 30, DEJA_VIDE = 200;      // combien de mètres de détour valent un niveau de trop, ou un campement vide
+/** Ce but vise-t-il ce monstre (ou cette meute) ? Une bête qui a un nom ne sert de repère qu'à la quête qui la nomme. */
+const concerne = (b, espece, nom) => liste(b.espece).includes(espece) && (!b.unique || b.unique === nom);
 function vide(state, zone, meute) {
   if (zone !== state.zone) return false;
   for (const w of state.mobs) if (w.meute === meute && w.mode !== 'dead') return false;
   return true;
 }
+/** Range dans `out` l'endroit où aller pour ce but : { zone, x, z, r, nom, ici }. Hors de la zone : la porte qui y mène. */
 function vise(state, id, but, out) {
   const q = QUETES[id], b = q.buts[but], h = state.hero, e = state.quetes.encours[id];
-  let zone = q.zone, x = 0, z = 0, r = 3, nom = '', best = Infinity;
+  let zone = b?.zone || q.zone, x = 0, z = 0, r = 3, nom = '', best = Infinity;
   const prend = (p, rr, n, detour = 0) => { const d = Math.sqrt(d2(h, p)) + detour; if (d < best) { best = d; x = p.x; z = p.z; r = rr; nom = n; } };
   if (!b || b.type === 'parler') {                                                    // parler, ou rendre la quête
     const pnj = b ? b.pnj : q.rend, p = placePnj(state, pnj);
     if (!p) return null;
     zone = p.zone; x = p.x; z = p.z; nom = PNJS[pnj].nom;
-  } else {
+  } else if (b.indice) { ({ x, z, r, nom } = b.indice); } else {
     const Z = ZONES[zone];
     if (b.type === 'tuer' || b.type === 'butin') {
       // plutôt un groupe à sa portée que le plus proche, et jamais un endroit qu'on vient de vider si on peut aller ailleurs
-      for (const m of Z.meutes) if (liste(b.espece).includes(m.espece)) prend(m, m.r, BESTIAIRE[m.espece]?.nom || '', TROP_FORT * Math.max(0, m.niveaux[1] - h.niveau) + (vide(state, zone, m) ? DEJA_VIDE : 0));
+      for (const m of Z.meutes) if (concerne(b, m.espece, m.nom) && !m.nom === !b.unique) prend(m, m.r, m.nom || BESTIAIRE[m.espece]?.nom || '', TROP_FORT * Math.max(0, m.niveaux[1] - h.niveau) + (vide(state, zone, m) ? DEJA_VIDE : 0));
     } else if (b.type === 'ramasser') {
       Z.objets.forEach((o, k) => {
         const page = b.objet === 'page' && o.objet.startsWith('page_');
@@ -710,7 +715,7 @@ export function vaOu(state, suivi) {
     let best = Infinity, but = -1;
     for (let i = 0; i < q.buts.length; i++) {
       if (!ouvert(e, q, i) || !vise(state, s.id, i, s.ou)) continue;
-      const d = d2(state.hero, s.ou);
+      const d = d2(state.hero, s.ou) + (s.ou.ici ? 0 : 1e6);          // d'abord ce qui se fait ici, puis la porte
       if (d < best) { best = d; but = i; }
     }
     if (but >= 0) vise(state, s.id, but, s.ou);

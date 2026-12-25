@@ -22,10 +22,10 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
   const film = Array.from({ length: 16 }, () => ({ t: 0, matrixWorld: new Matrix4(), matrixWorldInverse: new Matrix4() }));
   let image = 0, horloge = 0, ralenti = 0, avant = 0, auto = true, taille = false, redessine = false, retard = 0;
 
-  /** Les règles avancent de dt, puis tout ce qui se voit suit. */
-  function avance(dt) {
+  /** Les règles avancent de dt, puis tout ce qui se voit suit. force : des commandes toutes faites, à la place des joysticks (essais). */
+  function avance(dt, force) {
     const { state, monde, touch, heros } = jeu;
-    commandes(touch.gauche, touch.droite, ordres);
+    if (force) { ordres.avance = force.avance; ordres.cote = force.cote; ordres.tourne = force.tourne; ordres.incline = 0; } else commandes(touch.gauche, touch.droite, ordres);
     monde.cam.incline(ordres.incline, dt);
     let dtJeu = dt;
     if (ralenti > 0) { const r = Math.min(ralenti, dt); ralenti -= r; dtJeu = dt - r * (1 - ARRET_VITESSE); }
@@ -40,12 +40,14 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
       surEvenement(e, state);
     }
     anime(dtJeu, dt);
+    return evenements;
   }
 
   /** Tout ce qui se voit rejoint l'état du jeu. */
   function anime(dt, dtCam = dt) {
     const { state, monde, heros, stage } = jeu;
     heros.update(dt, state);
+    heros.group.visible = state.hero.bond?.genre !== 'saut_brume';        // le mage n'est plus que brume, le temps du saut
     extra.wolfSeen = monde.update(dt, dtCam, state, jeu.ui.screen === 'dialogue');
     extra.yaw = monde.cam.yaw;
     const vue = film[++image % film.length];
@@ -88,7 +90,7 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
   }
 
   /** Une image, quel que soit l'écran. */
-  function pas(dt, ms = 0, montre = true) {
+  function pas(dt, ms = 0, montre = true, force = null) {
     if (jeu.mode === 'studio') {                  // création, fiche : le studio prend la place du monde
       jeu.autoQ.skip();
       if (jeu.ecrans.studio?.ouvert) { jeu.ecrans.studio.update(dt); if (montre) jeu.ecrans.studio.rend(); }
@@ -110,10 +112,11 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
     // avant de dessiner : changer la taille de l'image l'efface
     if (ms && jeu.options.qualite === 'auto') jeu.autoQ.frame(ms, !jeu.state.hero.inCombat);
     redessine = false;
-    avance(dt);
+    const evenements = avance(dt, force);
     if (montre && jeu.monde.cam) dessine(dt);
     retard += dt;
     if (retard > 0.25) { surImage(retard); retard = 0; }
+    return evenements;
   }
 
   return {
@@ -139,6 +142,6 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
     },
     /** false : la boucle s'arrête, seul pas() fait avancer le jeu (essais automatiques). */
     get auto() { return auto; }, set auto(v) { auto = v; avant = performance.now(); },
-    pas(dt = 1 / 60, montre = true) { if (taille) remesure(); pas(dt, 0, montre); },
+    pas(dt = 1 / 60, montre = true, force = null) { if (taille) remesure(); return pas(dt, 0, montre, force); },
   };
 }

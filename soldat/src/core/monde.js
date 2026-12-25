@@ -93,7 +93,7 @@ export function exporteMonde(state) {
 
 const tireCache = (state, zone, sauf) => (state.rngButin || createRng(state.seed)).pick(ZONES[zone].caches.filter((c) => c.id !== sauf)).id;
 
-const PORTE_ENTREE = 10;            // m : assez loin de la porte pour que son arche, dans le dos de la caméra, ne bouche pas la vue
+const PORTE_ENTREE = 8.5;           // m : assez loin de la porte pour que son arche, dans le dos de la caméra, ne bouche pas la vue
 
 /** Emmène le personnage dans une autre zone. Il arrive par la porte de la zone d'où il vient, sinon au départ. */
 export function changeZone(state, id) {
@@ -168,7 +168,7 @@ function rafraichit(state) {
 function reveille(state) {
   for (const id in state.quetes.encours) QUETES[id].buts.forEach((b, i) => {
     if (b.type !== 'tuer' || b.n !== 1 || state.quetes.encours[id].compte[i]) return;
-    for (const w of state.mobs) if (w.mode === 'dead' && w.espece === b.espece && !w.renfort) w.deadT = Math.max(w.deadT, 1e6);
+    for (const w of state.mobs) if (w.mode === 'dead' && w.espece === b.espece && !w.renfort && (!b.unique || b.unique === w.nom)) w.deadT = Math.max(w.deadT, 1e6);
   });
 }
 
@@ -227,7 +227,8 @@ export function stepMonde(state, dt) {
 /** Ce qui vient d'arriver fait avancer les quêtes. À appeler pour chaque événement des règles (il ne réagit qu'à la mort des monstres). */
 export function surEvenementMonde(state, e) {
   if (e.type !== 'mob_mort') return;
-  avanceMort(state, e.espece || state.mobs.find((w) => w.id === e.id)?.espece);
+  const w = state.mobs.find((m) => m.id === e.id);
+  avanceMort(state, e.espece || w?.espece, e.nom || w?.nom);
 }
 
 // ───────────────────────── Le bouton d'action ─────────────────────────

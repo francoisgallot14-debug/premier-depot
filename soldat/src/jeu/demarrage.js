@@ -159,7 +159,8 @@ export async function demarre() {
     ui, options: jeu.options, autoQ, temps, sauve,
     /** false : la boucle s'arrête, seul step() fait avancer le jeu. */
     get auto() { return boucle.auto; }, set auto(v) { boucle.auto = v; },
-    step: (dt, image) => boucle.pas(dt, image),
+    step: (dt, image, ordres) => boucle.pas(dt, image, ordres),
+    change: () => change(jeu.state),
   };
 
   // ───────────────────────── Chargement ─────────────────────────

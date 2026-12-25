@@ -306,6 +306,12 @@ export const MODELES = {
     const petit = createRng(9 + v); champignon(m, 0.42, 0, 0.3, 0.42, 0.2, cha, petit, 8); champignon(m, -0.38, 0, 0.36, 0.28, 0.14, cha, petit, 7);
   } },
 
+  /** Le siège de quelqu'un d'assis : un billot de 0,45 m, un peu en arrière de ses pieds. */
+  billot: { variantes: 1, petit: true, ombre: [0.26, 0.4], fab(m, C) {
+    rondin(m, [0, -0.12, -0.2], [0, 0.44, -0.2], 0.27, (t, an) => mel(C.ecorceSombre, C.ecorceClaire, 0.3 + 0.3 * sin(an * 5 + t * 4)), { cotes: 10, r2: 0.25, bouts: null });
+    disque(m, [0, 0.441, -0.2], [0, 1, 0], 0.25, 10, C.bois); disque(m, [0, 0.446, -0.2], [0, 1, 0], 0.16, 9, C.boisCerne); disque(m, [0, 0.451, -0.2], [0, 1, 0], 0.08, 8, C.bois);
+  } },
+
   tronc_mort: { variantes: 2, petit: true, ombre: [0.34, 0.5], etire: 1.5, fab(m, C, v, rng) {
     const f = (t, an) => mel(mel(C.ecorceSombre, C.ecorceClaire, 0.35 + 0.35 * sin(an * 4 + t * 6)), C.mousse, 0.85 * doux(0.25, 0.85, -cos(an + 0.0) * 0.2 + sin(an) * 0.9 + 0.25 * sin(t * 13)));
     m.tube([[-1.7, 0.26, 0.05, 0.36], [-1.0, 0.27, 0, 0.35], [0.1, 0.28, -0.05, 0.32], [1.0, 0.26, 0.02, 0.29], [1.7, 0.24, 0.08, 0.27]], 10, { couleur: f, relief: (t, an) => 1 + 0.08 * sin(an * 4 + t * 3) + (t < 0.1 || t > 0.9 ? 0.05 * sin(an * 7) : 0), nature: 1, freqU: 2, freqV: 0.3 });
@@ -416,6 +422,8 @@ export function ponton(C, l, p, graine) {
 
 // ───────────────────────── Mise en place ─────────────────────────
 
+/** Ceux qui restent assis toute la journée (voir HABITUDES dans figurant.js) : il leur faut un siège. */
+const ASSIS = new Set(['brune', 'vaur']);
 /** Ces accessoires suivent la pente du sol ; les autres restent droits, posés sur leur point le plus bas. */
 const SUIT = new Set(['tente', 'feu_camp', 'palissade', 'mur_ruine', 'tombe', 'tronc_mort', 'os', 'etal', 'charrette', 'caisse', 'tonneau', 'pierre_levee']);
 const PAQUET = 24;                // un paquet de décor = tout ce qui tient dans un carré de 24 m = un appel de dessin
@@ -429,6 +437,7 @@ export function batir(map, T, C, { sol, nu, eau, eteint }) {
   const modeles = {}, cases = {}, lumieres = [], ombres = [], rng = createRng(map.seed * 7 + 9);
   const props = map.props.filter((p) => MODELES[p.type]).map((p, k) => ({ ...p, k }));
   for (const q of map.zone?.points || []) if (POINTS[q.id]) props.push({ type: POINTS[q.id], x: q.x, z: q.z, rot: Math.atan2(-q.x, -q.z), s: 1, k: 3, recule: 1.1 });
+  for (const p of map.zone?.pnj || []) if (ASSIS.has(p.id)) props.push({ type: 'billot', x: p.x, z: p.z, rot: p.yaw, s: 1, k: 0 });
   for (const p of map.pontons || []) props.push({ type: 'pont_bois', ponton: p, x: p.x, z: p.z, rot: p.rot, s: 1, k: 0 });
   for (const p of props) {
     const M = MODELES[p.type], v = M ? p.k % M.variantes : 0, cle = p.ponton ? `pont${Math.round(p.x * 9)}${Math.round(p.z * 9)}` : p.type + v;

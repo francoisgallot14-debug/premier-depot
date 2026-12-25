@@ -134,7 +134,7 @@ export function createCameraRig(camera, map, opts = {}) {
   /** Ce que la caméra ajoute d'elle-même au corps à corps, tant que le joueur n'a rien réglé. */
   const aide = () => (aLui ? 0 : duelUp * (1 - CAMERA.grand.angle * grand) * lerp(CAMERA.duelPaysage.angle, CAMERA.duelPortrait.angle, portraitness()) * RAD);
   /** De combien la tête de ce monstre dépasse la nôtre : 0 (un loup, un homme) à 1 (le Roi Vesse, la Vouivre). */
-  const hautDe = (w) => smooth(CAMERA.grand.de, CAMERA.grand.a, gabarit(w.espece).hauteur * (w.size || 1) + (w.haut || 0) * 0.5);
+  const hautDe = (w) => smooth(CAMERA.grand.de, CAMERA.grand.a, gabarit(w.espece).hauteur * (w.size || 1) + (w.haut || 0));
 
   /** Le joueur lève ou baisse le regard. L'aide en cours devient sa hauteur à lui : aucun saut à l'image. */
   function penche(d) {

@@ -12,6 +12,7 @@ export const VUE = {
   loin: 45,              // perdu dans la brume : ni dessiné, ni animé
   gens: 34,              // les gens des refuges, plus petits détails
   contour: 21, ombre: 16,
+  contours: 7, ombres: 6, // et seulement pour les premiers visibles : dans une mêlée de douze, on ne voit pas la différence
   detail: 10,            // tant de monstres au plus sont animés à chaque image
   moyen: 26,             // au-delà, une image sur trois
 };
@@ -21,9 +22,9 @@ function creeVue(mob) {
   const v = estBete(mob.espece) ? createBete(mob) : createEnnemi(mob), g = gabarit(mob.espece), k = mob.size || 1;
   return { id: mob.id, mob, v, group: v.group, d: 0, retard: 0, ombre: null, contour: null, haut: v.hauteur || g.hauteur * k, large: v.rayon || g.rayon * k };
 }
-/** Ombre et contour : seulement quand ils changent. */
-function habille(vue, v) {
-  const ombre = vue.d < VUE.ombre, contour = vue.d < VUE.contour;
+/** Ombre et contour : seulement quand ils changent. n : combien d'autres, plus proches, sont déjà à l'écran (celui qui l'a le garde un rang de plus). */
+function habille(vue, v, n = 0) {
+  const ombre = vue.d < VUE.ombre && n < VUE.ombres + (vue.ombre ? 1 : 0), contour = vue.d < VUE.contour && n < VUE.contours + (vue.contour ? 1 : 0);
   if (vue.ombre !== ombre) { vue.ombre = ombre; if (v.setOmbre) v.setOmbre(ombre); else v.corps.mesh.castShadow = ombre; }
   if (vue.contour !== contour) { vue.contour = contour; if (v.setContour) v.setContour(contour); else v.corps.contour.visible = contour; }
 }
@@ -111,7 +112,7 @@ export function createVivants(scene) {
         const r = Math.max(v.haut, v.large * 2), vu = dansLeChamp(m.x, map.height(m.x, m.z) + (m.haut || 0) + v.haut * 0.5, m.z, r + 0.6);
         v.group.visible = vu;
         if (vu && v.d < 20 && m.mode !== 'dead') pres = true;
-        habille(v, v.v);
+        habille(v, v.v, m.id === h.targetId ? 0 : vus);
         const chaque = vu ? (vus++ < VUE.detail || m.id === h.targetId ? 1 : v.d < VUE.moyen ? 2 : 3) : 3;
         if (chaque > 1 && (image + m.id) % chaque) continue;
         v.v.update(Math.min(0.1, v.retard), m, state);

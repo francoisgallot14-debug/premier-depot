@@ -104,6 +104,8 @@ export const ZONES = {
       { x: 50, z: 55, r: 6.5, n: 1, espece: 'loup', niveaux: [5, 5], rang: 'elite', nom: 'La Borgne' },
       { x: -72, z: -6, r: 6, n: 3, espece: 'loup', niveaux: [4, 4] },
       { x: -66, z: -39, r: 7, n: 1, espece: 'croc_gris', niveaux: [5, 5], rang: 'chef' },
+      // la première bête qui porte un nom, à mi-chemin de rien
+      { x: 40, z: 35, r: 5.5, n: 1, espece: 'renard', niveaux: [3, 3], rang: 'elite', nom: 'Quatre-Heures' },
     ],
     largeurSentier: 1.5,
     sentiers: [
@@ -155,6 +157,9 @@ export const ZONES = {
       { id: 'borne_nord', nom: 'Borne moussue', action: 'Lire à voix haute', x: -13.8, z: -37.5 },
       { id: 'borne_est', nom: 'Borne fendue', action: 'Lire à voix haute', x: 43, z: 13.8 },
       { id: 'borne_ouest', nom: 'Borne au ruban', action: 'Lire à voix haute', x: -55.6, z: 5.6 },
+      { id: 'terrier', nom: 'Un tronc creux', action: 'Examiner', x: 42.4, z: 38.6 },
+      { id: 'empreintes', nom: 'Des empreintes', action: 'Examiner', x: 36.4, z: 60.6 },
+      { id: 'registre', nom: 'Le registre des gardiens', action: 'Lire', x: -12.6, z: -50 },
     ],
     // Les objets de quête à ramasser. Ils ne sont là que pendant la quête (sauf les pages, voir PAGES dans dialogues.js).
     objets: [
@@ -162,10 +167,14 @@ export const ZONES = {
       { objet: 'buche', x: -3.6, z: -10.6 }, { objet: 'buche', x: -12.8, z: 1.4 }, { objet: 'buche', x: 2.6, z: 13.4 },
       { objet: 'lanterne_adele', x: -70.6, z: 19.4 },
       { objet: 'page_1', x: -3.4, z: -48.2 }, { objet: 'page_2', x: 71.6, z: -23.6 },
+      // l'ail des ours pousse au pied des vieux chênes (voir arbresPoses)
+      { objet: 'herbe_ours', x: -18.2, z: -12.6 }, { objet: 'herbe_ours', x: 33, z: 24 }, { objet: 'herbe_ours', x: -55.6, z: 30.2 }, { objet: 'herbe_ours', x: 22.2, z: -60 }, { objet: 'herbe_ours', x: -34.4, z: -47.2 },
+      { objet: 'lettre_renart', x: -2.1, z: 73.5 },          // dans le dos de la statue
     ],
     coffres: [
       { id: 'foret_1', x: 9.4, z: -36.6 }, { id: 'foret_2', x: -38.6, z: 24.6 }, { id: 'foret_3', x: 71.8, z: 3.6 },
       { id: 'foret_4', x: 35.4, z: 48.6 }, { id: 'foret_5', x: -47, z: -34 },
+      { id: 'foret_6', x: -44, z: -62.5 }, { id: 'foret_7', x: 46, z: -64 },          // loin de tout sentier
     ],
     caches: [
       { id: 'foret_derriere_tour', x: -9.5, z: -64 },        // dans le dos de la Veilleuse
@@ -205,7 +214,9 @@ export const ZONES = {
       ...arc('palissade', 67, -21, 14.6, 1.1, 2.5, 8), ...arc('palissade', 67, -21, 14.6, -1.5, -0.95, 3), ...arc('palissade', 67, -21, 14.6, -2.95, -2.3, 4),
       // ───── Les Pierres sourdes
       ...arc('pierre_levee', 50, 55, 7.6, 0.3, 2.3, 5, 1.1), ...arc('pierre_levee', 50, 55, 7.6, 3.6, 5.2, 4, 1),
-      pose('pierre_levee', 50.6, 56.4, 0.7, 0.45), pose('os', 47, 57), pose('os', 53, 53.4, 1),
+      pose('pierre_levee', 50.6, 56.4, 0.7, 0.45), pose('os', 47, 57), pose('os', 53, 53.4, 1), pose('os', 37.4, 61.8, 0.4, 0.8),
+      // ───── Le terrier de Quatre-Heures, et le registre au pied de la tour
+      pose('tronc_mort', 43.4, 40, -0.6, 0.9), pose('os', 38.4, 38.6, 1.2, 0.7), pose('caisse', -13.6, -51.2, 0.5, 0.9),
       // ───── La tanière
       pose('os', -64, -36.4), pose('os', -69.6, -41, 1.2, 1.3), pose('os', -66.4, -43.6, 2.1), pose('os', -62.2, -41.8, 0.6),
       pose('cage', -70.6, -35.8, 0.8, 0.9), pose('tronc_mort', -59.8, -44.6, 0.9),
@@ -260,6 +271,7 @@ export const ZONES = {
       { x: 31, z: 58, r: 6, n: 2, espece: 'champignon', niveaux: [8, 8] },
       { x: 74, z: -10, r: 5, n: 1, espece: 'noye', niveaux: [9, 9], rang: 'elite', nom: 'Le Sonneur' },
       { x: 3, z: 69, r: 7, n: 1, espece: 'roi_vesse', niveaux: [10, 10], rang: 'chef' },
+      { x: -71, z: 5, r: 5, n: 1, espece: 'grenouille', niveaux: [7, 7], rang: 'elite', nom: 'Grande-Gueule' },      // derrière l'Arbre aux rubans, là où aucun sentier ne va
     ],
     largeurSentier: 1.4,
     sentiers: [
@@ -316,6 +328,7 @@ export const ZONES = {
     points: [
       { id: 'cloche', nom: 'La cloche des Partis', action: 'Sonner', x: -66.4, z: -33 },
       { id: 'branche_rouge', nom: 'La branche basse', action: 'Nouer le ruban', x: -43.4, z: -3 },
+      { id: 'coque_adele', nom: 'La coque de L’Adèle', action: 'Écouter', x: 57.2, z: 52.6 },
     ],
     objets: [
       { objet: 'page_3', x: 40.6, z: -53.4 }, { objet: 'page_4', x: 6.6, z: -14.6 }, { objet: 'page_5', x: -56.4, z: -33.4 },
@@ -323,10 +336,12 @@ export const ZONES = {
       { objet: 'clochette', x: 12.4, z: -40.6 }, { objet: 'clochette', x: -10.6, z: -36 }, { objet: 'clochette', x: 31, z: -40 },
       { objet: 'clochette', x: 9.6, z: -15.4 }, { objet: 'clochette', x: 30.4, z: -26 }, { objet: 'clochette', x: -14.4, z: -13.4 },
       { objet: 'clochette', x: 46, z: -39.4 }, { objet: 'clochette', x: -32.4, z: -36.6 }, { objet: 'clochette', x: 20.6, z: -9.4 },
+      { objet: 'jarre_josse', x: -24, z: 28.9 },             // le seul îlot qui a un saule
     ],
     coffres: [
       { id: 'marais_1', x: 32.4, z: -60 }, { id: 'marais_2', x: -26.6, z: 27.6 }, { id: 'marais_3', x: -70.6, z: 1 },
       { id: 'marais_4', x: 63.6, z: 41 }, { id: 'marais_5', x: -38, z: 62.4 },
+      { id: 'marais_6', x: 74, z: -41 }, { id: 'marais_7', x: -57, z: -49 },          // entre deux mares, à l'écart
     ],
     caches: [
       { id: 'marais_ilot_nord', x: -20.4, z: -25.6 },        // un îlot au milieu de l'eau
@@ -491,15 +506,21 @@ export const ZONES = {
       { id: 'lanterne_2', nom: 'La lanterne de l’Arche', action: 'Allumer', x: -4.6, z: -3.4 },
       { id: 'lanterne_3', nom: 'La lanterne du Tournant', action: 'Allumer', x: 14.6, z: -2.8 },
       { id: 'lanterne_4', nom: 'La lanterne du Fort', action: 'Allumer', x: 27.4, z: -22 },
+      { id: 'tombe_premiere', nom: 'Une tombe à l’écart', action: 'Lire', x: -6.6, z: -58.2 },
+      { id: 'gite_combe', nom: 'Une caisse pleine de bottes', action: 'Examiner', x: -32.6, z: -70.8 },
     ],
     objets: [
       { objet: 'meule', x: -25.4, z: 53 }, { objet: 'meule', x: -14, z: 61.4 }, { objet: 'meule', x: 1, z: 66 }, { objet: 'meule', x: 9.4, z: 56.4 }, { objet: 'meule', x: -28.4, z: 57.6 },
       { objet: 'braise_nid', x: 60.6, z: 46.4 },
       { objet: 'page_8', x: -11, z: -56 }, { objet: 'page_9', x: 53.4, z: -35.4 },
+      // la fleur de givre pousse au pied des cristaux
+      { objet: 'fleur_givre', x: -15.2, z: -5.6 }, { objet: 'fleur_givre', x: -23, z: -52.4 }, { objet: 'fleur_givre', x: -49.2, z: 46.2 }, { objet: 'fleur_givre', x: -30.4, z: 62.8 }, { objet: 'fleur_givre', x: -12, z: 67.6 }, { objet: 'fleur_givre', x: 33.4, z: -56.4 },
+      { objet: 'lettre_lise', x: -6.6, z: 28.4 },            // entre les deux pierres du Pas du Chamois
     ],
     coffres: [
       { id: 'cols_1', x: -36.4, z: 17.6 }, { id: 'cols_2', x: -19.4, z: -28 }, { id: 'cols_3', x: 3.4, z: 78.6 },
       { id: 'cols_4', x: 9, z: -76 }, { id: 'cols_5', x: 66.4, z: 15.4 },
+      { id: 'cols_6', x: -50.5, z: -52 }, { id: 'cols_7', x: -11, z: 44 },            // sur les coulées
     ],
     caches: [
       { id: 'cols_combe', x: -39.6, z: -72 },                // au fond de la Combe oubliée
@@ -526,11 +547,12 @@ export const ZONES = {
       // ───── Les tombes du premier Guet
       ...ligne('tombe', -20.4, -53.4, -8.8, -56.4, 6, 0.25), ...ligne('tombe', -21, -57.4, -14.6, -59.4, 3, 0.25), pose('statue', -14.8, -56.2, 0.2, 1.2),
       pose('banniere', -19, -51.4, 0.4), pose('banniere', -10.4, -52.4, 0.2), pose('cristal', -24.6, -53.4), pose('feu_camp', -57.4, -22.2, 0, 0.8), pose('feu_camp', -36.4, -47.4, 0, 0.8), pose('tente', -39.6, -48.6, 0.8, 0.8), pose('feu_camp', -26, -38.4, 0, 0.8),
+      pose('tombe', -6, -59.6, E, 0.9),                                                     // les autres regardent la vallée ; celle-ci, le soleil levant
       // ───── La veille morte, au nord
       pose('tente', 6, -62.4, 0.2), pose('tente', 12, -61.6, -0.3), pose('feu_camp', 9.4, -59), pose('banniere', 2.6, -59.6, 0.5), pose('caisse', 16.6, -59.4, 0.6),
       pose('cristal', 34.6, -57.4, 0, 1.1), pose('cristal', 29, -57, 0.6, 0.8), pose('colonne_brisee', 38.4, -50.6), pose('colonne_brisee', 26.6, -49.4, 0.7),
       // ───── La Combe oubliée
-      pose('os', -33, -66), pose('os', -37, -65.4, 1, 1.2), pose('cristal', -41.6, -66.8, 0, 1.3), pose('cristal', -30.4, -73.4, 0.4), pose('tronc_mort', -43, -60, 1.2),
+      pose('os', -33, -66), pose('os', -37, -65.4, 1, 1.2), pose('cristal', -41.6, -66.8, 0, 1.3), pose('cristal', -30.4, -73.4, 0.4), pose('tronc_mort', -43, -60, 1.2), pose('caisse', -31.4, -71.8, 0.5), pose('caisse', -33.8, -72.4, 1.3, 0.8),
       // ───── Le Lac dormant et ses yétis
       pose('barque', -29.4, 60.2, 2.6), pose('cristal', -13, 69, 0.4, 1.1), pose('cristal', -31.4, 64.4, 1, 0.9), pose('tronc_mort', -14, 53.6, 0.3), pose('os', -18, 57), pose('os', 3, 63.4, 0.7), pose('cage', 8.6, 65, 0.4),
       pose('cristal', -50.4, 47.4, 0.3, 0.8), pose('tombe', -9.4, 34.6, 0.5, 0.8), pose('pierre_levee', -9.6, 29.4, 0.5, 0.8), pose('pierre_levee', -3.4, 27.4, 1.3, 0.75),
