@@ -24,7 +24,7 @@ import { OBJETS } from '../../core/objets.js';
 import { litBanque, reflet } from './lecture.js';
 import { creeMatiere, RANGEES, MATIERES } from './matiere.js';
 import { TISSU, mesureJambes } from './tissus.js';
-import { assemble, squelette, place } from './corps.js';
+import { assemble, silhouette, squelette, place } from './corps.js';
 import { tenue, TOILE } from './garde-robe.js';
 import { coiffure, barbe } from './poils.js';
 import { placeObjet, prepareMain } from './prises.js';
@@ -110,7 +110,9 @@ export function createHumain({ perso, equipement = null, niveauDetail = 'heros' 
   const S = squelette(banque), M = creeMatiere(banque.images, banque.force, ...(niveauDetail === 'heros' ? [0.0055, 0.006] : [0.0065, 0.016])), group = new THREE.Group(), mesh = new THREE.SkinnedMesh(new THREE.BufferGeometry(), M.corps), contour = new THREE.SkinnedMesh(mesh.geometry, M.contour);
   group.name = 'humain'; mesh.castShadow = mesh.receiveShadow = true; group.add(S.racine, mesh, contour); const borne = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.4); mesh.boundingSphere = contour.boundingSphere = borne;
   const identite = new THREE.Matrix4(); mesh.bind(S.skeleton, identite); contour.bind(S.skeleton, identite);
-  const mains = { l: null, r: null }, p = new THREE.Vector3(), q = new THREE.Quaternion(); let garde = {};
+  const mains = { l: null, r: null }, p = new THREE.Vector3(), q = new THREE.Quaternion(); let garde = {}, parts = null;
+  // l'ombre se contente d'une silhouette : elle est rangée au bout des mêmes triangles
+  mesh.onBeforeShadow = () => mesh.geometry.setDrawRange(parts.plein, parts.ombre); mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, parts.plein);
   const corps = {
     group, mesh, contour, os: S.os, repos: S.repos, skeleton: S.skeleton, M: {}, genre: null, perso: null, equipement: null, triangles: 0, arme: null, bouclier: null, materiaux: M,
     /** Remet tous les os au repos (bras en croix). */
@@ -126,7 +128,7 @@ export function createHumain({ perso, equipement = null, niveauDetail = 'heros' 
       if (corps.arme?.famille === 'arc') { const k = piece(P.genre, 'cousu/carquois'); if (k) L.push({ p: k, rangee: RANGEES.bouclier, leger }); L.push({ p: piece(P.genre, 'fleche'), rangee: RANGEES.bouclier, leger, objet: true, os: numero('fleche') }); rangee(M, RANGEES.bouclier, ['cuir #6a452a', 'etoffe #e9dcc0', 'cuir #4d3220', 'metal #c99a4a']); }
       mains.l = prepareMain(S, 'l', tenu.l); mains.r = prepareMain(S, 'r', tenu.r);
       // la géométrie neuve remplace l'ancienne
-      const G = assemble(banque, P.genre, P, L); poseObjets(G, L, S); mesureJambes(M.tissu, G, R, banque.os.map((o) => o[0]), [RANGEES.jambes, RANGEES.pieds, RANGEES.bas], corps.robe); G.boundingSphere = borne; mesh.geometry.dispose(); mesh.geometry = contour.geometry = G; corps.triangles = G.index.count / 3; if (!S.skeleton.boneTexture) S.skeleton.computeBoneTexture(); mesh.bind(S.skeleton, identite); contour.bind(S.skeleton, identite);
+      const G = assemble(banque, P.genre, P, L); poseObjets(G, L, S); mesureJambes(M.tissu, G, R, banque.os.map((o) => o[0]), [RANGEES.jambes, RANGEES.pieds, RANGEES.bas], corps.robe); G.boundingSphere = borne; parts = silhouette(G, banque.os); mesh.geometry.dispose(); mesh.geometry = contour.geometry = G; corps.triangles = parts.plein / 3; corps.trianglesOmbre = parts.ombre / 3; if (!S.skeleton.boneTexture) S.skeleton.computeBoneTexture(); mesh.bind(S.skeleton, identite); contour.bind(S.skeleton, identite);
       const long = (a, b) => R[a].p.distanceTo(R[b].p); garde = {};
       Object.assign(corps.M, { taille: P.genre === 'homme' ? 1.81 : 1.767, tete: R.Head.p.y, yeux: banque.corps[P.genre].oeil.niveau, epaule: R.upperarm_l.p.x, bras: long('upperarm_l', 'lowerarm_l'), avantBras: long('lowerarm_l', 'hand_l'), main: long('hand_l', 'middle_01_l'), hanche: R.thigh_l.p.x, hautHanche: R.thigh_l.p.y, cuisse: long('thigh_l', 'calf_l'), jambe: long('calf_l', 'foot_l'), cheville: R.foot_l.p.y, pied: long('foot_l', 'ball_l'), bassin: R.pelvis.p.y, cou: R.neck_01.p.y, paupiere: 0.62 });
       return corps;

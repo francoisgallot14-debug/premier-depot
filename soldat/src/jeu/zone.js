@@ -32,7 +32,8 @@ export function createMonde(stage, { heros, overlay, qualite, souffle, camera = 
   const { scene } = stage, vivants = createVivants(scene, heros), marqueurs = createMarqueurs(scene), braises = createBraises(scene);
   let decor = null, bleme = null, fx = null, butins = null, cam = null, lent = 0, ouverte = null;    // les effets, eux, servent à toutes les zones
   const refs = { hero: heros, gens: vivants.gens }, genres = new Map();      // genres : la flamme de chacun (voir marqueur)
-  let enParole = null;            // la dernière personne à qui le joueur s'est adressé
+  const cadre = { tete: 0, haut: 1, gauche: 1, gens: [] };      // ce que la caméra doit savoir d'une conversation (voir parle dans camera.js)
+  let enParole = null, vuDe = null;            // la dernière personne à qui le joueur s'est adressé ; celle qu'on cadre en ce moment
 
   function ferme() {
     if (cam) camera = cam.reglages;
@@ -50,6 +51,8 @@ export function createMonde(stage, { heros, overlay, qualite, souffle, camera = 
     const temps = {}; let t = performance.now();
     const note = async (nom) => { temps[nom] = Math.round(performance.now() - t); await souffle(); t = performance.now(); };
     ferme();
+    stage.occupe = t;                        // jusqu'à la prochaine image du jeu (boucle.js) : les vignettes attendent
+    stage.prepare();                         // le ciel, le héros : la carte graphique travaille déjà pendant qu'on bâtit
     decor = createDecor(state.map, { quality: qualite, stage });
     scene.add(decor.group);
     decor.setCamp(state, false);
@@ -57,8 +60,10 @@ export function createMonde(stage, { heros, overlay, qualite, souffle, camera = 
     decor.setVeilleuse(state.veilleuses.includes(state.zone), false);
     for (const p of ZONES[state.zone].points) if (p.action === 'Allumer' && estAllume(state, p.id)) decor.setFeu(p.x, p.z, true, false);
     portes(state);
+    stage.prepare(decor.group);
     await note('decor');
     vivants.prepare(state);
+    stage.prepare();
     await note('especes');
     vivants.synchronise(state);
     await note('monstres');
@@ -105,10 +110,17 @@ export function createMonde(stage, { heros, overlay, qualite, souffle, camera = 
       vivants.onEvent(e, state);
       fx.onEvent(e, state, refs);
     },
-    /** dt : temps du jeu ; dtCam : temps réel (la caméra ne ralentit pas avec le coup qui tue) ; enDialogue : une conversation est ouverte. Rend true si un ennemi est en vue. */
-    update(dt, dtCam, state, enDialogue = false) {
-      const autre = enDialogue ? vivants.parleA(enParole) : vivants.parleA(null);
-      cam.parle(autre, state.hero);
+    /**
+     * dt : temps du jeu ; dtCam : temps réel (la caméra ne ralentit pas avec le coup qui tue). Rend true si un ennemi est en vue.
+     * libre : une conversation est ouverte ; { haut, gauche } : la part de l'image que son panneau laisse voir au-dessus et à gauche de lui (0 à 1). null : pas de conversation.
+     */
+    update(dt, dtCam, state, libre = null) {
+      const enDialogue = libre !== null, autre = vivants.parleA(enDialogue ? enParole : null);
+      if (autre) {
+        if (autre !== vuDe) cadre.tete = vivants.visage(autre, state.map);        // une fois : la caméra ne suit pas ses hochements de tête
+        cadre.haut = libre.haut; cadre.gauche = libre.gauche; cadre.gens = state.pnj; cam.parle(autre, state.hero, cadre);
+      } else cam.parle(null, state.hero);
+      vuDe = autre;
       const vu = vivants.update(dt, state, stage.camera);
       butins.update(dt, state);
       decor.synchroniser(state.coffres, state.objetsSol);

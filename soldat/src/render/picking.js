@@ -1,7 +1,8 @@
 // Toucher quelqu'un, ennemi ou ami : qui est sous le doigt ? Tout se calcule en pixels, avec une marge large.
-// La place que prend chaque espèce vient de betes/especes.js (rayon, hauteur).
+// La place que prend chaque espèce vient de betes/especes.js (rayon, hauteur). Les relais du Guet se touchent aussi (pickRelais).
 import { Vector3 } from 'three';
 import { gabarit } from './betes/especes.js';
+import { CROC } from './decor/ouvrages.js';
 
 const MARGE_PX = 58;       // un doigt vise mal, surtout quand l'image tourne : on accepte jusqu'à 58 px à côté
 const MARGE_GENS = 42;      // les gens ne bougent pas : on les vise mieux, et ils ne prennent pas le doigt destiné au décor
@@ -60,6 +61,19 @@ export function pickQui(state, camera, xPx, yPx, wPx, hPx, choisi = null, gens =
   }
   const qui = best === choisi && autre != null ? autre : best;
   return typeof qui === 'string' && menace != null ? menace : qui;
+}
+/**
+ * Le relais sous le doigt (son identifiant), ou null. À n'appeler que s'il n'y a personne : la sentinelle postée à côté passe avant son poteau.
+ * relais : ceux de la zone, { id, x, z, yaw }.
+ */
+export function pickRelais(state, relais, camera, xPx, yPx, wPx, hPx) {
+  const inv = camera.matrixWorldInverse.copy(camera.matrixWorld).invert(), focal = (hPx / 2) * camera.projectionMatrix.elements[5];
+  let best = null, score = Infinity;
+  for (const r of relais || []) {
+    const x = r.x + Math.cos(r.yaw) * CROC[0] / 2, z = r.z - Math.sin(r.yaw) * CROC[0] / 2, v = vise(state, camera, inv, focal, x, z, 0, 0.4, 1.6, MARGE_GENS, xPx, yPx, wPx, hPx);      // entre le poteau et la lanterne qui pend à côté
+    if (v && v.score < score) { score = v.score; best = r.id; }
+  }
+  return best;
 }
 /** Seulement les monstres : le numéro de celui qui est sous le doigt, ou null. */
 export const pickWolf = (state, camera, xPx, yPx, wPx, hPx, cible = null) => pickQui(state, camera, xPx, yPx, wPx, hPx, cible, false);

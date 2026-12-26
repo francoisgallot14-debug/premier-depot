@@ -27,7 +27,7 @@ const devant = (s, p, type) => { va(s, p, 0.02); const i = interactionProche(s);
 const pres = (s, p) => { const n = navDe(s.map), c = n.pres(p.x, p.z, 5); return { x: n.x(c), z: n.z(c) }; };
 
 /** À quelle distance d'une personne il faut pouvoir se tenir : tout près, ou de l'autre côté des barreaux de sa cage. */
-const aPortee = (z, p) => (z.accessoires.some((a) => a.type === 'cage' && loin(a, p) < 0.5) ? MONDE.portee.pnj - 0.4 : 1.2);
+const aPortee = (z, p) => ([...z.accessoires, ...(z.evolutions || []).flatMap((e) => e.props || [])].some((a) => a.type === 'cage' && loin(a, p) < 0.5) ? MONDE.portee.pnj - 0.4 : 1.2);
 
 describe('les trois zones', () => {
   test('se dessinent vite, toujours pareil pour la même graine', () => {

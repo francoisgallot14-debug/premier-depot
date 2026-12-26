@@ -5,6 +5,9 @@ import { bloc, rondin, disque, surface, tour, caillou, plan } from './menuiserie
 
 const NOIR = [0.012, 0.010, 0.012], CUIR = teinte(0x7a4430), ACIER = teinte(0xaab4c0), PALE = teinte(0xa9e4ff);
 
+/** Le crochet d'un relais : où pend sa lanterne, sur le côté du poteau et à quelle hauteur (m). Le reste du dessin et les étincelles s'y règlent. */
+export const CROC = [0.44, 1.42];
+
 /** Petite flamme du Guet (embleme), à plat dans le plan xy, vue des deux côtés. */
 export function embleme(m, x, y, z, h, col, sway = 0) {
   const p = [[0, 0.5], [0.13, 0.28], [0.30, 0.02], [0.24, -0.30], [0, -0.45], [-0.24, -0.30], [-0.27, 0.0], [-0.10, 0.12]];
@@ -14,11 +17,11 @@ export function embleme(m, x, y, z, h, col, sway = 0) {
   }
 }
 
-/** Lanterne suspendue : cage de fer et verre chaud. y : hauteur de l'anneau. */
-export function petiteLanterne(m, C, x, y, z, k = 1) {
+/** Lanterne suspendue : cage de fer et verre chaud. y : hauteur de l'anneau. vif : éclat du verre. */
+export function petiteLanterne(m, C, x, y, z, k = 1, vif = 1) {
   rondin(m, [x, y - 0.10 * k, z], [x, y, z], 0.012 * k, C.fer, { cotes: 4, nature: 4 });
   tour(m, x, z, [[0.13 * k, y - 0.17 * k, C.fer], [0.02 * k, y - 0.07 * k, fois(C.fer, 1.3)]], 6, { plat: true });
-  tour(m, x, z, [[0.075 * k, y - 0.40 * k, C.feu], [0.09 * k, y - 0.30 * k, C.lueur], [0.075 * k, y - 0.17 * k, C.lueur]], 6, { plat: true, nature: 5 });
+  tour(m, x, z, [[0.075 * k, y - 0.40 * k, C.feu], [0.09 * k, y - 0.30 * k, fois(C.lueur, vif)], [0.075 * k, y - 0.17 * k, fois(C.lueur, vif)]], 6, { plat: true, nature: 5 });
   tour(m, x, z, [[0.06 * k, y - 0.46 * k, C.fer], [0.11 * k, y - 0.44 * k, C.fer], [0.09 * k, y - 0.39 * k, C.fer]], 6, { plat: true });
   for (let q = 0; q < 3; q++) { const a = q * 2.094; rondin(m, [x + cos(a) * 0.095 * k, y - 0.41 * k, z + sin(a) * 0.095 * k], [x + cos(a) * 0.095 * k, y - 0.17 * k, z + sin(a) * 0.095 * k], 0.010 * k, C.fer, { cotes: 3, nature: 4 }); }
 }
@@ -270,15 +273,15 @@ export const OUVRAGES = {
     }
   } },
 
-  relais: { variantes: 1, ombre: [0.12, 1.2], fab(m, C, v, rng) {         // un vieux poteau penché, un crochet vide
+  relais: { variantes: 1, ombre: [0.14, 1.2], fab(m, C, v, rng) {         // un vieux poteau penché, un crochet vide
     for (let k = 0; k < 5; k++) { const a = k * 1.26; caillou(m, [cos(a) * 0.2, 0.03, sin(a) * 0.2], [0.16, 0.13, 0.15], C.pierre, rng, { detail: 0, clair: C.pierreClaire }); }
-    m.tube([[0.03, -0.15, 0, 0.1], [0, 0.55, 0.01, 0.088], [-0.03, 1.22, 0, 0.082], [-0.035, 1.36, 0, 0.03]], 7, { couleur: (t, an) => mel(fois(C.planche, 0.86 + 0.2 * sin(an * 2 + t * 3)), C.mousse, t < 0.45 ? 0.45 : 0.08) });
-    m.tube([[-0.06, 1.02, 0, 0.02], [0.12, 1.20, 0, 0.022], [0.32, 1.24, 0, 0.018], [0.38, 1.17, 0, 0.014]], 5, { couleur: () => C.fer, nature: 4 });
-    for (const y of [0.42, 0.98]) tour(m, y > 0.9 ? -0.022 : 0.005, 0.0, [[0.09, y - 0.035, C.fer], [0.103, y, fois(C.fer, 1.3)], [0.09, y + 0.035, C.fer]], 7);
-    bloc(m, [-0.03, 0.72, 0.09], [0.26, 0.2, 0.03], C.bois, { b: 0.008, r: [0, 0, 0.05] }); embleme(m, -0.03, 0.72, 0.112, 0.15, C.guet);
+    m.tube([[0.04, -0.15, 0, 0.115], [0.01, 0.6, 0.01, 0.1], [-0.03, 1.44, 0, 0.092], [-0.035, 1.59, 0, 0.034]], 7, { couleur: (t, an) => mel(fois(C.planche, 0.92 + 0.2 * sin(an * 2 + t * 3)), C.mousse, t < 0.45 ? 0.4 : 0.05) });
+    m.tube([[-0.07, 1.20, 0, 0.026], [0.14, 1.42, 0, 0.028], [CROC[0] - 0.04, 1.48, 0, 0.024], [CROC[0] + 0.05, 1.41, 0, 0.018]], 5, { couleur: () => C.fer, nature: 4 });
+    for (const [y, x] of [[0.42, 0.018], [1.16, -0.02]]) tour(m, x, 0.0, [[0.103, y - 0.04, C.fer], [0.118, y, fois(C.fer, 1.3)], [0.103, y + 0.04, C.fer]], 7);
+    bloc(m, [-0.01, 0.8, 0.105], [0.3, 0.23, 0.03], C.bois, { b: 0.008, r: [0, 0, 0.05] }); embleme(m, -0.01, 0.8, 0.127, 0.17, C.guet);
   } },
-  /** La lanterne qu'on y accroche. Son feu porte loin : on doit la voir de l'autre bout du sentier. */
-  relais_lanterne: { variantes: 1, eclot: [0.33, 0.95, 0], lumieres: [['relais', 0.33, 0.78, 0, 1], ['flaque', 0.33, 0.14, 0, 1]], fab(m, C) { petiteLanterne(m, C, 0.33, 1.2, 0, 1.55); } },
+  /** La lanterne qu'on y accroche : assez grosse pour qu'on la reconnaisse vue du ciel, et sa lueur est par terre, autour du poteau. */
+  relais_lanterne: { variantes: 1, eclot: [CROC[0], 1.0, 0], lumieres: [['relais', CROC[0], CROC[1] - 0.56, 0, 1], ['flaque', CROC[0], 0.06, 0, 1]], fab(m, C) { petiteLanterne(m, C, CROC[0], CROC[1], 0, 1.9, 0.86); } },
 };
 
 /** Le chemin de ronde, le même derrière le bois et la pierre : des planches claires sur des consoles. Vu de haut, c'est lui qui dessine l'enceinte. */

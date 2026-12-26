@@ -247,7 +247,6 @@ export function goHome(state, w) {
   for (const o of state.mobs) if (o.maitre === w.id && (o.mode === 'chase' || o.mode === 'alert')) goHome(state, o);
 }
 
-
 const CHEZ_LUI = { x: 0, z: 0 };                               // réutilisé : rien à créer à chaque image
 /** Il reprend sa vie. Guéri, un chef redevient ce qu'il était au début du combat. */
 function soigne(w, f, dt) {

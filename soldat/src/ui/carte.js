@@ -182,17 +182,17 @@ function peintNuage({ ronds, boucles }, l) {
   g.globalCompositeOperation = 'destination-in'; g.fillStyle = pied; g.fillRect(0, 0, 64, 64);
   return c;
 }
-/** Pose le voile sur la carte : la peinture, une mer de nuages plus serrée au fond qu'au bord, et son nom là où elle est la plus large. */
-function dessineBrume(g, brume, { X, Y, k, t, rayon }) {
+/** Pose le voile sur la carte : la peinture, une mer de nuages plus serrée au fond qu'au bord, et son nom là où elle est la plus large (dans l'image). Rend la place que prend ce nom, ou null. */
+function dessineBrume(g, brume, { X, Y, k, t, rayon, marge }) {
   const h = des(907), l = 2 * PAYS * k, poses = [], plus = g.getTransform().a;
   g.save();
   g.imageSmoothingQuality = 'high';
   g.drawImage(peintBrume(brume, rayon), X(-PAYS), Y(-PAYS), l, l);
   let large = 0, ou = null;                      // où écrire son nom : il faut de la place à gauche et à droite aussi
-  const cote = (50 * t) / k, vide = (x, z) => Math.min(brume.dist(x, z), rayon + 9 - Math.hypot(x, z));
+  const cote = (50 * t) / k, vide = (x, z) => Math.min(brume.dist(x, z), rayon + 9 - Math.hypot(x, z), marge(x, z) + 3);
   for (let z = -rayon - 4, rang = 0; z <= rayon + 4; z += 7.4, rang++) for (let x = -rayon - 6 + (rang % 2) * 6; x <= rayon + 6; x += 12) {
     const px = x + (h() - 0.5) * 6, pz = z + (h() - 0.5) * 4, a = h(), b = h(), d = brume.dist(px, pz), bord = rayon - Math.hypot(px, pz);
-    if (bord > -2 && d > 1.6) poses.push([px, pz, Math.min(1, 0.45 + d / 16), d < 5 ? 14 + a * 6 : 16 + a * a * 15, b]);
+    if (bord > -2 && d > 1.6 && marge(px, pz) > -20) poses.push([px, pz, Math.min(1, 0.45 + d / 16), d < 5 ? 14 + a * 6 : 16 + a * a * 15, b]);
     const v = Math.min(vide(x, z), vide(x - cote, z) + 5, vide(x + cote, z) + 5);
     if (v > large) { large = v; ou = [x, z]; }
   }
@@ -210,8 +210,11 @@ function dessineBrume(g, brume, { X, Y, k, t, rayon }) {
     g.save(); g.translate(x, y); g.scale(66 * t, 25 * t); g.fillStyle = fond; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
     g.font = `italic 700 ${(25 * t).toFixed(1)}px Grenze, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = `${(1.6 * t).toFixed(1)}px`;
     g.fillStyle = '#4a6170'; g.fillText('La Blême', x, y);
+    g.restore();
+    return [x - 52 * t, y - 14 * t, x + 52 * t, y + 14 * t];
   }
   g.restore();
+  return null;
 }
 
 /** Coupe un nom trop long en deux lignes, au milieu. */
@@ -253,14 +256,29 @@ export function lieuxDits(R, state, zone) {
   return dits;
 }
 
-/** De quoi placer un point du monde sur l'image. k : pixels par mètre ; t : l'échelle des dessins. */
-function placeDe(W, H, zone) {
-  const k = Math.min(W, H) / 2 / (zone.rayon + 11);
-  return { X: (x) => W / 2 + x * k, Y: (z) => H / 2 + z * k, k, t: Math.min(W, H) / 346, rayon: zone.rayon };
+const AUTOUR = 15, PRES = 2.5;      // m de brume autour de ce qui est ouvert ; et jamais plus près que tant de fois la zone entière
+/**
+ * De quoi placer un point du monde sur l'image. k : pixels par mètre ; t : l'échelle des dessins.
+ * Tant que la Blême ferme presque tout, on regarde de près ce qui est ouvert ; la carte recule à mesure que la zone s'ouvre.
+ * `serre` : on ne voit pas toute la zone. `marge(x, z)` : à combien de mètres ce point est du bord de l'image.
+ */
+export function placeDe(W, H, zone, brume) {
+  const tout = zone.rayon + 11, loin = Math.min(W, H) / 2 / tout;
+  let k = loin, x0 = 0, z0 = 0;
+  if (brume) {
+    const b = [Infinity, -Infinity, Infinity, -Infinity], prend = (x, z, r) => { b[0] = Math.min(b[0], x - r); b[1] = Math.max(b[1], x + r); b[2] = Math.min(b[2], z - r); b[3] = Math.max(b[3], z + r); };
+    for (const f of brume.formes) { const r = f.at(-1) + AUTOUR; prend(f[0], f[1], r); if (f.length > 3) prend(f[2], f[3], r); }
+    const [g, d, n, s] = b.map((v) => Math.max(-tout, Math.min(tout, v)));
+    k = Math.max(loin, Math.min(loin * PRES, W / (d - g), H / (s - n)));
+    // au milieu de ce qui est ouvert, sans montrer du papier vide au-delà du pays quand on peut l'éviter
+    const centre = (a, c, demi) => { const m = Math.max(0, tout - demi / k); return Math.max(-m, Math.min(m, (a + c) / 2)); };
+    x0 = centre(g, d, W / 2); z0 = centre(n, s, H / 2);
+  }
+  return { X: (x) => W / 2 + (x - x0) * k, Y: (z) => H / 2 + (z - z0) * k, k, t: (Math.min(W, H) / 346) * Math.min(1.25, (k / loin) ** 0.3), rayon: zone.rayon, serre: k > loin * 1.01, marge: (x, z) => Math.min(W / 2 / k - Math.abs(x - x0), H / 2 / k - Math.abs(z - z0)) };
 }
-/** Dessine toute la zone, telle que placeDe la pose. `dits` : voir lieuxDits. `reperes` : [{x, z}], les épingles posées par-dessus (les noms les évitent). `veilleurs` : [{x, z, nom}], les lanternes plantées et qui veille à côté. */
+/** Dessine toute la zone, telle que placeDe la pose. `dits` : voir lieuxDits. `reperes` : [{x, z}], les épingles et la flèche posées par-dessus (les noms les évitent). `veilleurs` : [{x, z, nom}], les lanternes plantées et qui veille à côté. Rend les noms écrits : [{ nom, b: [x0, y0, x1, y1] }]. */
 function dessineZone(g, W, H, state, zone, place, dits, reperes, veilleurs) {
-  const map = state.map, { X, Y, k, t, rayon } = place, cx = W / 2, cy = H / 2, h = des(4242), c = LAVIS[zone.theme] || LAVIS.foret;
+  const map = state.map, { X, Y, k, t, rayon } = place, cx = X(0), cy = Y(0), h = des(4242), c = LAVIS[zone.theme] || LAVIS.foret;
   const decouverts = new Set(state.decouvertes || []);
   g.clearRect(0, 0, W, H);
   g.lineJoin = g.lineCap = 'round';
@@ -347,38 +365,53 @@ function dessineZone(g, W, H, state, zone, place, dits, reperes, veilleurs) {
     if (type === 'rocher') { g.beginPath(); g.moveTo(px - T, py); g.lineTo(px - T * 0.5, py - T * 0.9); g.lineTo(px + T * 0.4, py - T * 0.8); g.lineTo(px + T, py); g.closePath(); g.fill(); g.stroke(); } else (SIGNES[type] || SIGNES.chene)(g, px, py, T);
   }
 
-  if (map.brume) dessineBrume(g, map.brume, place);
+  const bleme = map.brume && dessineBrume(g, map.brume, place);
+  if (place.serre) {                             // le pays continue sous les bords de l'image : ils s'estompent dans le papier
+    g.save(); g.globalCompositeOperation = 'destination-out';
+    const b = 20 * t;
+    for (const [x0, y0, x1, y1] of [[0, 0, b, 0], [W, 0, W - b, 0], [0, 0, 0, b], [0, H, 0, H - b]]) { const f = g.createLinearGradient(x0, y0, x1, y1); f.addColorStop(0, '#000'); f.addColorStop(0.25, 'rgba(0,0,0,.72)'); f.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = f; g.fillRect(0, 0, W, H); }
+    g.restore();
+  }
 
   // les lieux
   const allumee = (state.veilleuses || []).includes(zone.id);
   for (const l of lieux) dessineLieu(g, l.genre, X(l.x), Y(l.z) + 12 * t, (l.genre === 'veilleuse' ? 38 : 30) * t, allumee);
   for (const l of inconnus) dessineInconnu(g, X(l.x), Y(l.z), t);
 
-  // les noms, là où ils gênent le moins
-  const boites = [...prises.map((p) => [p.x - p.r * 0.8, p.y - p.r, p.x + p.r * 0.8, p.y + p.r * 0.8]), ...reperes.map((p) => [X(p.x) - 13, Y(p.z) - 34, X(p.x) + 13, Y(p.z) + 2])];
+  const commun = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  // les noms, là où ils gênent le moins : sur un dessin s'il le faut, jamais sur un autre nom
+  const boites = [...prises.map((p) => [p.x - p.r * 0.8, p.y - p.r, p.x + p.r * 0.8, p.y + p.r * 0.8]), ...reperes.map((p) => [X(p.x) - 13, Y(p.z) - (p.moi ? 13 : 34), X(p.x) + 13, Y(p.z) + (p.moi ? 13 : 2)])], noms = [];
+  if (bleme) noms.push({ nom: 'La Blême', b: bleme });
+  // rose des vents : dans un coin que le pays laisse vide ; de près, le premier coin libre
+  const rose = ([x, y]) => [x - 15 * t, y - 28 * t, x + 15 * t, y + 16 * t], coins = [[27 * t, 36 * t], [W - 27 * t, 36 * t], [27 * t, H - 26 * t], [W - 27 * t, H - 26 * t]];
+  const [rx, ry] = place.serre ? coins.find((p) => ![...boites, ...noms.map((o) => o.b)].some((o) => commun(o, rose(p)) > 0)) || coins[0] : [Math.min(24 * t, cx - rayon * k * 0.74), Math.max(26 * t, cy - rayon * k * 1.02)];
+  noms.push({ nom: 'N', b: rose([rx, ry]) });
   g.textBaseline = 'middle';
   function nomme(nom, x, y, taille, couleur, ecarts) {
     g.font = `700 ${taille}px Grenze, Georgia, serif`;
     const lignes = coupe(nom), l = Math.max(...lignes.map((s) => g.measureText(s).width)), ht = lignes.length * taille * 0.96;
     let choix = null, mieux = Infinity;
-    for (const [dx, dy, al] of ecarts) {
+    for (const [dx, dy, al, loin] of ecarts) {
       let bx = x + dx * t - (al === 'center' ? l / 2 : al === 'right' ? l : 0);
       bx = Math.max(3, Math.min(W - l - 3, bx));
       const by = Math.max(2, Math.min(H - ht - 2, y + dy * t - ht / 2)), b = [bx - 1, by - 1, bx + l + 1, by + ht + 1];
-      let gene = Math.abs(by - (y + dy * t - ht / 2)) * 4;
-      for (const o of boites) gene += Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1]));
+      let gene = Math.abs(by - (y + dy * t - ht / 2)) * 4 + loin * 3;
+      for (const o of boites) gene += commun(b, o);
+      for (const o of noms) if (commun(b, o.b) > 0) gene += 2000 + 20 * commun(b, o.b);
       if (gene < mieux - 1) { mieux = gene; choix = [bx, by, b]; }
     }
-    boites.push(choix[2]);
+    noms.push({ nom, b: choix[2] });
     g.textAlign = 'center';
     lignes.forEach((s, i) => { const px = choix[0] + l / 2, py = choix[1] + (i + 0.5) * taille * 0.96; g.strokeStyle = 'rgba(243,231,200,.92)'; g.lineWidth = 3.6; g.strokeText(s, px, py); g.fillStyle = couleur; g.fillText(s, px, py); });
   }
-  const autour = (r) => [[0, r + 11, 'center'], [0, -r - 11, 'center'], [r + 4, 0, 'left'], [-r - 4, 0, 'right'], [r, r + 4, 'left'], [-r, r + 4, 'right']];
+  // tout contre d'abord ; puis un peu plus loin, si tout est pris
+  const autour = (r) => [0, 9, 20].flatMap((p) => [[0, r + 11 + p, 'center', p], [0, -r - 11 - p, 'center', p], [r + 4 + p, 0, 'left', p], [-r - 4 - p, 0, 'right', p], [r + p, r + 4 + p, 'left', p], [-r - p, r + 4 + p, 'right', p], [r + p, -r - 4 - p, 'left', p], [-r - p, -r - 4 - p, 'right', p]]);
   const T1 = Math.max(12, 12.6 * Math.min(1.25, t));
   const maison = [X(refuge.x), Y(refuge.z)], bati = (nom) => (map.evolutions || []).some((id) => id.startsWith(nom));
   dessineEnceinte(g, maison[0], maison[1], camp, bati('rempart_') ? 2 : bati('palissade_') ? 1 : 0, t);
-  dessineRefuge(g, maison[0], maison[1], 30 * t * Math.sqrt(refuge.r / 12.5));
-  nomme(zone.refuge.nom, maison[0], maison[1], T1 + 0.6, '#9c2a20', autour(camp / t + 2));
+  const toit = 30 * t * Math.sqrt(refuge.r / 12.5);
+  dessineRefuge(g, maison[0], maison[1], toit);
+  nomme(zone.refuge.nom, maison[0], maison[1], T1 + 0.6, '#9c2a20', autour(Math.max(camp, toit * 0.55) / t + 6));
   for (const l of veilleurs) dessineLanterne(g, X(l.x), Y(l.z), 21 * t);
   for (const l of veilleurs) if (l.nom) nomme(l.nom, X(l.x), Y(l.z), T1 - 0.4, '#7a4a12', autour(8));
   for (const l of lieux) nomme(l.nom, X(l.x), Y(l.z), T1, ENCRE, autour(l.genre === 'veilleuse' ? 17 : 13));
@@ -388,13 +421,13 @@ function dessineZone(g, W, H, state, zone, place, dits, reperes, veilleurs) {
     g.save(); g.translate(x, y); g.rotate(-a); g.scale(t, t); g.beginPath(); g.moveTo(-5, -7); g.lineTo(0, -4); g.lineTo(5, -7); g.lineTo(5, 1); g.lineTo(9, 1); g.lineTo(0, 11); g.lineTo(-9, 1); g.lineTo(-5, 1); g.closePath(); g.lineWidth = 4; g.strokeStyle = PAPIER; g.stroke(); g.lineWidth = 1.7; g.strokeStyle = ENCRE; g.fillStyle = '#c8573a'; g.stroke(); g.fill(); g.restore();
     nomme(p.nom, x, y, T1 - 0.4, '#8a3a22', autour(12));
   }
-  // rose des vents, dans un coin que le pays laisse vide
-  const rx = Math.min(24 * t, cx - rayon * k * 0.74), ry = Math.max(26 * t, cy - rayon * k * 1.02);
   g.save(); g.translate(rx, ry); g.scale(t, t);
+  if (place.serre) { const f = g.createRadialGradient(0, -3, 8, 0, -3, 28); f.addColorStop(0, 'rgba(243,231,200,.95)'); f.addColorStop(0.55, 'rgba(243,231,200,.8)'); f.addColorStop(1, 'rgba(243,231,200,0)'); g.fillStyle = f; g.fillRect(-28, -31, 56, 56); }
   g.strokeStyle = ENCRE; g.lineWidth = 1; g.beginPath(); g.arc(0, 2, 11, 0, 7); g.stroke();
   for (let i = 0; i < 4; i++) { g.save(); g.translate(0, 2); g.rotate((i * Math.PI) / 2); g.beginPath(); g.moveTo(0, i ? -13 : -17); g.lineTo(3, -3); g.lineTo(0, 0); g.closePath(); g.fillStyle = i ? ENCRE : '#b8342a'; g.fill(); g.beginPath(); g.moveTo(0, i ? -13 : -17); g.lineTo(-3, -3); g.lineTo(0, 0); g.closePath(); g.fillStyle = PAPIER; g.fill(); g.stroke(); g.restore(); }
   g.font = '700 13px Grenze, Georgia, serif'; g.textAlign = 'center'; g.fillStyle = ENCRE; g.fillText('N', 0, -20);
   g.restore();
+  return noms;
 }
 /** Le tour du camp, à sa taille du moment. `stade` : 0, de l'herbe foulée ; 1, une palissade de pieux ; 2, un rempart. */
 function dessineEnceinte(g, x, y, r, stade, t) {
@@ -494,7 +527,7 @@ export function createCarte({ regles: R }) {
     <div class="bascule" role="radiogroup" aria-label="Carte montrée"></div>`);
   const vue = un(e, '.carte-vue'), toile = un(e, 'canvas'), points = un(e, '.carte-points'), royaume = un(e, '.carte-royaume');
   const liste = un(e, 'ul'), compte = un(e, '.carte-compte'), titre = un(e, 'h2'), sous = un(e, '.page-tete p');
-  let mode = 'zone', etat = null, dessinee = '', choisi = null, attend = 0;
+  let mode = 'zone', etat = null, dessinee = '', pays = null, choisi = null, attend = 0;
   const boutons = [['zone', 'La région'], ['royaume', 'Le royaume']].map(([id, nom]) => {
     const b = bouton('', nom, nom);
     b.setAttribute('role', 'radio');
@@ -512,7 +545,7 @@ export function createCarte({ regles: R }) {
     if (mode === 'royaume') { montreRoyaume(); return; }
     titre.textContent = zone.nom;
     sous.textContent = zone.sousTitre || '';
-    const W = vue.clientWidth, H = vue.clientHeight, place = placeDe(W, H, zone);
+    const W = vue.clientWidth, H = vue.clientHeight, place = placeDe(W, H, zone, etat.map.brume);
     if (!W || !H) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     // les trois quêtes suivies (celle qu'on a demandé à voir passe devant), et les autres en simples points
@@ -520,18 +553,18 @@ export function createCarte({ regles: R }) {
     const suivies = voulue && !tenues.includes(voulue) ? [voulue, ...tenues.slice(0, 2)] : tenues, autres = toutes.filter((q) => !suivies.includes(q));
     const epingles = suivies.filter((q) => q.ou.x != null), dits = lieuxDits(R, etat, zone);
     const veilleurs = R.lanternes(etat).map((l) => ({ x: l.x, z: l.z, nom: l.qui === 'lanterne' ? '' : R.PNJS[l.qui]?.nom || '' }));
-    const cle = [zone.id, W, H, dpr, etat.map.version, veilleurs.map((l) => `${l.x}${l.nom}`).join(), (etat.decouvertes || []).join(), (etat.veilleuses || []).join(), [...dits].join(), epingles.map((q) => `${Math.round(q.ou.x)},${Math.round(q.ou.z)}`).join(' '), !!document.fonts?.check?.('700 12px Grenze')].join('|');
-    if (cle !== dessinee) {
-      dessinee = cle;
+    const cle = [zone.id, W, H, dpr, etat.map.version, veilleurs.map((l) => `${l.x}${l.nom}`).join(), (etat.decouvertes || []).join(), (etat.veilleuses || []).join(), [...dits].join(), epingles.map((q) => `${Math.round(q.ou.x)},${Math.round(q.ou.z)}`).join(' '), Math.round(etat.hero.x / 12), Math.round(etat.hero.z / 12), !!document.fonts?.check?.('700 12px Grenze')].join('|');
+    if (cle !== dessinee || etat.map !== pays) {   // deux parties différentes peuvent avoir la même clé
+      dessinee = cle; pays = etat.map;
       // la page s'ouvre d'abord, la carte se dessine juste après : l'ouverture ne s'arrête jamais
-      const s = etat, ici = epingles.map((q) => q.ou);
+      const s = etat, ici = [...epingles.map((q) => q.ou), { x: s.hero.x, z: s.hero.z, moi: true }];
       toile.classList.toggle('neuve', toile.dataset.zone !== zone.id);
       cancelAnimationFrame(attend);
       attend = requestAnimationFrame(() => { attend = requestAnimationFrame(() => {
         toile.width = W * dpr; toile.height = H * dpr;
         const g = toile.getContext('2d');
         g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        dessineZone(g, W, H, s, zone, place, dits, ici, veilleurs);
+        toile.noms = dessineZone(g, W, H, s, zone, place, dits, ici, veilleurs);       // pour les essais : ce qui est écrit, et où
         toile.dataset.zone = zone.id;
         toile.classList.remove('neuve');
       }); });
@@ -547,7 +580,7 @@ export function createCarte({ regles: R }) {
     const a = (p) => `left:${X(p.x).toFixed(1)}px;top:${Y(p.z).toFixed(1)}px`;
     points.innerHTML = autres.map((q) => (q.ou.x != null && q.ou.ici ? `<i class="point-autre" style="${a(q.ou)}"></i>` : '')).join('')
       + epingles.map((q) => `<i class="point-but${q.prete ? ' prete' : ''}${q === (voulue || suivies[0]) ? ' premier' : ''}" style="${a(q.ou)}">${q.ou.ici && !q.prete && q.ou.r > 4 ? `<u style="width:${(X(q.ou.r) - X(-q.ou.r)).toFixed(0)}px"></u>` : ''}<b style="margin-left:${ecarte(q)}px">${suivies.indexOf(q) + 1}</b></i>`).join('')
-      + (genre ? `<i class="point-flamme" style="left:${(X(zone.refuge.x) + 15).toFixed(1)}px;top:${(Y(zone.refuge.z) - 15).toFixed(1)}px">${icones.flamme(genre)}</i>` : '')
+      + (genre ? `<i class="point-flamme" style="left:${(X(zone.refuge.x) + 15 * place.t).toFixed(1)}px;top:${(Y(zone.refuge.z) - 15 * place.t).toFixed(1)}px">${icones.flamme(genre)}</i>` : '')
       + `<i class="point-moi" style="${a(h)}"><svg viewBox="0 0 32 32" style="transform:rotate(${(180 - (h.yaw * 180) / Math.PI).toFixed(0)}deg)"><path d="M16 2L26 27L16 21L6 27Z" fill="#c8402f" stroke="#fff6dc" stroke-width="5" stroke-linejoin="round"/><path d="M16 2L26 27L16 21L6 27Z" fill="#c8402f" stroke="#2a1a0f" stroke-width="2.2" stroke-linejoin="round"/><path d="M16 2L26 27L16 21Z" fill="#8f2219"/></svg></i>`;
     liste.innerHTML = suivies.map((q, i) => `<li class="${q.prete ? 'prete' : ''}${q.id === quete ? ' vue' : ''}"><b>${i + 1}</b><span><strong>${propre(q.titre)}</strong>${propre(quoi(q).texte)}${quoi(q).n > 1 ? ` <em>${quoi(q).compte}/${quoi(q).n}</em>` : ''}${q.ou.zone && !q.ou.ici ? `<small>Ailleurs${nb}: ${propre(R.ZONES[q.ou.zone].nom)}</small>` : ''}</span></li>`).join('') || '<li class="rien"><span>Aucune quête en cours. Au refuge, une flamme dorée brûle au-dessus de ceux qui ont besoin de toi.</span></li>';
     if (autres.length) liste.append(el('li', 'autres', {}, `<b></b><span>${autres.length > 1 ? `${autres.length} autres quêtes, dans ton journal` : 'Une autre quête, dans ton journal'}</span>`));

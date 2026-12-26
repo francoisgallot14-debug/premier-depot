@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { createRng } from '../../core/rng.js';
 import { shared } from '../materials.js';
 import { AIR, BLEME, BORD_GLSL } from '../scene.js';
-import { vec3, sin, cos } from './outils.js';
+import { tons, vec3, sin, cos } from './outils.js';
 
 const S3 = 'uAir[0].xyz', uAir = { value: AIR };
 /** Couleur d'écran (ces matières ne passent pas par la courbe de rendu). */
@@ -23,7 +23,7 @@ export function creerRais(lieux, map, T) {
   g.setIndex(idx);
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, toneMapped: false,
-    uniforms: { uTime: shared.uTime, uAir, ...BLEME },
+    uniforms: { uTime: shared.uTime, uAir, uTeinte: tons([T.rais.c.map((v) => v * T.rais.force)]), ...BLEME },
     vertexShader: `attribute vec2 aCoin; attribute vec3 aRai; uniform float uTime; uniform vec4 uAir[16]; varying vec3 vC; varying float vF; ${BORD_GLSL}
       void main() {
         vec3 axe = ${S3}, bas = position, vers = cameraPosition - (bas + axe * 4.0);
@@ -37,12 +37,12 @@ export function creerRais(lieux, map, T) {
         vC = vec3(aCoin, bas.x + bas.z);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
-    fragmentShader: `varying vec3 vC; varying float vF; uniform float uTime;
+    fragmentShader: `varying vec3 vC; varying float vF; uniform float uTime; uniform vec3 uTeinte[1];
       void main() {
         float x = vC.x, b = 1.0 - x * x;
         float raies = 0.72 + 0.28 * sin(x * 7.0 + vC.z + sin(uTime * 0.23 + vC.z) * 1.4) * sin(x * 3.1 - uTime * 0.17 + vC.z * 2.0);
         float l = smoothstep(0.0, 0.16, vC.y) * (1.0 - smoothstep(0.45, 1.0, vC.y));
-        gl_FragColor = vec4(${vec3(T.rais.c)} * (b * b * raies * l * vF * ${T.rais.force.toFixed(2)}), 1.0);
+        gl_FragColor = vec4(uTeinte[0] * (b * b * raies * l * vF), 1.0);
       }`,
   });
   const mesh = new THREE.Mesh(g, m);
@@ -74,7 +74,7 @@ export function creerPoussieres(nb, T) {
   g.setAttribute('aV', new THREE.Float32BufferAttribute(v, 2));
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: S.normal ? THREE.NormalBlending : THREE.AdditiveBlending, fog: false, toneMapped: false,
-    uniforms: { uTime: shared.uTime, uHero: shared.uHero, uEye: shared.uEye, uPx: { value: 400 }, ...BLEME },
+    uniforms: { uTime: shared.uTime, uHero: shared.uHero, uEye: shared.uEye, uPx: { value: 400 }, uTeinte: tons([T.poussieres.c, T.poussieres.vive]), ...BLEME },
     vertexShader: `attribute vec2 aV; uniform float uTime, uPx; uniform vec3 uHero, uEye; varying float vA; varying float vL; ${BORD_GLSL}
       void main() {
         vec3 T = ${vec3(S.T)};
@@ -91,12 +91,12 @@ export function creerPoussieres(nb, T) {
         gl_PointSize = clamp(uPx * mix(${f(S.tailles[0])}, ${f(S.tailles[1])}, aV.y) * (0.6 + 0.8 * aV.x) / -mv.z, 1.5, 40.0);
         gl_Position = projectionMatrix * mv;
       }`,
-    fragmentShader: `varying float vA; varying float vL;
+    fragmentShader: `varying float vA; varying float vL; uniform vec3 uTeinte[2];
       void main() {
         float d = length(gl_PointCoord - 0.5) * 2.0;
         ${S.normal ? `float k = smoothstep(1.0, 0.45, d) * vA; if (k < 0.02) discard;
-        gl_FragColor = vec4(mix(${vec3(T.poussieres.c)}, ${vec3(T.poussieres.vive)}, vL), k);` : `float k = max(0.0, 1.0 - d);
-        gl_FragColor = vec4(mix(${vec3(T.poussieres.c)}, ${vec3(T.poussieres.vive)}, vL) * (k * k * 0.8 + smoothstep(0.55, 0.25, d) * 0.5) * vA, 1.0);`}
+        gl_FragColor = vec4(mix(uTeinte[0], uTeinte[1], vL), k);` : `float k = max(0.0, 1.0 - d);
+        gl_FragColor = vec4(mix(uTeinte[0], uTeinte[1], vL) * (k * k * 0.8 + smoothstep(0.55, 0.25, d) * 0.5) * vA, 1.0);`}
       }`,
   });
   const pts = new THREE.Points(g, m), taille = new THREE.Vector2();
@@ -151,8 +151,8 @@ export function creerNappes(lieux, errantes, T) {
 /** Feuilles qui tombent (losanges tournoyants) et papillons (deux ailes) : un appel de dessin chacun. */
 export function creerVolants(map, T) {
   const rng = createRng(21), vert = `attribute vec4 aG; attribute vec3 aT; varying vec3 vCol; varying float vLoin; uniform float uTime; uniform vec3 uHero, uEye; ${BORD_GLSL}`;
-  const frag = `varying vec3 vCol; varying float vLoin;
-    void main() { gl_FragColor = vec4(mix(vCol, ${vec3(ecran(T.lumiere.brume))}, vLoin), 1.0); }`;
+  const frag = `varying vec3 vCol; varying float vLoin; uniform vec3 uTeinte[1];
+    void main() { gl_FragColor = vec4(mix(vCol, uTeinte[0], vLoin), 1.0); }`, uTeinte = tons([ecran(T.lumiere.brume)]);
   const faire = (nom, base, idx, inst, corps) => {
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(base, 3)); g.setIndex(idx);
@@ -160,7 +160,7 @@ export function creerVolants(map, T) {
     g.setAttribute('aT', new THREE.InstancedBufferAttribute(new Float32Array(inst.flatMap((q) => q.slice(4))), 3));
     g.instanceCount = inst.length;
     const m = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, fog: false, toneMapped: false, uniforms: { uTime: shared.uTime, uHero: shared.uHero, uEye: shared.uEye, ...BLEME },
+      side: THREE.DoubleSide, fog: false, toneMapped: false, uniforms: { uTime: shared.uTime, uHero: shared.uHero, uEye: shared.uEye, uTeinte, ...BLEME },
       vertexShader: `${vert} void main() { vec3 w; ${corps} vLoin = 1.0 - exp(-pow(distance(w, cameraPosition) * 0.028, 2.5)); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`, fragmentShader: frag,
     });
     const mesh = new THREE.Mesh(g, m);

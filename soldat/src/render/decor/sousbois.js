@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createRng } from '../../core/rng.js';
 import { toonRamp, shared } from '../materials.js';
-import { solGLSL, soleilPeint } from './sol.js';
+import { SOL_GLSL, couleursSol, soleilPeint } from './sol.js';
 import { peintreFeuillage } from './arbres.js';
 import { champignon } from './pierres.js';
 import { Pate, icosphere, teinte, sin, cos, max, min, hypot, PI, sqrt, borne, doux, mel, fois } from './outils.js';
@@ -13,10 +13,10 @@ import { Pate, icosphere, teinte, sin, cos, max, min, hypot, PI, sqrt, borne, do
 export function matiereSemis(T, carte, grain, uPortee) {
   const m = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp(), side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, shared, { uCarte: { value: carte.tex }, uCote: { value: carte.cote }, uGrain: { value: grain }, uPortee });
+    Object.assign(s.uniforms, shared, { uCarte: { value: carte.tex }, uCote: { value: carte.cote }, uGrain: { value: grain }, uPortee, uSol: couleursSol(T) });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
-        ${solGLSL(T)}
+        ${SOL_GLSL}
         attribute vec4 aPose; attribute vec3 aVar; attribute vec2 aK;   // x,y,z,taille ; angle, rang, teinte ; part du sol, souplesse
         uniform vec3 uHero, uEye; uniform float uPortee; varying float vSoleil, vLuit;`)
       .replace('#include <color_vertex>', `
@@ -48,7 +48,7 @@ export function matiereSemis(T, carte, grain, uPortee) {
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.3, vLuit);\n#include <opaque_fragment>');
     soleilPeint(s);
   };
-  m.customProgramCacheKey = () => `semis-${T.id}`;
+  m.customProgramCacheKey = () => 'semis';
   return m;
 }
 
@@ -318,7 +318,7 @@ const PLANTS = {
 
 /** Où pousse quoi. eau(x, z) : profondeur (négatif = au sec) ; passages : trouées à garder ouvertes. Rend { plante: [{x, y, z, s, rot, v}] }. */
 export function semer(map, carte, T, eau, ouvert) {
-  const rng = createRng(map.seed * 31 + 5), L = {}, R = map.radius + 7, c = { td: 0, g: 0, pied: 0, eau: -9 }, out = { i: 0 };
+  const rng = createRng(map.seed * 31 + 5), L = {}, R = map.radius + 7, c = { td: 0, g: 0, pied: 0, eau: -9 }, out = { i: 0 }, D = carte.tex.image.data;
   let X = 0, Z = 0, ok = true, rr = 0;
   const poser = (nom, x, z, s, extra = 0) => { (L[nom] ||= []).push({ x, y: (nom === 'nenuphar' ? map.height(x, z) + c.eau : map.height(x, z)) + extra, z, s, rot: rng.range(0, PI * 2), v: rng.next() }); };
   const v = (f, d) => 0.5 + 0.25 * (sin(X * f + d) * cos(Z * f * 0.9 - d) + sin((X + Z) * f * 0.63 + d * 2) * cos((X - Z) * f * 0.57));
@@ -329,7 +329,7 @@ export function semer(map, carte, T, eau, ouvert) {
     for (let k = 0; k < n; k++) {
       X = rng.range(-R, R); Z = rng.range(-R, R);
       if (hypot(X, Z) > R) continue;
-      c.td = carte.lire(X, Z, 0) * 4; c.g = carte.lire(X, Z, 1); c.pied = carte.lire(X, Z, 3); c.eau = eau(X, Z);
+      const q = carte.ou(X, Z); c.td = (D[q] / 255) * 4; c.g = D[q + 1] / 255; c.pied = D[q + 3] / 255; c.eau = eau(X, Z);
       if (!aquatique && c.eau > -0.05) continue;
       out.i = 0;
       const s = regle(c, v, rng.range, libre, out);

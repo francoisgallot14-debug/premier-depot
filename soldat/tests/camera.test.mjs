@@ -3,8 +3,10 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { createCameraRig, CAMERA, VUES, VUE_PAR_DEFAUT } from '../src/render/camera.js';
-import { pickWolf } from '../src/render/picking.js';
-import { groundHeight, angleDiff, createRng, createMap, SOLDAT } from '../src/core/index.js';
+import { pickQui, pickRelais, pickWolf } from '../src/render/picking.js';
+import { gene, volumes } from '../src/render/degage.js';
+import { CROC } from '../src/render/decor/ouvrages.js';
+import { groundHeight, angleDiff, createGame, createRng, createMap, ORDRE_QUETES, QUETES, SOLDAT, ZONES } from '../src/core/index.js';
 
 const MAP = { height: groundHeight };
 const PLAT = { height: () => 0 };
@@ -391,6 +393,49 @@ describe('les quatre vues', () => {
   });
 });
 
+describe('en conversation, on voit la personne à qui l’on parle', () => {
+  const deLa = (...zones) => ORDRE_QUETES.filter((q) => zones.includes(QUETES[q].zone));
+  const DEBUT = ['f1', 'f2'], MILIEU = ['f1', 'f2', 'f3', 'g1', 'f4', 'g2', 'g3'];
+  const parties = {
+    'le début': { faites: DEBUT, encours: { f3: {} } }, 'le milieu': { faites: MILIEU, grade: 3 },
+    'le camp achevé': { faites: deLa('foret'), grade: 5, veilleuses: ['foret'] },
+    'le marais': { zone: 'marais', faites: deLa('foret'), grade: 5, veilleuses: ['foret'] }, 'les cols': { zone: 'cols', faites: deLa('foret', 'marais'), grade: 5, veilleuses: ['foret', 'marais'] },
+  };
+  /** La place libre la plus proche de devant lui : par là qu'on arrive. */
+  const devant = (m, p) => {
+    for (const d of [2, 2.5]) for (const e of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.2, -2.2, 3.1]) {
+      const a = (p.repos ?? p.yaw) + e, x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d; let libre = m.ouvert(x, z);
+      m.forNear(x, z, 2, (q) => { if (Math.hypot(q.x - x, q.z - z) < q.r + 0.45) libre = false; });
+      if (libre) return { x, z, yaw: a + Math.PI };
+    }
+    return null;
+  };
+  // la part du haut (ou de gauche) que le panneau laisse : une phrase, plusieurs réponses, le brevet (couché, il se tient à droite)
+  const PANNEAUX = [[PORTRAIT, 0.72, 1], [PORTRAIT, 0.41, 1], [PAYSAGE, 0.55, 1], [PAYSAGE, 0.26, 1], [PAYSAGE, 1, 0.5]];
+  for (const [quand, { zone = 'foret', faites, encours = {}, grade = 0, veilleuses = [] }] of Object.entries(parties)) test(`${quand} : chacun a le visage au-dessus du panneau, sans tente ni mur devant, et la vue revient telle quelle`, () => {
+    const g = createGame({ seed: 7, niveau: 6, zone, quetes: { faites, encours }, camp: { grade }, veilleuses }), m = g.map; let vus = 0;
+    for (const p of g.pnj) {
+      const place = devant(m, p); if (!place) continue;
+      vus++;
+      for (const [taille, haut, gauche] of PANNEAUX) for (const tete of [1.15, 1.58]) {
+        const { rig, camera } = setup(taille, m), s = fake({ ...place, speed: 0 }, [], m), qui = `${p.id}, ${taille.join('×')}, panneau ${haut}/${gauche}, tête à ${tete}`;
+        rig.snap(s); run(rig, s, 0.4, 30);
+        const avant = camera.matrixWorld.elements.slice(), image = camera.projectionMatrix.elements.slice(), reglages = JSON.stringify(rig.reglages);
+        rig.parle(p, s.hero, { tete, haut, gauche, gens: g.pnj }); run(rig, s, 3, 30);
+        const y = m.height(p.x, p.z) + tete, v = screen(camera, p.x, y, p.z), px = (v.x + 1) / 2, py = (1 - v.y) / 2;
+        assert.ok(py > 0.03 && py < haut - 0.05, `${qui} : visage à ${py.toFixed(2)} de haut`);
+        assert.ok(px > 0.04 && px < gauche - 0.04, `${qui} : visage à ${px.toFixed(2)} de large`);
+        assert.equal(gene(volumes(m, p.x, p.z, 9, g.pnj.filter((o) => o !== p)), camera.position, { x: p.x, y, z: p.z }, 0.02), 0, `${qui} : caché`);
+        rig.parle(null, s.hero); run(rig, s, 3, 30);
+        assert.equal(JSON.stringify(rig.reglages), reglages, qui);
+        camera.matrixWorld.elements.forEach((e, i) => near(e, avant[i], 2e-3, `${qui}, la vue ne revient pas :`));
+        camera.projectionMatrix.elements.forEach((e, i) => near(e, image[i], 1e-3, `${qui}, l’image reste décalée :`));
+      }
+    }
+    assert.ok(vus > 1, `${vus} personnes essayées`);
+  });
+});
+
 describe('la caméra et la cible', () => {
   const vise = (camera) => Math.asin(camera.getWorldDirection(new Vector3()).y);   // hauteur du regard à l'image
   test('elle ne se tourne jamais vers la cible : c’est le joueur qui s’oriente', () => {
@@ -505,6 +550,30 @@ describe('toucher un loup', () => {
     const [x, y] = at(camera, { x: 0, z: 10 });
     assert.ok([1, 2].includes(pickWolf(s, camera, x + clampAbs(3, 5), y, W, H)));
   });
+});
+
+describe('le doigt sur les gens et sur les relais', () => {
+  const G = createGame({ seed: 7, niveau: 6, quetes: { faites: ORDRE_QUETES.filter((q) => QUETES[q].zone === 'foret') }, camp: { grade: 5 } }), m = G.map, R = ZONES.foret.relais;
+  /** Où ce point tombe à l'écran, en pixels. */
+  const px = (camera, x, y, z, [w, h]) => { const v = screen(camera, x, y, z); return [(v.x + 1) * 0.5 * w, (1 - v.y) * 0.5 * h, w, h]; };
+  const toutes = (f) => { for (const taille of [PAYSAGE, PORTRAIT]) for (const vue of TOUTES) f(taille, vue); };
+  test('quelqu’un qui marche se touche là où on le voit, pas là où il va', () => toutes((taille, vue) => {
+    const { rig, camera } = setup(taille, PLAT, { vue }), s = { ...fake(), mobs: [], pnj: [{ id: 'odon', x: 9, z: 9 }] }, ou = new Map([['odon', { x: 1.2, z: 3 }]]);
+    rig.snap(s); camera.updateMatrixWorld(true);
+    assert.equal(pickQui(s, camera, ...px(camera, 1.2, 1, 3, taille), null, true, ou), 'odon', vue);
+    assert.equal(pickQui(s, camera, ...px(camera, 9, 1, 9, taille), null, true, ou), null, vue);
+  }));
+  test('chaque relais se touche, sur le poteau comme sur la lanterne ; la sentinelle postée à côté passe avant', () => toutes((taille, vue) => {
+    for (const r of R) {
+      const { rig, camera } = setup(taille, m, { vue }), h = { x: r.x + Math.sin(r.yaw) * 2, z: r.z + Math.cos(r.yaw) * 2, yaw: r.yaw + Math.PI }, s = { ...fake(h, [], m), mobs: [], pnj: [] }, y = m.height(r.x, r.z);
+      rig.snap(s); camera.updateMatrixWorld(true);
+      const lanterne = px(camera, r.x + Math.cos(r.yaw) * CROC[0], y + 1.2, r.z - Math.sin(r.yaw) * CROC[0], taille), poteau = px(camera, r.x, y + 0.7, r.z, taille);
+      for (const l of [lanterne, poteau]) assert.equal(pickRelais(s, R, camera, ...l), r.id, `${r.id}, ${vue}`);
+      assert.equal(pickRelais(s, R, camera, ...px(camera, r.x - Math.cos(r.yaw) * 2, y, r.z + Math.sin(r.yaw) * 2, taille)), null, `${r.id}, ${vue} : l’herbe à côté`);
+      const garde = { id: 'odon', x: r.x + Math.sin(r.yaw + 1.2) * 1.3, z: r.z + Math.cos(r.yaw + 1.2) * 1.3 }; s.pnj = [garde];
+      assert.equal(pickQui(s, camera, ...px(camera, garde.x, y + 1.2, garde.z, taille)), 'odon', `${r.id}, ${vue} : la sentinelle`);
+    }
+  }));
 });
 
 describe('le relief ne cache jamais le soldat', () => {

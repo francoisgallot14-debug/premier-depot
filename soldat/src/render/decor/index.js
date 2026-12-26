@@ -8,7 +8,7 @@ import { palette, fois, sin, cos, abs, min, max, hypot, floor, sqrt, PI, doux, g
 import { ARBRES } from './arbres.js';
 import { rocher, paroi, souche } from './pierres.js';
 import { matiereDecor } from './matieres.js';
-import { cuireCarte, cuireEau, matiereSol, creerSol } from './sol.js';
+import { cuireCarte, cuireEau, matiereSol, plaquesDuSol, creerSol } from './sol.js';
 import { creerEau } from './eau.js';
 import { matiereSemis, geosSousBois, semer, PLACES } from './sousbois.js';
 import { regleRond, TRONC } from './cime.js';
@@ -90,7 +90,9 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   // ───── accessoires, fondus en paquets
   const froids = (zone.points || []).filter((p) => p.action === 'Allumer' || p.id.startsWith('feu_froid'));
   const eteint = (p) => (p.type === 'feu_camp' || p.type === 'lanterne') && (froids.some((q) => hypot(q.x - p.x, q.z - p.z) < 2) || (zone.feuxMorts || FEUX_MORTS[zone.id] || []).some(([x, z]) => hypot(x - p.x, z - p.z) < 1));
-  const poser = creerPoseur(T, C, { sol: map.height, nu, eau: hauteurEau }), B = batir(map, T, C, { eteint, pose: poser });
+  // les formes de ce monde ne sont calculées qu'à la première visite
+  const formes = souvenir('formes', T.id, () => new Map()), forme = (nom, f) => { let g = formes.get(nom); if (!g) formes.set(nom, g = f()); return g; };
+  const poser = creerPoseur(T, C, { sol: map.height, nu, eau: hauteurEau, modeles: forme('modeles', () => ({})) }), B = batir(map, T, C, { eteint, pose: poser });
 
   // ───── carte du sol
   const places = map.props ? map.props.filter((p) => PLACE[p.type]).map((p) => ({ x: p.x, z: p.z, r: PLACE[p.type] * (p.s || 1) })) : [];
@@ -117,34 +119,35 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   const grain = garder(souvenir('grain', T.neige ? 'neige' : 'sol', () => (T.neige ? grainNeige : grainSol)(createRng(41)))), detail = garder(souvenir('detail', 'decor', () => grainDecor(createRng(42))));
   const neige = T.neige, pres = garder(matiereDecor(detail, { wind: 0.06, fade: true, neige })), loinM = garder(matiereDecor(detail, { fade: false, neige })), fixe = garder(matiereDecor(detail, { fade: true, neige }));
   const pose = garder(matiereDecor(detail, { wind: 0.09, fade: true, neige, pose: true, side: THREE.DoubleSide }));
-  const sol = creerSol(terre, garder(matiereSol(T, carte, grain, fond)));
+  const sol = creerSol(garder(matiereSol(T, carte, grain, fond)), retiens('sol', () => plaquesDuSol(terre)));
   group.add(sol);
   if (fond) { const e = creerEau(T, eauTout, carte, fond, grain, partout); garder(e.geometry); garder(e.material); group.add(e); }
+  stage?.prepare?.(group);                 // le sol et l'eau sont les plus longs à fabriquer pour la carte graphique : on les demande avant de bâtir le reste
 
   // ───── ce qui se répète
   const lots = [];
   for (const f of Object.values(familles)) {
-    const fin = garder(f.M.fab(C, f.v, 0));
+    const niveau = (k) => garder(forme(`${f.type}${f.v} ${k}`, () => f.M.fab(C, f.v, k))), fin = niveau(0);
     lots.push(new Lot(group, `${f.type}${f.v}`, f.l, [
       { geo: fin, mat: pres, jusque: 15 },
-      { geo: garder(f.M.fab(C, f.v, 1)), mat: pres, jusque: 26 },   // s'efface aussi : il peut être entre la caméra et le soldat
-      ...(f.M.deuxNiveaux ? [] : [{ geo: garder(f.M.fab(C, f.v, 2)), mat: loinM, jusque: Infinity }]),
-    ], { haut: f.M.haut, rayon: f.M.rayon, arbre: true, nu: { geo: garder(sansCime(fin, TRONC[1] * 1.15)), mat: pres } }));
+      { geo: niveau(1), mat: pres, jusque: 26 },   // s'efface aussi : il peut être entre la caméra et le soldat
+      ...(f.M.deuxNiveaux ? [] : [{ geo: niveau(2), mat: loinM, jusque: Infinity }]),
+    ], { haut: f.M.haut, rayon: f.M.rayon, arbre: true, nu: { geo: garder(forme(`${f.type}${f.v} nu`, () => sansCime(fin, TRONC[1] * 1.15))), mat: pres } }));
   }
   const pierres = map.rocks.filter((r) => !r.mur), murs = map.rocks.filter((r) => r.mur);
   for (let v = 0; v < 3; v++) {
     const l = pierres.filter((_, k) => k % 3 === v).map((r) => ({ x: r.x, y: nu(r.x, r.z) - 0.06 * r.r, z: r.z, sx: r.r, rot: r.rot, col: BLANC }));
-    if (l.length) lots.push(new Lot(group, `rocher${v}`, l, [{ geo: garder(rocher(C, v)), mat: fixe, jusque: 13 }, { geo: garder(rocher(C, v, 2)), mat: fixe, jusque: Infinity }], { haut: 0.4, rayon: 1.3, ordre: 1.5, portee: 48 }));
+    if (l.length) lots.push(new Lot(group, `rocher${v}`, l, [{ geo: garder(forme(`rocher${v}`, () => rocher(C, v))), mat: fixe, jusque: 13 }, { geo: garder(forme(`rocher${v} loin`, () => rocher(C, v, 2))), mat: fixe, jusque: Infinity }], { haut: 0.4, rayon: 1.3, ordre: 1.5, portee: 48 }));
     const m = murs.filter((_, k) => k % 3 === v).map((r) => { const h = 0.8 + ((r.seed * 0.37) % 1) * 0.65, g = 0.88 + ((r.seed * 0.71) % 1) * 0.22; return { x: r.x, y: nu(r.x, r.z) - 0.5, z: r.z, sx: r.r * 0.98, sy: r.r * h, rot: r.rot, tilt: ((r.seed * 0.13) % 1 - 0.5) * 0.24, col: [g, g, g * 1.03] }; });
-    if (m.length) lots.push(new Lot(group, `paroi${v}`, m, [{ geo: garder(paroi(C, v, false)), mat: fixe, jusque: 24 }, { geo: garder(paroi(C, v, true)), mat: loinM, jusque: Infinity }], { haut: 1, rayon: 2.2, ordre: 1.45 }));
+    if (m.length) lots.push(new Lot(group, `paroi${v}`, m, [{ geo: garder(forme(`paroi${v}`, () => paroi(C, v, false))), mat: fixe, jusque: 24 }, { geo: garder(forme(`paroi${v} loin`, () => paroi(C, v, true))), mat: loinM, jusque: Infinity }], { haut: 1, rayon: 2.2, ordre: 1.45 }));
   }
-  if (map.stumps.length) lots.push(new Lot(group, 'souche', map.stumps.map((s) => ({ x: s.x, y: nu(s.x, s.z), z: s.z, sx: s.r, rot: s.rot })), [{ geo: garder(souche(C)), mat: fixe, jusque: Infinity }], { haut: 0.5, rayon: 1.7, ordre: 1.5, portee: 42 }));
+  if (map.stumps.length) lots.push(new Lot(group, 'souche', map.stumps.map((s) => ({ x: s.x, y: nu(s.x, s.z), z: s.z, sx: s.r, rot: s.rot })), [{ geo: garder(forme('souche', () => souche(C))), mat: fixe, jusque: Infinity }], { haut: 0.5, rayon: 1.7, ordre: 1.5, portee: 42 }));
 
   // ───── sous-bois
-  const uPortee = { value: 24 }, matSemis = garder(matiereSemis(T, carte, grain, uPortee)), listes = semer(terre, carte, T, profondeur, ouvert);
+  const uPortee = { value: 24 }, matSemis = garder(matiereSemis(T, carte, grain, uPortee)), listes = retiens('plantes', () => semer(terre, carte, T, profondeur, ouvert));
   const noms = new Set(Object.keys(listes));
   for (const n of ['herbe', 'buisson', 'ronce']) if (noms.has(n)) noms.add(`${n}_`);
-  const geos = geosSousBois(C, noms), semis = [];
+  const geos = forme('sous-bois', () => geosSousBois(C, noms)), semis = [];
   for (const n of Object.keys(PLACES)) if (listes[n]) semis.push(new Semis(group, n, garder(geos[n]), matSemis, listes[n], PLACES[n], n === 'herbe' ? { a: 7 } : {}));
   if (listes.herbe) semis.push(new Semis(group, 'herbe_', garder(geos.herbe_), matSemis, null, 1800, { source: semis.find((s) => s.mesh.name === 'herbe'), de: 7 }));
   for (const s of semis) garder(s.geo);
@@ -187,7 +190,7 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   const pV = (map.props || []).find((p) => p.type === 'veilleuse'), V = pV ? { x: pV.x, z: pV.z, y: nu(pV.x, pV.z), s: pV.s || 1 } : null;
   let nappesV = null, chaleur = 0, voulue = 0, vague = -1;
   if (V) {
-    const { geo, fenetres } = geoTour(C), m = new THREE.Mesh(garder(geo), garder(matiereDecor(detail, { wind: 0.10, fade: true, neige, pose: true, voile: 0.42, creux: true, side: THREE.DoubleSide })));
+    const { geo, fenetres } = forme('veilleuse', () => geoTour(C)), m = new THREE.Mesh(garder(geo), garder(matiereDecor(detail, { wind: 0.10, fade: true, neige, pose: true, voile: 0.42, creux: true, side: THREE.DoubleSide })));
     m.position.set(V.x, V.y, V.z); m.scale.setScalar(V.s); m.rotation.y = pV.rot || 0; m.updateMatrix(); m.matrixAutoUpdate = false;
     m.name = 'veilleuse'; m.receiveShadow = true; m.renderOrder = 1.3; group.add(m);
     Object.assign(V, { m, fenetres, feu: feux.ajouter('veilleuse', V.x, V.y + TOUR.flamme * V.s, V.z, V.s, 0) });

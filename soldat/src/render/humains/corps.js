@@ -111,3 +111,27 @@ export function squelette(banque) {
   function pose(nom, p, q) { const i = bones.indexOf(os[nom]), r = repos[nom], par = monde[bones.indexOf(os[nom].parent)]; r.p.copy(p); r.q.copy(q); monde[i].compose(p, q, _e.set(1, 1, 1)); inverses[i].copy(monde[i]).invert(); _m.copy(par).invert().multiply(monde[i]).decompose(r.lp, r.lq, _e); os[nom].position.copy(r.lp); os[nom].quaternion.copy(r.lq); }
   return { skeleton: S, os, repos, regle, remet, pose, racine: bones[0], _p, _q };
 }
+
+const MAILLE = 0.06;       // m : deux points de la carte d'ombres (32 m sur 1024 points, voir scene.js)
+/**
+ * Ajoute au bout des triangles ceux d'une silhouette bien plus légère, pour la carte d'ombres : dans chaque petit cube, les points d'un même os n'en font plus qu'un.
+ * Les doigts suivent la main, les yeux et la bouche la tête ; ce qu'on tient, plus mince, garde un grain plus fin. Les sommets sont les mêmes, donc le corps bouge pareil. os : ceux de la banque. Rend { plein, ombre } : combien d'indices pour le dessin, puis combien pour l'ombre.
+ */
+export function silhouette(g, os) {
+  const num = (nom) => os.findIndex((o) => o[0] === nom), de = os.map(([nom], i) => (/^(index|middle|ring|pinky|thumb)_/.test(nom) ? num(`hand_${/_r$|_r_/.test(nom) ? 'r' : 'l'}`) : /^(oeil|paupiere|sourcil|bouche)_/.test(nom) ? num('Head') : i)), grain = os.map(([nom]) => (/^(arme|bouclier|corde|arc_|fleche)/.test(nom) ? MAILLE / 3 : MAILLE));
+  const P = g.attributes.position.array, I = g.attributes.skinIndex.array, W = g.attributes.skinWeight.array, tri = g.index.array, n = P.length / 3, cubes = new Map(), rep = new Int32Array(n), vus = new Set(), l = [];
+  const rang = (v, k) => Math.floor(v / k) + 256;
+  for (let i = 0; i < n; i++) {
+    let o = I[i * 4], w = W[i * 4]; for (let q = 1; q < 4; q++) if (W[i * 4 + q] > w) { w = W[i * 4 + q]; o = I[i * 4 + q]; }
+    const m = grain[o], k = ((rang(P[i * 3], m) * 512 + rang(P[i * 3 + 1], m)) * 512 + rang(P[i * 3 + 2], m)) * 256 + de[o], r = cubes.get(k);
+    if (r === undefined) cubes.set(k, i); rep[i] = r ?? i;
+  }
+  for (let t = 0; t < tri.length; t += 3) {
+    let a = rep[tri[t]], b = rep[tri[t + 1]], c = rep[tri[t + 2]]; if (a === b || b === c || a === c) continue;
+    if (b < a && b < c) [a, b, c] = [b, c, a]; else if (c < a) [a, b, c] = [c, a, b];       // le même triangle, dans le même sens : une seule fois
+    const k = (a * 65536 + b) * 65536 + c; if (vus.has(k)) continue; vus.add(k); l.push(a, b, c);
+  }
+  const tout = new tri.constructor(tri.length + l.length); tout.set(tri); tout.set(l, tri.length);
+  g.index = new THREE.BufferAttribute(tout, 1); g.setDrawRange(0, tri.length);
+  return { plein: tri.length, ombre: l.length };
+}

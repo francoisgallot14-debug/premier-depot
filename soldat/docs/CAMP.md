@@ -23,8 +23,14 @@ Rien d'autre n'a été demandé : pas de boutique, pas de ressources à gérer, 
 **g4 la tour** → f5 Six-Doigts → **g5 les grands remparts** → f8 → f9 la Veilleuse → départ pour Tristelande (m1, il faut être Émissaire).
 La promotion arrive avec : g1 (Garde), g2 (Vigie), g3 (Chef de ronde), g4 (Bras droit), f9 (Émissaire). Brune donne les grades.
 
+**Le tableau** (dès Garde) : au plus deux contrats, et seulement ceux qui se font **maintenant** (`faisable`, quetes.js) : assez de bêtes dehors pour les remplir sans attendre qu'une même meute revienne, trois au moins pour les plus longs.
+Juste après la palissade, un seul coin de forêt est ouvert : le tableau n'a que « Nuits trop courtes » (un loup, un renard : ceux qui sont déjà là, pas une bête de plus). Les brigands s'y ajoutent dès qu'on part pour la réserve, le reste quand la forêt s'ouvre.
+
 **Ce que la carte de la partie sait** (`state.map`) :
 - `constructions` : `[{ type, x, z, rot, s, evolution }]`, ce que l'histoire a bâti, en plus de `base.props`. Un nouveau tableau à chaque changement. `type` : voir `ACCESSOIRES` (zones.js) ; en pierre, un `rempart` devient `rempart_pierre`.
+  La cage de Mahaut est une construction comme une autre : `cage` tant qu'elle y est, `cage_ouverte` (même place) dès que le cadenas saute (`g2:1`). On n'entre ni dans l'une ni dans l'autre.
+  Un côté de rempart a assez de pans pour que le suivant soit à moins de 3,5 m : l'image les élargit d'un rien pour qu'ils se touchent. Les battants des portes n'arrêtent personne : même fins, ils coinçaient un monstre sur deux qui tournait autour de la porte avec nous.
+- Les gens du camp se tiennent là où on les voit depuis le milieu ; les recrues et Mahaut, aussi depuis le feu (tests/camp.test.mjs le vérifie à chaque étape : une tente ou un pan ajouté ne doit cacher personne).
 - `evolutions` : les identifiants en place ; `feuxAllumes` : `[[x, z]…]`, les feux que l'histoire a rallumés (`zone.feuxMorts` : ceux qui sont froids au départ).
 - `brume` : `null` (tout est ouvert) ou `{ cle, grille: Float32Array, cote: 111, maille: 2, demi: 110, dist(x, z) }`. **Un nouvel objet** à chaque ouverture.
 - `version` : change à chaque construction et à chaque ouverture ; `refuge.r` grandit (12,5 → 18,6).

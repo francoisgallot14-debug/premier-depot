@@ -8,6 +8,7 @@
 import { Vector3 } from 'three';
 import { getTarget, angleDiff } from '../core/game.js';
 import { gabarit } from './betes/especes.js';
+import { colle, gene, volumes } from './degage.js';
 
 const RAD = Math.PI / 180;
 
@@ -43,8 +44,14 @@ export const CAMERA = {
   // un monstre bien plus haut que nous (de `de` à `a` mètres) : elle recule de `recul` pour voir sa tête, et monte moins,
   // puisqu'on le voit déjà par-dessus le personnage
   grand: { de: 2, a: 3.3, recul: 0.68, reculPortrait: 0.16, angle: 1, anglePortrait: 0.65, monte: -0.13, montePortrait: -0.06, loin: 11 },
-  // conversation : elle se met de côté pour montrer les deux, puis revient exactement où le joueur l'avait laissée
-  parle: { cote: 38, angle: 13, distPaysage: 4.7, distPortrait: 5.6, montePaysage: 0.2, montePortrait: 0.13, haut: 1.15 },
+  // conversation : elle se met de côté pour montrer les deux, puis revient exactement où le joueur l'avait laissée.
+  // Si une tente, un mur ou un passant cache le visage, elle essaie d'autres côtés, d'autres hauteurs, puis de plus près (le prix de chacun : le plus bas gagne).
+  // buste : ce qu'on doit voir de l'autre au-dessus du panneau, sous le milieu de la tête et au-dessus (m) ; jour : le bord de l'image, laissé vide au-dessus de lui
+  parle: {
+    cote: 38, angle: 13, distPaysage: 4.7, distPortrait: 5.6, montePaysage: 0.2, montePortrait: 0.13, haut: 1.15,
+    cotes: [[38, 0], [26, 0.4], [52, 0.35], [68, 0.7], [85, 1.1]], angles: [[13, 0], [22, 0.45], [33, 1]], pres: [[1, 0], [0.8, 0.5], [0.64, 1.2]],
+    buste: [0.40, 0.24], jourPaysage: 0.03, jourPortrait: 0.055, tete: 1.58,
+  },
   recul: 0.08,            // recule d'autant par loup en plus autour du soldat (0,08 = 8 %)
   glisse: 0.0058,         // rad par pixel de doigt
   incline: 1.6,           // rad/s : joystick droit à fond vers le haut ou le bas
@@ -105,6 +112,7 @@ export function createCameraRig(camera, map, opts = {}) {
   let packX = 0, packZ = 0, packN = 0, meleeX = 0, meleeZ = 0, crowd = 0;   // milieu des loups proches, vu du soldat
   let grand = 0;                      // 0 → 1 : le monstre en face est très haut
   let parle = 0, enParole = false, parleX = 0, parleZ = 0, parleYaw = 0;       // conversation : 0 → 1, l'autre par rapport au soldat, côté choisi
+  let parleAngle = 0, parlePres = 1, parleTete = 0, libre = 1, libreVu = 1, bord = 1, bordVu = 1;    // sa hauteur et son recul ; le visage de l'autre (hauteur au-dessus du sol du soldat) ; ce que le panneau laisse libre, demandé et adouci : au-dessus de lui, à sa gauche
   let leve = 0;                       // de combien l'œil est monté pour voir par-dessus une butte
   let wide = 0, back = 0;             // élan : ouverture et recul pendant Charge et Tourbillon
   let trauma = 0, shakeT = 0, terre = 0, corpsX = 0, corpsZ = 0;             // terre : 0 → 1 quand il est tombé ; corps : milieu du corps couché
@@ -231,13 +239,17 @@ export function createCameraRig(camera, map, opts = {}) {
       orbiting = !!on;
     },
 
-    /** Une conversation avec quelqu'un placé là (ou null : elle est finie). Les réglages du joueur ne bougent pas. */
-    parle(qui, h) {
+    /**
+     * Une conversation avec quelqu'un placé là (ou null : elle est finie). Les réglages du joueur ne bougent pas.
+     * tete : la hauteur de son visage au-dessus de ses pieds (m). haut, gauche : la part de l'image laissée libre au-dessus du panneau, à sa gauche (1 : toute l'image) ; elle peut changer d'une page à l'autre.
+     * gens : ceux qui peuvent passer devant.
+     */
+    parle(qui, h, { tete = CAMERA.parle.tete, haut = 1, gauche = 1, gens = [] } = {}) {
+      if (qui) { libre = haut; bord = gauche; }
       if (qui && !enParole) {
-        parleX = qui.x - h.x; parleZ = qui.z - h.z;
-        const vers = Math.atan2(parleX, parleZ), a = angleDiff(yaw, vers - CAMERA.parle.cote * RAD), b = angleDiff(yaw, vers + CAMERA.parle.cote * RAD);
-        const ga = gene(yaw + a), gb = gene(yaw + b);          // du côté libre ; à égalité, du plus proche
-        parleYaw = ga !== gb ? (ga < gb ? a : b) : Math.abs(a) < Math.abs(b) ? a : b;
+        parleX = qui.x - h.x; parleZ = qui.z - h.z; if (!parle) { libreVu = haut; bordVu = gauche; }
+        parleTete = map.height(qui.x, qui.z) - map.height(h.x, h.z) + tete;
+        choisitCote(h, gens.filter((g) => Math.hypot(g.x - qui.x, g.z - qui.z) > 0.5));
       }
       enParole = !!qui;
     },
@@ -325,6 +337,7 @@ export function createCameraRig(camera, map, opts = {}) {
       grand = ease(grand, pres && hautDe(cible) * pres, 1.6, dt);
       parle = ease(parle, enParole ? 1 : 0, enParole ? 4 : 6, dt);
       if (!enParole && parle < 1e-4) parle = 0;
+      if (enParole) { libreVu = ease(libreVu, libre, 7, dt); bordVu = ease(bordVu, bord, 7, dt); }
       if (!aLui) cadreAuto = passe ? ease(cadreAuto, duelUp, 6, dt) : duelUp;
       computePack(state);
       const kp = lerp(CAMERA.duelPaysage.meute, CAMERA.duelPortrait.meute, portraitness());
@@ -354,15 +367,26 @@ export function createCameraRig(camera, map, opts = {}) {
     },
   };
 
-  /** Combien d'objets du décor se trouvent entre l'œil et la conversation, vue de ce côté. */
-  function gene(cap) {
-    const d = lerp(CAMERA.parle.distPaysage, CAMERA.parle.distPortrait, portraitness()), fx = Math.sin(cap), fz = Math.cos(cap), mx = foc.x + parleX * 0.5, mz = foc.z + parleZ * 0.5;
-    let n = 0;
-    for (const liste of [map.props, map.trees]) for (const o of liste || []) {
-      const ox = mx - o.x, oz = mz - o.z, a = ox * fx + oz * fz;      // a : à combien de mètres devant la conversation
-      if (a > 0.9 && a < d + 0.6 && Math.abs(ox * fz - oz * fx) < (o.r || 0.3) + 0.7) n++;
+  /** D'où regarder ces deux-là : du côté le plus proche de l'image actuelle, sauf si quelque chose cache le visage de l'autre. */
+  function choisitCote(h, gens) {
+    const P = CAMERA.parle, D = lerp(P.distPaysage, P.distPortrait, portraitness()), sol = map.height(h.x, h.z), vers = Math.atan2(parleX, parleZ), mx = h.x + parleX * 0.5, mz = h.z + parleZ * 0.5;
+    const v = volumes(map, mx, mz, D + 1, gens), visage = { x: h.x + parleX, y: sol + parleTete, z: h.z + parleZ }, buste = { ...visage, y: visage.y - P.buste[0] }, moi = { x: h.x, y: sol + 1.6, z: h.z };
+    let mieux = Infinity;
+    for (const [pres, a] of P.pres) for (const [angle, b] of P.angles) for (const [cote, c] of P.cotes) for (const g of [-1, 1]) {
+      const y = angleDiff(yaw, vers + g * cote * RAD), prix = a + b + c + Math.abs(y) * 0.1;
+      if (prix >= mieux) continue;
+      const cap = yaw + y, plat = Math.cos(angle * RAD) * D * pres, x = mx - Math.sin(cap) * plat, z = mz - Math.cos(cap) * plat, oeil = { x, y: Math.max(sol + P.haut + Math.sin(angle * RAD) * D * pres, map.height(x, z) + CAMERA.solMin), z };
+      const total = prix + 4 * gene(v, oeil, visage) + 2 * gene(v, oeil, buste) + gene(v, oeil, moi) + 5 * colle(v, oeil);
+      if (total < mieux) { mieux = total; parleYaw = y; parleAngle = angle * RAD; parlePres = pres; }
     }
-    return n;
+  }
+  /** De combien monter l'image (part de sa hauteur) pour que ce visage passe au-dessus du panneau. `tan` : la moitié de l'image, à un mètre. */
+  function monteParle(tan, port) {
+    const P = CAMERA.parle, voulu = lerp(P.montePaysage, P.montePortrait, port) * clamp(1 - 2 * (1 - bordVu), 0, 1), jour = lerp(P.jourPaysage, P.jourPortrait, port);
+    _t.set(foc.x + parleX, foc.y + parleTete, foc.z + parleZ).applyMatrix4(camera.matrixWorldInverse);
+    if (_t.z > -0.5) return voulu;
+    const m = 0.5 / (tan * -_t.z), tete = 0.5 - _t.y * m, bas = tete + P.buste[0] * m - (libreVu - 0.02), haut = tete - P.buste[1] * m - jour;      // bas : ce qu'il faut au moins ; haut : au-delà, il sort par le haut
+    return Math.min(Math.max(voulu, bas + 0.25 * Math.max(0, haut - bas)), Math.max(haut, (bas + haut) / 2));
   }
   /** De combien lever l'œil pour voir le soldat par-dessus le relief (0 presque partout). */
   function butte(x, y, z) {
@@ -373,8 +397,8 @@ export function createCameraRig(camera, map, opts = {}) {
   function apply(force, dt = 0) {
     const P = CAMERA.parle, port = portraitness(), cap = yaw + parleYaw * parle;
     const fx = Math.sin(cap), fz = Math.cos(cap);        // devant ; la droite de l'image est (-fz, fx)
-    const d = lerp(clamp(cur.dist * (1 + back + crowd + grand * lerp(CAMERA.grand.recul, CAMERA.grand.reculPortrait, port)), CAMERA.distMin * 0.8, cur.max * 1.15), lerp(P.distPaysage, P.distPortrait, port), parle);
-    const vu = lerp(pitch + aide(), P.angle * RAD, parle);
+    const d = lerp(clamp(cur.dist * (1 + back + crowd + grand * lerp(CAMERA.grand.recul, CAMERA.grand.reculPortrait, port)), CAMERA.distMin * 0.8, cur.max * 1.15), lerp(P.distPaysage, P.distPortrait, port) * parlePres, parle);
+    const vu = lerp(pitch + aide(), parleAngle, parle);
     const voulu = Math.min(lerp(vu, Math.max(vu, Math.min(Math.max(vu, CAMERA.vues.proche.angle * RAD) + 12 * RAD, 55 * RAD)), terre), CAMERA.angleMax * RAD);   // à terre, on le regarde toujours d'en haut
     const p = Math.max(voulu, CAMERA.angleSol * RAD), nez = p - voulu;      // nez : ce qu'il reste à lever une fois au ras du sol
     const flat = Math.cos(p) * d;
@@ -396,8 +420,11 @@ export function createCameraRig(camera, map, opts = {}) {
       camera.rotateY(force * 0.03 * Math.sin(s * 0.91));
       camera.rotateZ(force * 0.035 * Math.sin(s * 0.77 + 2));
     }
-    const fov = cur.fov + wide * 9, monte = lerp(cur.monte, lerp(P.montePaysage, P.montePortrait, port), parle);
-    if (Math.abs(camera.fov - fov) > 0.005 || Math.abs(cadre.offsetY - monte) > 1e-5) { camera.fov = fov; cadre.offsetY = monte; camera.updateProjectionMatrix(); }
+    const fov = cur.fov + wide * 9;
+    if (parle) camera.updateMatrixWorld(true);
+    const monte = parle ? lerp(cur.monte, monteParle(Math.tan(fov * RAD / 2), port), parle) : cur.monte;
+    const cale = parle * (1 - bordVu) / 2;                 // panneau à droite : les deux au milieu de ce qui reste à gauche
+    if (Math.abs(camera.fov - fov) > 0.005 || Math.abs(cadre.offsetY - monte) > 1e-5 || Math.abs(cadre.offsetX - cale) > 1e-5 || (!parle && cadre.offsetX)) { camera.fov = fov; cadre.offsetX = cale; cadre.offsetY = monte; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld(true);                      // met aussi à jour matrixWorldInverse
   }
 

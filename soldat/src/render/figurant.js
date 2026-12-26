@@ -48,22 +48,25 @@ function corpsAnime({ perso, equipement, cape = false }) {
 export const HABITUDES = {
   tancrede: ['canne'], brune: ['platre'], perrine: ['travail', 'hanche'], isaure: ['croises', 'debout'], firmin: ['travail', 'dos'], hermance: ['canne'],
   barnabe: ['hanche', 'croises'], eloi: ['debout'], lise: ['debout'], vaur: ['feu'],
-  colin: ['poings', 'croises'], mahaut: ['hanche', 'croises'], odon: ['debout'], ysolde: ['hanche', 'travail'], petit_luc: ['dos', 'croises'], berthe: ['hanche', 'dos'], anselme: ['croises', 'dos'],
+  colin: ['poings', 'croises'], mahaut: ['travail', 'hanche', 'croises'], odon: ['debout'], ysolde: ['hanche', 'travail'], petit_luc: ['dos', 'croises'], berthe: ['hanche', 'dos'], anselme: ['croises', 'dos'],
 };
 /** La même personne loin du camp : dans sa cage, ou en faction à un relais (l'arme à la main, pour celles qui en ont une). */
 const DEHORS = { perrine: ['croises', 'hanche'], mahaut: ['croises'], ysolde: ['debout'], petit_luc: ['dos', 'hanche'] };
+/** Ce qu'on lit toujours sur leur visage (voir exprime() dans humains/index.js, 0 à 1). Les autres gardent leurs traits au repos. */
+const AIRS = { petit_luc: { content: 0.6, inquiet: 0.5, surpris: 0.8 } };       // timide : les sourcils levés au milieu, un début de sourire
 /** Quelqu'un du refuge, d'après son identifiant. dehors : il n'est pas chez lui. */
-export function createHabitant(id, dehors = false) { const p = PNJS[id]; return createFigurant({ perso: p.perso, equipement: tenueDe(id), comportement: (dehors && DEHORS[id]) || HABITUDES[id] }); }
+export function createHabitant(id, dehors = false) { const p = PNJS[id]; return createFigurant({ perso: p.perso, equipement: tenueDe(id), comportement: (dehors && DEHORS[id]) || HABITUDES[id], air: AIRS[id] }); }
 
 const PIED = 2, LARGE = 0.32;      // en allant d'un endroit à l'autre : m/s ; la place qu'il prend (m)
 /** Est-il collé à quelque chose (dans une cage, contre un étal) ? Alors on ne le contourne pas : il en sort tout droit. */
 const coince = (map, x, z) => { let oui = false; map.forNear(x, z, LARGE + 1.5, (o) => { if (norme(o.x - x, o.z - z) < o.r + LARGE - 0.02) oui = true; }); return oui; };
 
-export function createFigurant({ perso, equipement = null, comportement = 'debout' } = {}) {
+export function createFigurant({ perso, equipement = null, comportement = 'debout', air = {} } = {}) {
   const suite = [].concat(comportement), assis = ASSISES.has(suite[0]), eq = { ...equipement };
   if (suite.includes('canne')) Object.assign(eq, porte('baton_marche'), { bouclier: null });
   else if (suite[0] !== 'debout') eq.arme = eq.bouclier = null;        // les bras croisés, on a posé son épée
   const K = corpsAnime({ perso, equipement: eq }), { acteur, corps, group } = K, { A } = acteur, F = acteur.famille;
+  const sourire = air.content || 0; for (const n in air) corps.exprime(n, air[n]);
   const poli = !eq.bouclier && !eq.arme || suite.includes('canne') ? politesses(assis ? ATTITUDES[suite[0]].p[0] : F.repos, !!eq.arme) : null;
   let temps = Math.abs(sin((corps.M.epaule + group.id) * 78.2)) * 20, rang = 0, depuis = 0, yaw0 = 0, proche = false, salut = true, coup = 0, hoche = 9, prochain = 0, dit = 0;
   Object.assign(A, { flaner: true, attitude: ATTITUDES[suite[0]] || null });
@@ -100,8 +103,8 @@ export function createFigurant({ perso, equipement = null, comportement = 'debou
       const enChemin = but && !f.parle, face = enChemin ? A.yaw : proche && !assis && (abs(vers0) > 0.75 || f.parle || A.virage) ? atan2(dx, dz) : proche ? A.yaw : yaw0, reste = tour(face - A.yaw);
       A.virage = proche && abs(reste) > 0.06; A.yaw += borne(reste * vers(dt, 5), -3.2 * dt, 3.2 * dt);
       if (d > 14) salut = true;
-      if (proche && salut && !enChemin && abs(vers0) < 1) { salut = false; acteur.humeur('content', 0.7); if (poli) { acteur.frappe([poli.salue, 0]); coup = temps; } else hoche = 0; }
-      if (!proche) acteur.humeur('content', 0);
+      if (proche && salut && !enChemin && abs(vers0) < 1) { salut = false; acteur.humeur('content', max(0.7, sourire)); if (poli) { acteur.frappe([poli.salue, 0]); coup = temps; } else hoche = 0; }
+      if (!proche) acteur.humeur('content', sourire);
       if (f.parle && temps > prochain) { prochain = temps + 2.1 + 1.3 * abs(sin(temps * 7)); if (poli && temps - coup > 1.4) { acteur.frappe([poli.dit[dit ^= 1], 0]); coup = temps; } else hoche = 0; }
       // une attitude, puis l'autre ; elle s'efface quand il se tourne pour répondre
       const tient = suite.length > 1 && depuis > 15 ? 0 : 1; A.attitudeK += (tient - A.attitudeK) * vers(dt, 3.5);

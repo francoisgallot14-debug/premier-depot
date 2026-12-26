@@ -129,7 +129,7 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
       const bas = suite.offsetTop + suite.offsetHeight - liste.offsetTop - liste.scrollTop - liste.clientHeight;
       if (bas > 0) liste.scrollTop += Math.min(bas, apres.offsetTop - liste.offsetTop - liste.scrollTop);
     }
-    resteABas(liste); resteABas(detail);
+    resteABas(liste); resteABas(detail); resteABas(liste.parentNode);       // debout, « L'histoire » défile d'un bloc
   }
   function remplit() {
     e.dataset.vue = vue;
@@ -140,9 +140,9 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
     if (vue === 'histoire') { histoire(); return; }
     const enCours = vue === 'encours', debout = !!e.closest('.debout');
     if (vue === 'guet') {                                // debout, une seule colonne ; couché, les grades à côté
-      const [ici, grades] = pageGuet(R, etat, () => montre());
+      const [ici, grades] = pageGuet(R, etat, () => montre(), debout);
       liste.append(ici); (debout ? liste : detail).append(grades);
-      if (!debout) detail.scrollTop += un(grades, '.actuel').getBoundingClientRect().top - detail.getBoundingClientRect().top - 44;     // couché, on tombe sur le sien
+      if (!debout && !un(grades, '.guet-relais')) detail.scrollTop += un(grades, '.actuel').getBoundingClientRect().top - detail.getBoundingClientRect().top - 44;     // couché, on tombe sur le sien (un Bras droit l'a déjà en haut)
       return;
     }
     const rang = (id) => (epingles.includes(id) ? 0 : R.estPrete(etat, id) ? 1 : R.QUETES[id].histoire ? 2 : 3);
@@ -191,6 +191,6 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
   return {
     id: 'journal', nom: 'Journal', e,
     /** `quoi` : l'id d'une quête à montrer, ou une vue (voir VUES). */
-    ouvre(state, quoi) { etat = state; if (VUES.some(([v]) => v === quoi)) vue = quoi; else if (quoi && state.quetes.encours[quoi]) { vue = 'encours'; choisie = quoi; } montre(quoi); },
+    ouvre(state, quoi) { etat = state; if (VUES.some(([v]) => v === quoi)) vue = quoi; else if (quoi && state.quetes.encours[quoi]) { vue = 'encours'; choisie = quoi; } liste.scrollTop = detail.scrollTop = 0; montre(quoi); },
   };
 }

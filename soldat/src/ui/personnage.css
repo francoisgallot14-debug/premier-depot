@@ -128,6 +128,7 @@
 .pe-titre:not(.debout) .p-portrait { width: 50px; height: 50px; }
 .pe-titre:not(.debout) .p-qui .p-mots { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pe-titre:not(.debout) .p-qui .p-mots :is(.p-nom, .p-etat) { display: block; }
+.pe-titre:not(.debout) .p-qui .p-etat { white-space: normal; }        /* « Chef de ronde du Guet, niveau 8 » : deux lignes plutôt qu'un niveau coupé */
 .pe-titre:not(.debout) .p-choisie .p-quand { display: inline; }
 .pe-titre:not(.debout) .p-choisie .p-quand::before { content: ' · '; }
 .pe-titre:not(.debout) .p-choisie:not(.p-efface) .p-gestes { padding-left: 66px; margin-top: -9px; padding-bottom: 0; }
@@ -237,6 +238,13 @@
 .pe-fiche .p-tete .p-mots { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-shadow: 0 1px 2px rgba(10, 8, 5, .8); }
 .pe-fiche .p-tete .p-nom { font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 2px; }
 .pe-fiche .p-tete .p-etat { font-size: 13.5px; color: #ecdcb6; }
+@media (max-width: 720px) {        /* petit téléphone couché : à côté des deux boutons, le grade passe sur deux lignes ; le nom se serre, sinon les cases du bas sortent de l'écran */
+  .pe-fiche:not(.debout) .p-tete .p-blason { width: 32px; height: 36px; }
+  .pe-fiche:not(.debout) .p-tete { padding-top: calc(var(--sh) + 4px); padding-bottom: 0; }
+  .pe-fiche:not(.debout) .p-tete .p-nom { font-size: 21px; line-height: 1; }
+  .pe-fiche:not(.debout) .p-tete .p-mots { gap: 1px; }
+  .pe-fiche:not(.debout) .p-tete .p-etat { font-size: 12px; line-height: 1.15; }
+}
 .pe-fiche .p-xp { width: min(170px, 100%); height: 5px; margin-top: 2px; border-radius: 3px; overflow: hidden; background: rgba(10, 8, 6, .6); box-shadow: 0 0 0 1px rgba(201, 162, 107, .55); }
 .pe-fiche .p-xp i { display: block; height: 100%; background: #e2b04a; transform-origin: 0 50%; }
 

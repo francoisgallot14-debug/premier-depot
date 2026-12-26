@@ -419,8 +419,10 @@ export function createUi(root, on = {}) {
     return res;
   }
 
-  let raisonAnim = null, raisonFin = 0;
+  let raisonAnim = null, raisonFin = 0, raisonLa = false;
   function dit(t) {
+    if (t === RAISONS.pas_en_face && aide === 'face') return;     // l'aide qu'on lit le dit déjà, et dit quoi faire
+    raisonLa = true; montre(null);                                // une seule chose à lire à la fois (voir choisisAide)
     raison.textContent = t;
     raison.classList.toggle('haut', t === RAISONS.pas_en_face);   // couché, elle cacherait le loup qui est dans son dos
     raison.classList.toggle('longue', t.length > 34);             // celles de la Blême tiennent en deux lignes
@@ -437,6 +439,7 @@ export function createUi(root, on = {}) {
   function cacheRaison() {
     clearTimeout(raisonFin);
     raisonAnim?.cancel(); raisonAnim = null;
+    raisonLa = false;
     raison.textContent = '';
     barre.classList.remove('parle');
   }
@@ -531,8 +534,8 @@ export function createUi(root, on = {}) {
     const allume = dernier.hero.attaque, res = on.onAttaque?.() || { ok: false };
     rebond(attaque);
     if (res.ok) {
-      if (allume) aideFaite('attaque');                  // allumée puis éteinte : tout est compris
-      else un(attaque, '.onde').animate([{ opacity: 0.95, transform: 'scale(.92)' }, { opacity: 0, transform: 'scale(1.5)' }], { duration: 380, easing: 'cubic-bezier(.15,.7,.3,1)' });
+      if (allume || aide !== 'attaque') aideFaite('attaque');       // éteinte, ou allumée sans qu'on ait rien eu à dire : c'est compris
+      if (!allume) un(attaque, '.onde').animate([{ opacity: 0.95, transform: 'scale(.92)' }, { opacity: 0, transform: 'scale(1.5)' }], { duration: 380, easing: 'cubic-bezier(.15,.7,.3,1)' });
       cacheRaison();
     } else {
       secoue(attaque, 6, 300);
@@ -582,20 +585,20 @@ export function createUi(root, on = {}) {
   // ───────────────────────── Aides de la première fois ─────────────────────────
   /**
    * Chacune ne vient qu'une fois sur ce téléphone, une seule à la fois, au moment où elle sert. Dans l'ordre où elles passent.
-   * quand : ce qui la fait venir ; tant : ce qu'elle reste, en secondes (sans `tant`, jusqu'au geste) ; calme : jamais pendant un combat.
+   * quand : ce qui la fait venir ; tant : ce qu'elle reste, en secondes (sans `tant`, jusqu'au geste ; un combat la fait patienter) ; calme : jamais pendant un combat.
    */
   const AIDES = {
     marcher: { texte: `Joystick gauche${nb}:<br>avance, recule, pas de côté`, quand: () => true },
     tourner: { texte: `Joystick droit${nb}:<br>tourne et regarde autour de toi`, quand: () => true },
     braises: { texte: 'Les braises au sol<br>te montrent où aller', tant: 8, calme: true, quand: () => guide && objectif?.x != null && Math.hypot(objectif.x - dernier.hero.x, objectif.z - dernier.hero.z) > 5 },
     face: { texte: `Joystick droit${nb}:<br>tourne-toi vers l’ennemi`, tant: 6, quand: () => deDos },
-    attaque: { texte: 'Appuie sur Attaque pour frapper,<br>appuie encore pour arrêter', tant: 9, quand: () => !!moment.loup },
+    attaque: { texte: 'Appuie sur Attaque pour frapper,<br>appuie encore pour arrêter', tant: 9, quand: () => !!moment.loup && !moment.attaque },
     approche: { texte: `Approche et fais-lui face${nb}:<br>tes coups partent alors tout seuls`, tant: 9, quand: () => !!moment.loup && moment.attaque && !moment.aPortee },
     sort: { texte: 'Touche un sort pour le lancer', tant: 9, quand: () => moment.combat },
     cible: { texte: 'Ce bouton passe<br>à l’ennemi suivant', tant: 7, quand: () => moment.combat && !!moment.loup && moment.autour > 1 },
     loup: { texte: 'Touche un ennemi<br>pour le choisir', tant: 7, quand: () => !moment.loup && moment.vu && moment.proche < (moment.chasse ? 24 : 15) },
     butin: { texte: 'Touche Ramasser<br>pour prendre ton butin', tant: 7, quand: () => devant?.type === 'butin' },
-    mieux: { texte: 'Tu as trouvé un meilleur objet.<br>Ouvre ton sac.', tant: 8, calme: true, quand: () => trouveMieux },
+    mieux: { texte: 'Tu as trouvé un meilleur objet.<br>Ouvre ton sac.', tant: 8, calme: true, quand: () => trouveMieux && dernier.sac.some((o) => gainDe(R, dernier, o) > 0) },
     manger: { texte: 'Ta vie ne remonte pas toute seule.<br>Arrête-toi et touche Manger.', tant: 9, calme: true, quand: () => dernier.hero.hp < dernier.hero.maxHp * 0.7 && dernier.repas > 0 },
     vendre: { texte: '', tant: 9, calme: true, quand: () => dernier.sac.length >= 12 && !dernier.pieces && !!marchandIci() },
     talent: { texte: 'Tu as un point de talent.<br>Ouvre le menu, puis Talents.', tant: 8, calme: true, quand: () => dernier.hero.points > 0 },
@@ -640,21 +643,24 @@ export function createUi(root, on = {}) {
     if (loup && aide === 'loup') aideFaite('loup');
     if (moment.aPortee && aide === 'approche') aideFaite('approche');
     if (moment.aPortee || !loup) deDos = false;
+    const la = AIDES[aide], lutte = h.inCombat || !!loup;
     if (ecran !== 'jeu' || !h.alive || annonces.visible) {  // une seule chose à lire à la fois ; à peine entrevue, elle reviendra
-      if (aide && tenue < 1.5) aide = null;
+      if (la?.calme && tenue >= AIDE.mini) aideFaite(aide);  // lue avant l'annonce : elle ne revient pas après
+      if (tenue < 1.5 || faites.has(aide)) aide = null;
+      repit = 0;
       montre(null);
       return;
     }
-    const la = AIDES[aide];
+    if (raisonLa) return;                                    // une phrase courte passe : l'aide reprend juste après
     if (la) {
       tenue += dt;
-      const chasse = la.calme && (h.inCombat || !!loup);    // le combat commence : ce n'est plus le moment
-      if (tenue >= (la.tant || Infinity) || (tenue >= AIDE.mini && (chasse || !la.quand()))) aideFaite(aide);
-      if (chasse || faites.has(aide)) { aide = null; repit = 0; }
+      const cede = lutte && (la.calme || !la.tant);          // le combat commence : ce n'est plus le moment
+      if (tenue >= (la.tant || Infinity) || (la.tant && tenue >= AIDE.mini && (cede || !la.quand()))) aideFaite(aide);
+      if (cede || faites.has(aide)) { aide = null; repit = 0; }
     } else {
       repit += dt;
-      const calme = !h.inCombat && !loup && !annonces.enAttente && repit >= AIDE.calme;
-      if (repit >= AIDE.souffle) for (const id in AIDES) if (!faites.has(id) && (calme || !AIDES[id].calme) && AIDES[id].quand()) { aide = id; tenue = 0; break; }
+      const calme = !lutte && !annonces.enAttente && repit >= AIDE.calme;
+      if (repit >= AIDE.souffle) for (const [id, a] of Object.entries(AIDES)) if (!faites.has(id) && (calme || !a.calme) && !(lutte && !a.tant) && a.quand()) { aide = id; tenue = 0; break; }
     }
     montre(aide);
   }
@@ -691,13 +697,12 @@ export function createUi(root, on = {}) {
   const outils = { regles: R, on, dit: (t) => annonces.petite({ titre: t }), reduit };
   const journal = createJournal({ ...outils, surCarte: (quete) => carnet.ouvre('carte', dernier, quete), surSuit: () => { lentT = -1; } });
   const carte = createCarte(outils), talents = createTalents(outils);
-  const carnet = createCarnet({ pages: [journal, carte, talents], onFerme: () => va('jeu') });
+  const carnet = createCarnet({ pages: [journal, carte, talents], surPage: (id) => { if (id === 'talents') aideFaite('talent'); }, onFerme: () => va('jeu') });
   const sacNeuf = classe(btnSac, 'neuf');
   /** Point rouge : il y a quelque chose à voir. */
   function pastille(id, oui) { if (id === 'sac') sacNeuf(oui); else tiroir.pastille(id, oui); }
   /** Un bouton de l'écran, un choix du tiroir, une touche. */
   function ouvrePage(id, quoi) {
-    if (id === 'talents') aideFaite('talent');
     if (id === 'pause') ouvreMenu();
     else if (id === 'sac') { if (ecran === 'jeu') { pastille('sac', false); aideFaite('mieux'); trouveMieux = false; on.onSac?.(); } }
     else if (ecran === 'carnet' && carnet.page === id && quoi === undefined) va('jeu');      // la même touche ouvre et referme
@@ -745,7 +750,8 @@ export function createUi(root, on = {}) {
   auToucher(recharger, () => location.reload());
   const annonces = createAnnonces({
     regles: R, reduit, image: (o) => on.vignette?.(o),
-    montree: (a) => jeu.classList.toggle('grand-moment', a?.genre === 'grande'),      // pendant une grande annonce, le suivi s'efface
+    // pendant une annonce, plus aucune aide ne reste ; pendant une grande, le suivi s'efface aussi
+    montree: (a) => { if (a) montre(null); jeu.classList.toggle('grand-moment', a?.genre === 'grande'); },
   });
   jeu.append(annonces.e, annonces.lueur);
   if (on.titre !== false) root.append(titre);
@@ -858,7 +864,7 @@ export function createUi(root, on = {}) {
   // ───────────────────────── À chaque image ─────────────────────────
   let force = true, vu = -1, tAvant = -1, immobile = 0, lentT = -1, dernier = null;
   let hpAvant = null, absAvant = 0, cibleId = null, cibleHp = 0, adieu = 0, metres = 0;
-  let objectif = null, aRendre = false, refuge = null, combatAvant = false;
+  let objectif = null, aRendre = false, refuge = null;
 
   // Les lignes du suivi : les quêtes du joueur ({ id… }, voir suivi dans core/quetes.js) et le prochain pas de l'histoire ({ pas }).
   let entrees = [], suiviVu = null, zoneVue = '';
@@ -1002,13 +1008,13 @@ export function createUi(root, on = {}) {
     boussole.met(regard, h.x, h.z, objectif, refuge, aRendre);
     // la petite flèche de chaque ligne : vers le haut, c'est droit devant
     for (const l of lignesSuivi) if (l.ou?.x != null) l.tourne((Math.round(((regard - Math.atan2(l.ou.x - h.x, l.ou.z - h.z)) * 180) / Math.PI / 6) * 6) % 360);
-    if (h.inCombat !== combatAvant) { combatAvant = h.inCombat; annonces.combat(h.inCombat); }
 
     // cible
     const portee = R.porteeAuto(h), mobs = state.mobs;
     const loup = R.getTarget(state), d = R.targetDistance(state), pnj = loup ? null : R.getAmi(state);
     if (pnj) { cibleId = null; adieu = 0; cibleVisible(false); }      // un ami prend la place de l'ennemi, sans attendre
     const pres = !!loup && d <= portee, ok = pres && R.faitFace(state);
+    annonces.combat(h.inCombat || (!!loup && h.attaque));      // dès qu'on marche sur lui, prêt à frapper, rien ne le cache
     if (loup) {
       const neuf = loup.id !== cibleId;
       if (neuf) {

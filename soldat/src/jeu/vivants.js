@@ -20,6 +20,7 @@ export const VUE = {
   moyen: 26,             // au-delà, une image sur trois
   apied: 10,             // quelqu'un qui change de place à moins de ça y va en marchant
 };
+const _v = new Vector3();
 const VIENT = 0.9, PART = 0.7;       // secondes pour apparaître, pour s'effacer (les gens)
 const CHEZ_EUX = 22;                 // plus loin du refuge que ça (m), on n'est pas au camp : voir createHabitant
 
@@ -37,10 +38,13 @@ function habille(vue, v, n = 0, contours = VUE.contours) {
 
 const VOILE = 0.62;                  // ce qu'on enlève d'un géant qui se met entre la caméra et nous
 const doux = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** Le sol sous les pieds des gens : la carte, et le plancher des cages (qui y est enfermé n'a pas les pieds dans les planches). */
-function solDesGens(map) {
-  const cages = map.props.filter((p) => p.type === 'cage'), sol = Object.create(map);
-  if (cages.length) sol.height = (x, z) => { let y = map.height(x, z); for (const { x: cx, z: cz, s = 1 } of cages) y += 0.14 * s * (1 - doux(0.6 * s, 0.85 * s, Math.hypot(x - cx, z - cz))); return y; };
+/** Le sol sous les pieds des gens : la carte, et le plancher des cages, fermées ou ouvertes (qui y est enfermé n'a pas les pieds dans les planches). Celles de l'histoire vont et viennent : on les relit quand la carte change. */
+export function solDesGens(map) {
+  const sol = Object.create(map); let cages = [], version = NaN;
+  sol.height = (x, z) => {
+    if (map.version !== version) { version = map.version; cages = [...map.props, ...(map.constructions || [])].filter((p) => p.type === 'cage' || p.type === 'cage_ouverte'); }
+    let y = map.height(x, z); for (const { x: cx, z: cz, s = 1 } of cages) y += 0.14 * s * (1 - doux(0.6 * s, 0.85 * s, Math.hypot(x - cx, z - cz))); return y;
+  };
   return sol;
 }
 /** Chaque matière d'un personnage a sa propre disparition (la mort) : on y ajoute la nôtre, sans la toucher. → { k } à régler. */
@@ -177,6 +181,8 @@ export function createVivants(scene, heros = null) {
     vue: (id) => vues.get(id)?.v || null,
     /** À qui le joueur parle (identifiant), ou null : il le regarde et hoche la tête. Rend cette personne. */
     parleA(id) { for (const g of gens.values()) g.f.parle = false; const g = id ? gens.get(id) : null; if (g) g.f.parle = true; return g || null; },
+    /** À quelle hauteur au-dessus de ses pieds est son visage (m) : assis, penché sur sa canne ou debout, comme on le voit. */
+    visage(g, map) { const y = g.f.corps.os.Head.getWorldPosition(_v).y + 0.1 - map.height(g.x, g.z); return y > 0.5 && y < 2.4 ? y : g.f.assis ? 1.15 : 1.58; },
     synchronise, synchroniseGens,
     /**
      * Derrière le rideau, tout ce que cette zone pourra montrer : les espèces de ses meutes (l'histoire en amène plus tard) et leurs renforts.

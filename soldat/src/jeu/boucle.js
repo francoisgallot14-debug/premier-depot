@@ -1,10 +1,10 @@
 // La boucle : doigts → règles → images. Une image coûte le moins possible, et rien n'est créé en route.
 import { Matrix4 } from 'three';
-import { commandes, update } from '../core/index.js';
+import { ZONES, commandes, interactionProche, update } from '../core/index.js';
 import { gabarit } from '../render/betes/especes.js';
 import { loupEnFace } from '../render/camera.js';
 import { shared } from '../render/materials.js';
-import { pickQui } from '../render/picking.js';
+import { pickQui, pickRelais } from '../render/picking.js';
 
 const DEGAGE = 14;          // le décor s'efface aussi devant le monstre qu'on combat, jusqu'à cette distance (m)
 const RETARD_DOIGT = 0.12;  // temps entre l'image que l'œil a vue et le doigt qui se pose
@@ -21,7 +21,8 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
   const face = { x: 0, y: 1, z: 0, combat: 0, ample: 0 };         // le milieu du monstre en face, par rapport aux pieds du héros, et sa taille (en douceur)
   // où était la caméra aux dernières images (voir sousLeDoigt)
   const film = Array.from({ length: 16 }, () => ({ t: 0, matrixWorld: new Matrix4(), matrixWorldInverse: new Matrix4() }));
-  let image = 0, horloge = 0, ralenti = 0, avant = 0, auto = true, taille = false, redessine = false, retard = 0;
+  let image = 0, horloge = 0, ralenti = 0, avant = 0, auto = true, taille = false, redessine = false, retard = 0, panneau = null;
+  const place = { haut: 1, gauche: 1 };
 
   /** Les règles avancent de dt, puis tout ce qui se voit suit. force : des commandes toutes faites, à la place des joysticks (essais). */
   function avance(dt, force) {
@@ -44,12 +45,23 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
     return evenements;
   }
 
+  /**
+   * Ce que le panneau de la conversation laisse voir de l'image (1 : tout) : au-dessus de lui, ou à sa gauche quand il se tient à droite (le brevet, téléphone couché).
+   * Il change de taille d'une page à l'autre. On lit sa place sans compter ses animations.
+   */
+  function libre() {
+    panneau ||= document.querySelector('.dialogue .parole');
+    const e = panneau?.offsetParent, h = e?.clientHeight ? panneau.offsetTop / e.clientHeight : 1, g = e?.clientWidth ? panneau.offsetLeft / e.clientWidth : 0, cote = g > 0.35 && h < 0.5;
+    place.haut = cote ? 1 : Math.min(1, Math.max(0, h)); place.gauche = cote ? g : 1;
+    return place;
+  }
+
   /** Tout ce qui se voit rejoint l'état du jeu. */
   function anime(dt, dtCam = dt) {
     const { state, monde, heros, stage } = jeu;
     heros.update(dt, state);
     heros.group.visible = state.hero.bond?.genre !== 'saut_brume';        // le mage n'est plus que brume, le temps du saut
-    extra.wolfSeen = monde.update(dt, dtCam, state, jeu.ui.screen === 'dialogue');
+    extra.wolfSeen = monde.update(dt, dtCam, state, jeu.ui.screen === 'dialogue' ? libre() : null);
     extra.yaw = monde.cam.yaw;
     const vue = film[++image % film.length];
     vue.t = horloge += dtCam;
@@ -94,6 +106,7 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
 
   /** Une image, quel que soit l'écran. */
   function pas(dt, ms = 0, montre = true, force = null) {
+    jeu.stage.occupe = 0;
     if (jeu.mode === 'studio') {                  // création, fiche : le studio prend la place du monde
       jeu.autoQ.skip();
       if (jeu.ecrans.studio?.ouvert) { jeu.ecrans.studio.update(dt); if (montre) jeu.ecrans.studio.rend(); }
@@ -142,6 +155,11 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
       const vue = film.reduce((a, f) => (Math.abs(horloge - f.t - RETARD_DOIGT) < Math.abs(horloge - a.t - RETARD_DOIGT) ? f : a));
       vue.projectionMatrix = stage.camera.projectionMatrix;
       return qui(stage.camera) ?? qui(vue);
+    },
+    /** Le doigt est-il sur le relais que propose le bouton d'action (« Planter », « Changer ») ? Alors le toucher vaut le bouton. */
+    relaisSousLeDoigt(x, y) {
+      const { state, stage, canvas } = jeu, r = canvas.getBoundingClientRect(), i = interactionProche(state);
+      return i?.type === 'relais' && pickRelais(state, ZONES[state.zone].relais, stage.camera, x - r.left, y - r.top, r.width, r.height) === i.id;
     },
     /** false : la boucle s'arrête, seul pas() fait avancer le jeu (essais automatiques). */
     get auto() { return auto; }, set auto(v) { auto = v; avant = performance.now(); },

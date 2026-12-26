@@ -241,8 +241,8 @@ export function bouton(cls, f, ...contenu) {
   return b;
 }
 export const nomme = (e, label) => { e.setAttribute('aria-label', label); return e; };
-/** « Garde du Guet · niveau 4 ». Sans grade (une partie d'avant le camp, pas encore reprise) : « Soldat, niveau 4 ». La classe, elle, se voit à l'écusson. */
-export const quiEst = ({ classe, niveau, grade }) => (GRADES[grade] ? `${GRADES[grade].nom} du Guet · niveau${nb}${niveau}` : `${CLASSES[classe]?.nom || classe}, niveau${nb}${niveau}`);
+/** « Garde du Guet, niveau 4 » (sur deux lignes s'il le faut, sans signe perdu au bout). Sans grade (une partie d'avant le camp, pas encore reprise) : « Soldat, niveau 4 ». La classe, elle, se voit à l'écusson. */
+export const quiEst = ({ classe, niveau, grade }) => (GRADES[grade] ? `${GRADES[grade].nom}${nb}du${nb}Guet, niveau${nb}${niveau}` : `${CLASSES[classe]?.nom || classe}, niveau${nb}${niveau}`);
 
 /** Un mot en haut de l'écran, qui s'efface seul. */
 export function dis(section, texte) {

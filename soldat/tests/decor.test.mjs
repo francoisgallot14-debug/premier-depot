@@ -11,7 +11,8 @@ import { ARBRES } from '../src/render/decor/arbres.js';
 import { createGame } from '../src/core/index.js';
 import { majCamp, COULEURS } from '../src/core/camp.js';
 import { MODELES, POINTS, batir, basculer, creerPoseur } from '../src/render/decor/accessoires.js';
-import { OUVRAGES } from '../src/render/decor/ouvrages.js';
+import { CROC, OUVRAGES } from '../src/render/decor/ouvrages.js';
+import { solDesGens } from '../src/jeu/vivants.js';
 import { creerCamp } from '../src/render/decor/camp.js';
 import { GENRES, creerFeux } from '../src/render/decor/feux.js';
 import { creerTresors, dessinDe } from '../src/render/decor/tresors.js';
@@ -262,4 +263,79 @@ test('les relais : au grade 2, là où la Blême a reculé ; une lanterne les al
   const f = K.feux.liste.length; K.state.camp.relais = { [R[0].id]: 'lanterne' }; K.c.maj(K.state, true); K.joue(4, R[0].x, R[0].z);
   assert.equal(K.feux.liste.length, f + 2); assert.ok(K.feux.liste.every((l) => l.k === 1));
   K.state.camp.relais = {}; K.c.maj(K.state, true); K.joue(4, R[0].x, R[0].z); assert.equal(K.feux.liste.length, f);
+});
+
+test('la lanterne d’un relais pend à son crochet, éclaire le sol sans l’aveugler, et ne fait pas une tache', () => {
+  const T = THEMES.foret, C = palette(T.couleurs), forme = (nom) => { const m = new Pate(); MODELES[nom].fab(m, C, 0, createRng(5), T); const g = m.finir(); g.computeBoundingBox(); return g.boundingBox; };
+  const l = forme('relais_lanterne'), nu = forme('relais');
+  assert.ok(nu.max.y > CROC[1] && nu.max.x > CROC[0] - 0.05, 'le poteau a de quoi la porter');
+  assert.ok(l.max.y > 1.4, 'elle est en l’air, on la voit depuis le ciel');
+  // la lueur de la lanterne reste plus petite que le poteau n'est haut ; celle du sol est large, couchée et sans cœur
+  assert.ok(GENRES.relais.halo / 2 < CROC[1] && GENRES.relais.eclat < 0.6, 'la lueur ne cache pas la lanterne');
+  assert.ok(GENRES.flaque.plat && GENRES.flaque.halo > 4 && !GENRES.relais.plat);
+  const K = camp({ quetes: { faites: FIN }, camp: { grade: 5 } }), R = ZONES.foret.relais[0]; K.c.maj(K.state, false); const avant = K.feux.liste.length;
+  K.state.camp.relais = { [R.id]: 'lanterne' }; K.c.maj(K.state, true); K.joue(4, R.x, R.z);
+  const [relais, flaque] = ['relais', 'flaque'].map((g) => K.feux.liste.slice(avant).find((f) => f.genre === g)), y = K.state.map.height(R.x, R.z);
+  assert.ok(Math.abs(relais.x - R.x - Math.cos(R.yaw) * CROC[0]) < 0.05 && Math.abs(relais.z - R.z + Math.sin(R.yaw) * CROC[0]) < 0.05, 'la flamme est dans la lanterne, pas dans le poteau');
+  assert.ok(relais.y - y > 0.75 && relais.y - y < CROC[1] && flaque.y - y < 0.3, `flamme à ${(relais.y - y).toFixed(2)} m, lueur à ${(flaque.y - y).toFixed(2)} m`);
+});
+
+test('la cage de Mahaut : fermée, puis ouverte du côté où elle sort, même emprise, et sans chantier', () => {
+  const T = THEMES.foret, C = palette(T.couleurs), forme = (nom) => { const m = new Pate(); MODELES[nom].fab(m, C, 0, createRng(5), T); return m.finir(); };
+  assert.ok(MODELES.cage.direct && MODELES.cage_ouverte.direct, 'elle s’ouvre d’un coup : elle ne sort pas de terre');
+  /** Des barreaux entre 0,4 et 1,2 m de haut, au milieu de cette face (sens : -1 ou 1 sur l'axe) ? */
+  const barree = (g, axe, sens) => { const p = g.attributes.position, i = g.index.array, [u, v] = axe === 'z' ? ['getZ', 'getX'] : ['getX', 'getZ'];
+    for (let t = 0; t < i.length; t += 3) { const s = [0, 1, 2].map((k) => i[t + k]), m = (f) => s.reduce((a, k) => a + p[f](k), 0) / 3, bas = Math.min(...s.map((k) => p.getY(k))), haut = Math.max(...s.map((k) => p.getY(k))); if (m(u) * sens > 0.45 && Math.abs(m(v)) < 0.42 && bas < 1.1 && haut > 0.5) return true; }
+    return false; };
+  const f = forme('cage'), o = forme('cage_ouverte'); assert.ok(barree(f, 'z', -1), 'fermée'); assert.ok(!barree(o, 'z', -1), 'le passage est libre'); assert.ok(barree(o, 'z', 1) && barree(o, 'x', -1), 'les autres faces sont là');
+  // dans l'histoire : au clic, la cage change, et le plancher sous les pieds reste le même
+  const de = (compte) => { const s = createGame({ seed: 7, quetes: { faites: FIN.slice(0, 5), encours: { g2: { compte } } } }); majCamp(s, false); return s; };
+  const avant = de([1, 0, 0]).map, apres = de([1, 1, 0]).map, type = (m) => m.constructions.filter((p) => /^cage/.test(p.type)).map((p) => p.type);
+  assert.deepEqual([type(avant), type(apres)], [['cage'], ['cage_ouverte']]);
+  const c = apres.constructions.find((p) => p.type === 'cage_ouverte'), sol = solDesGens(apres); assert.ok(sol.height(c.x, c.z) - apres.height(c.x, c.z) > 0.1); assert.equal(sol.height(c.x + 3, c.z), apres.height(c.x + 3, c.z));
+});
+
+// ───────── D'une région à l'autre ─────────
+/** Un décor entier, sans écran : les dessins au canevas sont vides, tout le reste est vrai. */
+async function decorDe(zone) {
+  const vide = () => { const g = new Proxy({}, { get: (o, k) => (k in o ? o[k] : k === 'getImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /Gradient/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {}), set: (o, k, v) => { o[k] = v; return true; } }); return { width: 0, height: 0, getContext: () => g }; };
+  globalThis.document ||= { createElement: vide };
+  const { createDecor } = await import('../src/render/decor/index.js');
+  const s = createGame({ seed: 7, zone, niveau: 13, quetes: { faites: ['f1', 'f2', 'f3', 'g1', 'f4', 'g2', 'g3', 'g4', 'f5'], encours: {} }, veilleuses: ['foret', 'marais'], camp: { grade: 3 } }), d = createDecor(s.map, {});
+  return { s, d };
+}
+/** Les programmes que ce décor demandera à la carte graphique : clé et texte. */
+function programmes(groupe) {
+  const vus = new Set();
+  groupe.traverse((o) => {
+    for (const m of [o.material, o.customDepthMaterial].flat()) {
+      if (!m) continue;
+      const base = { MeshToonMaterial: 'toon', MeshBasicMaterial: 'basic', MeshDepthMaterial: 'depth' }[m.type], sh = base ? { ...THREE.ShaderLib[base], uniforms: {}, defines: {} } : { vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: {} };
+      m.onBeforeCompile(sh, null);
+      vus.add(`${o.isInstancedMesh ? 1 : 0} ${m.type} ${JSON.stringify(m.defines || {})} ${m.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey ? '' : m.customProgramCacheKey()} ${sh.vertexShader}${sh.fragmentShader}`);
+    }
+  });
+  return vus;
+}
+test('d’une région à l’autre, presque rien de neuf à fabriquer pour la carte graphique : les couleurs d’un monde sont des réglages, pas du texte', async () => {
+  const connus = programmes((await decorDe('foret')).d.group);
+  for (const [zone, neufs] of [['marais', 1], ['cols', 3]]) {        // au marais, d'autres poussières dans l'air ; aux cols, la neige qui tombe, la glace et la neige du sol
+    const l = [...programmes((await decorDe(zone)).d.group)].filter((p) => !connus.has(p));
+    assert.ok(l.length <= neufs, `${zone} : ${l.length} programmes neufs au lieu de ${neufs}`);
+    for (const p of l) connus.add(p);
+  }
+});
+test('revenir dans une région rend exactement le même décor, même après des chantiers qui ont fauché l’herbe', async () => {
+  const lis = (g) => { const l = []; g.traverse((o) => { if (o.geometry) l.push([o.name, o.geometry.drawRange.count, ...Object.keys(o.geometry.attributes).sort().flatMap((k) => { const a = o.geometry.attributes[k], t = (a.data || a).array; return [k, t.length, t.reduce((s, v, i) => (s * 31 + Math.round(v * 1000) + i) % 1000003, 0)]; })]); }); return JSON.stringify(l); };
+  const cam = new THREE.PerspectiveCamera(55, 0.6, 0.1, 200); cam.position.set(4, 14, 9); cam.lookAt(0, 1, 0); cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+  const passe = async (faites) => {
+    const { d } = await decorDe('foret'), sh = { ...THREE.ShaderLib.toon, uniforms: {} }; d.group.getObjectByName('sol').material.onBeforeCompile(sh);
+    shared.uHero.value.set(0, 1, 0); d.update(0.1, 0, 0, cam); d.update(0.1, 0, 0, cam);
+    const vu = [lis(d.group), sh.uniforms.uCarte.value.image.data.slice()];
+    if (faites) { d.setCamp(createGame({ seed: 7, quetes: { faites, encours: {} }, camp: { grade: 5 } }), false); d.update(0.1, 0, 0, cam); assert.notEqual(lis(d.group), vu[0], 'le camp achevé a pris la place de l’herbe'); }
+    d.dispose();
+    return vu;
+  };
+  const un = await passe(['f1', 'f2', 'f3', 'g1', 'f4', 'g2', 'g3', 'g4', 'f5', 'g5', 'f8', 'f9', 'f7', 'f10', 'f16', 'f12', 'f6']), deux = await passe(null);
+  assert.equal(deux[0], un[0]); assert.deepEqual(deux[1], un[1], 'la lumière au sol');
 });

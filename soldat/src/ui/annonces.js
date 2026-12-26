@@ -1,5 +1,5 @@
 // Les annonces : montée de niveau, zone, lieu découvert, quête prête, coffre rare, Veilleuse rallumée ; un coin de forêt qui s'ouvre, le camp qui grandit, un grade.
-// Une seule à la fois, courte, jamais au milieu d'un combat ni sur une conversation ; aucune ne prend le doigt.
+// Une seule à la fois, courte, jamais pendant un combat ni sur une conversation ; aucune ne prend le doigt.
 // Aussi : le rideau d'un changement de zone et les pages de récit (début du jeu, fin de chapitre).
 import * as icones from './icons.js';
 import { nb, propre, el, bouton, un, auToucher } from './menu.js';
@@ -9,6 +9,7 @@ const RIDEAU_MIN = 1500;             // le temps de lire le nom, même si la zon
 const FONDU = 380;
 const APRES_COMBAT = 0.7;            // un souffle entre la fin du combat et l'annonce (s)
 const LUE = 0.6;                     // une annonce coupée avant cette part de sa durée n'a pas été lue : elle reviendra
+const PERIME = 5;                    // ce qui a attendu plus longtemps pendant un combat ne se dit plus (s) : le journal et le sac le disent encore ; `garde` y échappe
 const LIEU = { reste: 30, marge: 6 };   // un lieu découvert ne se dit plus après tant de secondes, ni à tant de mètres de son bord
 
 // ───────────────────────── Un paysage découpé, au bas du rideau ─────────────────────────
@@ -69,18 +70,19 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
   const lueur = el('div', 'lueur', { 'aria-hidden': 'true' });
   const rideau = el('section', 'ecran zone', { 'aria-live': 'polite', 'aria-label': 'Voyage' });
   const fin = el('section', 'ecran fin', { role: 'dialog', 'aria-modal': 'true' });
-  let file = [], montre = null, montreA = 0, minuteur = 0, combat = false, gele = false, rideauA = -1e9;
+  let file = [], montre = null, montreA = 0, minuteur = 0, combat = false, combatA = 0, gele = false, rideauA = -1e9;
 
   /** Ajoute à la file. Une annonce au même titre remplace celle qui attend. */
   function ajoute(a) {
     file = file.filter((x) => x.titre !== a.titre || x.sur !== a.sur);
+    a.ne = performance.now();
     file.push(a);
     file.sort((x, y) => (y.rang || 0) - (x.rang || 0));
     if (file.length > 5) file.length = 5;
     plusTard(90);                    // ce qui arrive au même instant se range d'abord
   }
   function plusTard(ms) { if (montre) return; clearTimeout(minuteur); minuteur = setTimeout(suivante, ms); }
-  /** Encore vraie ? Une annonce peut attendre longtemps : `avant`, l'heure où elle ne vaut plus rien ; `vaut()`, ce qu'il faut pour la dire. */
+  /** Encore vraie ? Une annonce peut attendre longtemps : `avant`, l'heure où elle ne vaut plus rien ; `vaut()`, ce qu'il faut pour la dire ; `garde`, elle passe même après un long combat. */
   const vaut = (a) => (!a.avant || performance.now() < a.avant) && (!a.vaut || a.vaut());
   function suivante() {
     if (montre || gele || combat) return;
@@ -121,7 +123,7 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
   const grande = (a) => ajoute({ genre: 'grande', duree: 2900, ...a });
   const petite = (a) => ajoute({ genre: 'petite', duree: 2000, ...a });
   /** Un moment du récit, lu sans rien lâcher : un bandeau sombre sur toute la largeur, le temps qu'il faut pour le lire. */
-  const recit = (texte) => grande({ sous: texte, classe: 'moment', duree: Math.max(7000, 2600 + texte.length * 48), rang: 3.5 });
+  const recit = (texte) => grande({ sous: texte, classe: 'moment', garde: true, duree: Math.max(7000, 2600 + texte.length * 48), rang: 3.5 });
 
   /** Traduit un événement du jeu en annonce. */
   function evenement(ev, state) {
@@ -131,7 +133,7 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
         if (sort) dits.push(`<b class="nouveau-sort"><i>${icones.medaillonSort(sort)}</i><span><small>Nouveau sort</small>${propre(R.SORTS[sort].nom)}</span></b><span class="sort-texte">${propre(R.SORTS[sort].texte)}</span>`);
         if (ev.spe) dits.push('<span>Le moment est venu de choisir ta voie</span>');
         else if (ev.points > 0) dits.push(`<span>${ev.points > 1 ? `${ev.points}${nb}points` : `1${nb}point`} de talent à placer</span>`);
-        grande({ sur: 'Niveau', titre: String(ev.n), sous: dits.join(''), html: true, duree: sort ? 6200 : 3000, rang: 3, lueur: 'or', classe: `niveau${sort ? ' a-sort' : ''}` });
+        grande({ sur: 'Niveau', titre: String(ev.n), sous: dits.join(''), html: true, duree: sort ? 6200 : 3000, rang: 3, garde: true, lueur: 'or', classe: `niveau${sort ? ' a-sort' : ''}` });
         break;
       }
       case 'zone_entree': {
@@ -145,17 +147,17 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
         grande({ sur: 'Lieu découvert', titre: ev.nom, duree: 2300, lieu: true, avant: performance.now() + LIEU.reste * 1000, vaut: l && (() => Math.hypot(h.x - l.x, h.z - l.z) < l.r + LIEU.marge) });
         break;
       }
-      case 'quete_prete': petite({ sur: 'Quête à rendre', titre: R.QUETES[ev.id].titre, dessin: icones.flamme('bleue'), duree: 2600, rang: 1, vaut: () => !state?.quetes || !!state.quetes.encours[ev.id] }); break;   // rendue entre-temps : rien à dire
+      case 'quete_prete': petite({ sur: 'Quête à rendre', titre: R.QUETES[ev.id].titre, dessin: icones.flamme('bleue'), duree: 2600, rang: 1, garde: true, vaut: () => !state?.quetes || !!state.quetes.encours[ev.id] }); break;   // rendue entre-temps : rien à dire
       case 'coffre_ouvert': {
         const [o, ...autres] = ev.objets || [];
-        if (ev.rare) avecImage(grande, o, { sur: 'Coffre rare', titre: o ? nomObjet(o) : 'Une belle trouvaille', teinte: teinte(o), mieux: o && gainDe(R, state, o), sous: autres.map(nomObjet).join(' · '), dessin: icones.icone('ouvrir'), classe: 'coffre-rare', rang: 2, lueur: 'or', duree: 3400 });
+        if (ev.rare) avecImage(grande, o, { sur: 'Coffre rare', titre: o ? nomObjet(o) : 'Une belle trouvaille', teinte: teinte(o), mieux: o && gainDe(R, state, o), sous: autres.map(nomObjet).join(' · '), dessin: icones.icone('ouvrir'), classe: 'coffre-rare', rang: 2, garde: true, lueur: 'or', duree: 3400 });
         else for (const x of (ev.objets || []).slice(0, 2)) trouve(x, state);
         break;
       }
       case 'loot_drop': {                        // personne ne l'a laissé tomber : une récompense ou un coffre, et plus de place dans le sac
         if (ev.fromId != null) break;
         const ici = () => { const b = state.butins.find((x) => x.id === ev.id), h = state.hero; return !!b && Math.hypot(b.x - h.x, b.z - h.z) < 8; };
-        petite({ titre: 'Sac plein : l’objet est à tes pieds.', dessin: icones.icone('sac'), duree: 3600, rang: 3, vaut: ici });
+        petite({ titre: 'Sac plein : l’objet est à tes pieds.', dessin: icones.icone('sac'), duree: 3600, rang: 3, garde: true, vaut: ici });
         break;
       }
       case 'loot_take': for (const o of ev.objets.slice(0, 3)) trouve(o, state); break;
@@ -165,23 +167,23 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
       case 'territoire': ouvre(ev); break;
       case 'brume_levee':
         file = file.filter((x) => !x.territoires);
-        grande({ sur: 'La Blême s’est levée', titre: 'Toute la forêt est ouverte', rang: 1.6, lueur: 'grand', classe: 'ouvre', duree: 4200 });
+        grande({ sur: 'La Blême s’est levée', titre: 'Toute la forêt est ouverte', rang: 1.6, garde: true, lueur: 'grand', classe: 'ouvre', duree: 4200 });
         break;
       case 'construit': {
         if (!ev.texte) break;
         const grade = file.find((x) => x.grade);            // le tableau arrive avec le grade : une seule annonce
-        if (grade && !grade.plus) { grade.plus = propre(ev.texte); grade.duree = 4200; } else petite({ sur: 'Au camp', titre: ev.texte, dessin: icones.icone('batir'), duree: Math.max(2600, 1300 + ev.texte.length * 42), rang: 1, classe: 'camp' });
+        if (grade && !grade.plus) { grade.plus = propre(ev.texte); grade.duree = 4200; } else petite({ sur: 'Au camp', titre: ev.texte, dessin: icones.icone('batir'), duree: Math.max(2600, 1300 + ev.texte.length * 42), rang: 1, garde: true, classe: 'camp' });
         break;
       }
-      case 'promotion': petite({ grade: ev.rang, sur: 'Ton nouveau grade', titre: `${ev.nom} du Guet`, dessin: icones.insigne(R.GRADES[ev.rang].id), duree: 3000, rang: 1.8, classe: 'promotion' }); break;
+      case 'promotion': petite({ grade: ev.rang, sur: 'Ton nouveau grade', titre: `${ev.nom} du Guet`, dessin: icones.insigne(R.GRADES[ev.rang].id), duree: 3000, rang: 1.8, garde: true, classe: 'promotion' }); break;
       case 'relais': relais(ev); break;
       case 'veilleuse': {
         const z = R.ZONES[ev.zone];
         coupe(z.veilleuse.nom);
-        grande({ sur: 'Le feu est revenu', titre: z.veilleuse.nom, sous: 'La Blême recule', dessin: icones.flamme('doree'), rang: 4, lueur: 'grand', duree: 4600 });
+        grande({ sur: 'Le feu est revenu', titre: z.veilleuse.nom, sous: 'La Blême recule', dessin: icones.flamme('doree'), rang: 4, garde: true, lueur: 'grand', duree: 4600 });
         break;
       }
-      case 'specialisation': { const s = R.SPECIALISATIONS[ev.spe]; grande({ sur: 'Ta voie', titre: s.nom, sous: `${s.passif.nom}${nb}: ${s.passif.texte}`, rang: 2, duree: 3600 }); break; }
+      case 'specialisation': { const s = R.SPECIALISATIONS[ev.spe]; grande({ sur: 'Ta voie', titre: s.nom, sous: `${s.passif.nom}${nb}: ${s.passif.texte}`, rang: 2, garde: true, duree: 3600 }); break; }
       case 'rare': petite({ titre: 'Une bête rare rôde par ici', dessin: icones.icone('elite'), duree: 2600, avant: performance.now() + 15000 }); break;
       default:
     }
@@ -205,7 +207,7 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
     const a = file.find((x) => x.territoires), tous = [...(a?.territoires || []), e];
     file = file.filter((x) => x !== a);
     const noms = tous.map((t) => (/^(Les? |La |L’)/.test(t.nom) && t.nom !== tous[0].nom ? t.nom[0].toLowerCase() + t.nom.slice(1) : t.nom));
-    grande({ territoires: tous, rang: 1.6, lueur: 'or', classe: 'ouvre', ...(tous.length < 2 ? { sur: 'Un passage s’ouvre', titre: e.nom, sous: e.texte, duree: 3800 }
+    grande({ territoires: tous, rang: 1.6, garde: true, lueur: 'or', classe: 'ouvre', ...(tous.length < 2 ? { sur: 'Un passage s’ouvre', titre: e.nom, sous: e.texte, duree: 3800 }
       : { sur: 'La Blême recule', titre: `${tous.length} chemins s’ouvrent`, sous: `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}`, duree: 4600 }) });
   }
   /** Ce qu'on vient de faire à un relais : seul le dernier geste compte. */
@@ -271,8 +273,16 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
 
   return {
     e, lueur, rideau, fin, grande, petite, recit, evenement, ouvreRideau, montreFin,
-    /** Un combat commence ou finit. Une petite annonce déjà là finit de se dire ; une grande cacherait l'ennemi. */
-    combat(v) { combat = v; if (!v) plusTard(APRES_COMBAT * 1000); else if (montre?.genre === 'grande') retire(); },
+    /** Un combat commence ou finit. Rien ne reste sur l'ennemi ; après, on ne dit que ce qui est encore frais, ou qui compte (`garde`). */
+    combat(v) {
+      if (v === combat) return;
+      combat = v;
+      const t = performance.now();
+      if (v) { combatA = t; retire(); return; }
+      for (const a of file) a.attente = (a.attente || 0) + t - Math.max(combatA, a.ne);
+      file = file.filter((a) => a.garde || a.attente < PERIME * 1000);
+      plusTard(APRES_COMBAT * 1000);
+    },
     /** Un écran ou une conversation prend la place (true), ou la rend. */
     gele(v) { gele = v; if (!v) plusTard(350); else retire(); },
     /** Tout oublier (nouvelle partie). */

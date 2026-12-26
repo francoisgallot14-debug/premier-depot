@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { SORTS, SOLDAT, LOUP } from '../core/data.js';
 import { BESTIAIRE } from '../core/bestiaire.js';
 import { porteeAuto, targetDistance } from '../core/heros.js';
+import { ZONES } from '../core/zones.js';
 import { createBolas } from './bolas.js';
 import { PUFF, ORB } from './fx/particules.js';
 import { creeKit } from './fx/kit.js';
@@ -23,6 +24,7 @@ import { creeZones } from './fx/zones.js';
 import { creeEtats } from './fx/etats.js';
 import { creeCoups, cote } from './fx/coups.js';
 import { creeMoments } from './fx/moments.js';
+import { CROC } from './decor/ouvrages.js';
 import { C, smooth, largeurDe, sommetDe, sin, cos } from './fx/commun.js';
 
 export { FX_CSS } from './fx/chiffres.js';
@@ -81,7 +83,7 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
       // le camp : sobre. Ce qui se bâtit et la Blême qui recule se voient déjà tout seuls (decor/camp.js, bleme.js).
       case 'promotion': K.rond(h.x, h.z, 1.5, C.or, 0.6, 0.8); K.motes(h.x, K.pied(h.x, h.z), h.z, 9, C.or, 0.7, 2.6); break;
       case 'relais': {
-        const p = (state.map.props || []).find((o) => o.type === 'relais' && Math.hypot(o.x - e.x, o.z - e.z) < 1), a = p ? p.rot : 0, x = e.x + cos(a) * 0.33, z = e.z - sin(a) * 0.33, y = K.sol(e.x, e.z) + 0.8;      // là où pend la lanterne
+        const a = ZONES[state.zone]?.relais?.find((r) => r.id === e.id)?.yaw || 0, x = e.x + cos(a) * CROC[0], z = e.z - sin(a) * CROC[0], y = K.sol(e.x, e.z) + CROC[1] - 0.5;      // là où pend la lanterne
         if (e.action === 'planter') { K.eclat(x, y, z, 0.5, C.feuVif, 0.3); K.sparks(x, y, z, 7, 2.6, 0.045, C.feuVif); K.motes(x, y - 0.3, z, 5, C.ambre, 0.25, 1.4); }
         else if (e.action === 'reprendre') K.volute(x, y, z, 3, 0.1, 0.24, C.fumee, 0.6);
         break;

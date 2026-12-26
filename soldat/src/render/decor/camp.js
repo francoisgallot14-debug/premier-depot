@@ -13,7 +13,8 @@ const LOIN = 45;                  // m : ce qui change plus loin du héros se fa
 const PAN = { rempart: 3.32, rempart_pierre: 3.32 };                   // m : la largeur dessinée d'un pan
 const MONTE = 0.8, DESCEND = 0.5, ETALE = 1.1, RETARD = 0.2;      // s : une pièce sort de terre, une autre s'enfonce ; du premier départ au dernier ; ce qui part a un peu d'avance
 const BUDGET = 4;                 // ms par image pour préparer les pièces
-const GRAINS = 160;               // nuages de poussière d'un même chantier, au plus
+const GRAINS = 240;               // bouffées de poussière d'un même chantier, au plus
+const POUSSIERE = [0.16, 0.36];   // m : rayon d'une bouffée, de la plus fine à la plus grosse
 const GRADE_RELAIS = 2;
 /** Terre battue autour de ce qu'on bâtit : rayon en mètres, à la taille 1. */
 const USE = { tente: 0.9, hutte: 1.6, etal: 1.2, forge: 1.7, tour_guet: 1.7, tas_buches: 0.4, tas_peaux: 0.5, sechoir: 0.7, chevalet: 1.0, mannequin: 0.9, ratelier: 0.6, porte_rempart: 2.0, chapelet: 0.3, bouteilles: 0.4, tas_rondins: 0.6 };
@@ -36,25 +37,25 @@ export function creerCamp({ groupe, matiere, feux, poser, carte, raser, setFeu, 
   // ───── la poussière
   const P = panneaux('poussiere', GRAINS, { aP: 4, aQ: 4 }, `attribute vec4 aP, aQ; uniform vec3 uEye; uniform float uT; varying vec2 vP; varying float vK, vG;
     void main() {
-      float a = (uT - aP.w) / (0.75 + 0.55 * aQ.w), v1 = 1.0 - exp(-3.0 * max(a, 0.0));
-      vec3 w = aP.xyz + vec3(aQ.y, 0.25 + 0.55 * aQ.w, aQ.z) * v1, v = normalize(uEye - w), c = normalize(vec3(v.z, 0.0, -v.x)), h = cross(v, c);
+      float a = (uT - aP.w) / (0.42 + 0.26 * aQ.w), v1 = 1.0 - exp(-3.0 * max(a, 0.0));
+      vec3 w = aP.xyz + vec3(aQ.y, 0.04 + 0.12 * aQ.w, aQ.z) * v1 + vec3(0.0, aQ.x * 0.4, 0.0), v = normalize(uEye - w), c = normalize(vec3(v.z, 0.0, -v.x)), h = cross(v, c);
       vP = vec2(position.x, position.y * 2.0 - 1.0); vK = a; vG = aQ.w * 6.28;
-      w += (c * vP.x + h * vP.y) * aQ.x * (0.35 + 0.65 * v1) + v * 0.4;
+      w += (c * vP.x + h * vP.y * 0.62) * aQ.x * (0.4 + 0.6 * v1) + v * 0.12;
       gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); if (a < 0.0 || a > 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     }`, `varying vec2 vP; varying float vK, vG;
     void main() {
-      float an = atan(vP.y, vP.x), d = length(vP) * (1.0 + 0.10 * sin(an * 5.0 + vG) + 0.06 * sin(an * 3.0 - vG * 2.0)), creux = smoothstep(0.55, 1.0, vK) * 0.9;
-      float a = (1.0 - smoothstep(0.78, 0.98, d)) * smoothstep(creux - 0.25, creux + 0.05, d + 0.25 * (1.0 - vK)) * 0.62 * smoothstep(1.0, 0.55, vK);
-      gl_FragColor = vec4(mix(vec3(0.72, 0.58, 0.42), vec3(0.95, 0.86, 0.70), smoothstep(-0.5, 0.6, vP.y + 0.3 * vP.x)), a);
+      float an = atan(vP.y, vP.x), d = length(vP) * (1.0 + 0.10 * sin(an * 5.0 + vG) + 0.06 * sin(an * 3.0 - vG * 2.0)), creux = smoothstep(0.4, 1.0, vK) * 0.9;
+      float a = (1.0 - smoothstep(0.35, 0.98, d)) * smoothstep(creux - 0.35, creux + 0.05, d + 0.25 * (1.0 - vK)) * 0.40 * smoothstep(1.0, 0.25, vK);
+      gl_FragColor = vec4(mix(vec3(0.66, 0.53, 0.37), vec3(0.88, 0.78, 0.60), smoothstep(-0.5, 0.6, vP.y + 0.3 * vP.x)), a);
     }`, {});
   P.mesh.material.uniforms.uT = { value: 0 }; P.mesh.renderOrder = 6.1; P.mesh.visible = false; groupe.add(P.mesh);
-  /** Un petit nuage au pied de tout ce qui bouge. Écrit d'un coup : chaque grain sait quand il naît. */
+  /** De petites bouffées au ras du sol, au pied de tout ce qui bouge : jamais plus hautes que le genou, elles ne cachent rien. Écrit d'un coup : chaque grain sait quand il naît. */
   function poussiere(l) {
-    const n = l.length ? borne(floor(GRAINS / l.length), 1, 6) : 0; let k = 0;
+    const n = l.length ? borne(floor(GRAINS / l.length), 1, 9) : 0; let k = 0;
     for (const e of l) for (let i = 0; i < n && k < GRAINS; i++, k++) {
-      const o = e.q.ombres[i % max(1, e.q.ombres.length)] || { x: e.q.x, z: e.q.z, r: 0.3 }, a = k * 2.4, r = o.r * (0.5 + 0.5 * ((k * 0.618) % 1)), c = cos(a), s = sin(a);
-      P.a.aP.setXYZW(k, o.x + c * r, e.q.y + 0.1, o.z + s * r, e.t0 + 0.04 + 0.45 * ((k * 0.37) % 1) * e.duree);
-      P.a.aQ.setXYZW(k, (0.45 + 0.5 * ((k * 0.73) % 1)) * min(1.3, 0.5 + e.q.haut * 0.3), c * 0.8, s * 0.8, (k * 0.29) % 1);
+      const o = e.q.ombres[i % max(1, e.q.ombres.length)] || { x: e.q.x, z: e.q.z, r: 0.3 }, a = k * 2.4, r = o.r * (0.75 + 0.35 * ((k * 0.618) % 1)), c = cos(a), s = sin(a);
+      P.a.aP.setXYZW(k, o.x + c * r, e.q.y + 0.08, o.z + s * r, e.t0 + 0.04 + 0.45 * ((k * 0.37) % 1) * e.duree);
+      P.a.aQ.setXYZW(k, POUSSIERE[0] + (POUSSIERE[1] - POUSSIERE[0]) * ((k * 0.73) % 1) * min(1, 0.4 + e.q.haut * 0.3), c * 0.4, s * 0.4, (k * 0.29) % 1);
     }
     P.g.instanceCount = k; P.a.aP.needsUpdate = P.a.aQ.needsUpdate = true; P.mesh.visible = k > 0;
   }
@@ -147,7 +148,7 @@ export function creerCamp({ groupe, matiere, feux, poser, carte, raser, setFeu, 
   function sortie(q) { debout.delete(q.cle); const c = casier(caseDe(q.x, q.z)); c.l.splice(c.l.indexOf(q), 1); c.sale = true; }
 
   function ouvre() {
-    const { entrent, sortent } = chantier, proche = (q) => long(q.x - hx, q.z - hz) < LOIN, sol = new Map();
+    const { entrent, sortent } = chantier, proche = (q) => !MODELES[q.type].direct && long(q.x - hx, q.z - hz) < LOIN, sol = new Map();
     for (const q of sortent) { sortie(q); tuilesDe(q, sol); }
     for (const q of entrent) { entre(q); tuilesDe(q, sol); }
     const bouge = [], ajoute = (l, sens, duree, t) => { const v = l.filter(proche), p = min(0.17, ETALE / max(1, v.length - 1)); v.forEach((q, n) => bouge.push({ q: { ...q, petit: false }, vrai: q, sens, duree, t0: t + n * p, fait: false })); };

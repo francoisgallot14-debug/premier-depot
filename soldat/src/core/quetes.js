@@ -349,7 +349,7 @@ const LISTE = [
   // ═════════════════════════ Marais de Tristelande ═════════════════════════
   {
     id: 'm1', zone: 'marais', histoire: true, titre: 'La marmite qui luisait', niveau: 5, requiert: ['f9'], si: 'grade:5', donneur: 'brune', rend: 'isaure', part: 0.08,
-    buts: [{ type: 'parler', pnj: 'isaure', n: 1, texte: 'Trouver Isaure, la passeuse, dans le marais', repliques: ['Une pièce par tête. … Toi, tu cherches quelqu’un. Ça se voit à tes pieds.'] }],
+    buts: [{ type: 'parler', pnj: 'isaure', n: 1, texte: 'Trouver Isaure, la passeuse', repliques: ['Une pièce par tête. … Toi, tu cherches quelqu’un. Ça se voit à tes pieds.'] }],
     textes: {
       propose: ['Ta première mission, {grade}. Un de nos dormeurs a vu Aubin partir vers le sud, la nuit où tout s’est éteint. Il portait une marmite de fer, et elle luisait.', 'Nos braises. Il va vers Tristelande. Là-bas, il y a un village sur pilotis, et personne ne traverse le marais sans Isaure, la passeuse. Commence par elle.', 'Écoute les gens, donne un coup de main. Ici, on tiendra : tu as bien construit. Et… ramène-le, {nom}. Entier, si possible. C’est mon ami.'],
       encours: 'La porte de Tristelande est tout au sud, après la mare. La Blême s’est écartée, on peut passer.',
@@ -790,13 +790,13 @@ const LISTE = [
   },
 ];
 
-/** Les contrats du tableau : toujours deux à l'affiche, repris dans l'ordre. Un contrat rendu laisse la place au suivant. Rien ne presse. */
+/** Les contrats du tableau : deux à l'affiche, repris dans l'ordre. Un contrat rendu laisse la place au suivant. Rien ne presse. Le premier de la forêt se fait dès qu'on a le tableau : un loup, un renard. */
 const contrat = (id, zone, titre, niveau, but, propose, rendu) => ({
   id, zone, titre, niveau, contrat: true, requiert: [], donneur: `tableau_${zone}`, rend: `tableau_${zone}`, part: 0.2,
   buts: [but], textes: { propose: [propose], encours: 'Le papier est toujours là. Personne n’est pressé.', rendu: [rendu] }, recompense: { objets: 1, rarete: 'commun' },
 });
 const CONTRATS = [
-  contrat('kf1', 'foret', 'Nuits trop courtes', 1, { type: 'tuer', espece: 'loup', n: 3, texte: 'Vaincre des loups blêmis' }, '« Les loups hurlent toute la nuit. Moi, je hurle toute la journée. » — la sergente', '« Bien dormi. Merci. »'),
+  contrat('kf1', 'foret', 'Nuits trop courtes', 1, { type: 'tuer', espece: ['loup', 'renard'], n: 2, texte: 'Vaincre des loups ou des renards blêmis' }, '« Ça hurle et ça glapit toute la nuit. Moi, je hurle toute la journée. » — la sergente', '« Bien dormi. Merci. »'),
   contrat('kf2', 'foret', 'Mains baladeuses', 2, { type: 'tuer', espece: ['brigand', 'brigand_archer'], n: 3, texte: 'Chasser les brigands' }, '« On m’a volé une louche. C’est la guerre. » — Perrine', '« La louche était dans la marmite. La guerre continue quand même. »'),
   contrat('kf3', 'foret', 'Des crocs pour Firmin', 2, { type: 'butin', objet: 'croc', espece: 'loup', n: 3, chance: 0.8, texte: 'Récolter des crocs bleuis' }, '« Achète crocs de loup. Pour les sciences. Ne posez pas de question. » — un herboriste du Sud', '« Parfaits. L’un d’eux mord encore, c’est passionnant. »'),
   contrat('kf4', 'foret', 'Le sentier du haut', 3, { type: 'tuer', espece: 'cerf', n: 3, texte: 'Écarter les cerfs blêmis' }, '« Un cerf m’a encore poursuivi jusque dans l’arbre. C’est le même arbre. » — un bûcheron', '« Je suis descendu. »'),
@@ -849,9 +849,13 @@ export function estPrete(state, id) {
   return !!e && q.buts.every((_, i) => estFait(e, q, i));
 }
 
-/** Y a-t-il de quoi remplir ce contrat ? Un monstre qui vit dans la Blême, personne ne peut l'atteindre. */
-const faisable = (state, id) => ZONES[QUETES[id].zone].meutes.some((m) => concerne(QUETES[id].buts[0], m.espece, m.nom) && existe(state, QUETES[id].zone, m));
-/** Les deux contrats à l'affiche dans une zone : les premiers de la file qui conviennent au niveau du personnage. Rien tant que le tableau n'est pas là. */
+const A_LA_RONDE = 3;
+/** Y a-t-il de quoi remplir ce contrat sans attendre qu'une bête revienne ? Il en faut trois à la ronde (ou autant qu'il en demande). Celles que la Blême cache, et celles qui ont un nom, ne comptent pas. */
+function faisable(state, id) {
+  const { zone, buts: [b] } = QUETES[id];
+  return ZONES[zone].meutes.reduce((n, m) => n + (!m.nom && concerne(b, m.espece) && existe(state, zone, m) ? m.n : 0), 0) >= Math.min(A_LA_RONDE, quantite(b));
+}
+/** Les contrats à l'affiche dans une zone, deux au plus : les premiers de la file qui conviennent au niveau du personnage. Rien tant que le tableau n'est pas là ; un seul tant que presque toute la forêt est sous la Blême. */
 function affiche(state, zone) {
   if (!vrai(state, ZONES[zone].tableau.si)) return [];
   const file = CONTRATS_ZONE[zone], n = file.length, depuis = state.quetes.tableau[zone] || 0, out = [];

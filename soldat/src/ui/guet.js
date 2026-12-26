@@ -94,9 +94,10 @@ const fanion = (grade) => `<i class="fanion">${icones.insigne(grade)}</i>`;
 // ───────────────────────── La page du journal ─────────────────────────
 /**
  * @param {object} R les règles ; @param {object} state ; @param {() => void} refait à appeler quand un choix a changé la page
+ * @param {boolean} [debout] une seule colonne ; couché, un Bras droit a ses choix à gauche ; à droite son grade, puis qui veille où, puis l'échelle : tout ce qui compte se voit sans défiler
  * @returns {[HTMLElement, HTMLElement]} où on en est (et ce qu'on décide), puis les six grades
  */
-export function pageGuet(R, state, refait) {
+export function pageGuet(R, state, refait, debout = true) {
   const g = R.etatCamp(state), rang = g.grade.rang, page = el('div', 'guet', { style: `--c:${couleurCamp(R, state)}` });
   const reste = Math.max(0, g.a - g.renom), part = g.suivant ? Math.min(1, (g.renom - g.de) / (g.a - g.de)) : 1;
   const fin = g.manque && `${g.manque[0].toLowerCase()}${g.manque.slice(1)}`;
@@ -107,17 +108,18 @@ export function pageGuet(R, state, refait) {
     <div class="renom"><p><span><b>${g.renom}</b> de renommée</span>${g.suivant ? `<span>${propre(g.suivant.nom)}${nb}: <b>${g.a}</b></span>` : ''}</p><div class="renom-barre" role="progressbar" aria-label="Renommée" aria-valuemin="${g.de}" aria-valuemax="${g.a}" aria-valuenow="${g.renom}"><i style="width:${Math.round(part * 100)}%"></i></div></div>
     <p class="guet-suite${g.prete ? ' prete' : ''}">${g.prete ? `<i>${icones.flamme('bleue')}</i>` : ''}<span>${propre(suite)}</span></p>`));
   if (rang >= 4) page.append(choix(R, state, refait));
-  if (rang >= 2) page.append(veilleurs(R, state));
-  return [page, echelle(R, rang)];
+  const serre = !debout && rang >= 4, grades = echelle(R, rang, serre);
+  if (serre) grades.firstChild.after(veilleurs(R, state)); else if (rang >= 2) page.append(veilleurs(R, state));
+  return [page, grades];
 }
 
-/** Les six grades : ceux qu'on a, le prochain ; des autres, seulement le nom. */
-function echelle(R, rang) {
-  const lignes = R.GRADES.map((g) => {
-    const quoi = g.rang === rang ? 'actuel' : g.rang < rang ? 'gagne' : g.rang === rang + 1 ? 'prochain' : 'cache', dit = quoi !== 'cache';
-    return `<li class="${quoi}"><i>${icones.insigne(dit ? g.id : '')}</i><div><b>${propre(g.nom)}${quoi === 'actuel' ? '<em>c’est toi</em>' : quoi === 'prochain' ? '<em>ensuite</em>' : ''}</b>${dit ? `<p><strong>${CHARGE}${nb}:</strong> ${propre(g.charge)}</p><p class="avantage"><strong>${GAIN}${nb}:</strong> ${propre(g.avantage)}</p>` : ''}</div></li>`;
-  });
-  return el('div', 'guet', {}, `<h4>Les grades du Guet</h4><ol class="echelle">${lignes.join('')}</ol>`);
+/** Les six grades : ceux qu'on a, le prochain ; des autres, seulement le nom. `dabord` : le nôtre passe devant, à part ; à sa place dans l'échelle, il ne reste que son nom. */
+function echelle(R, rang, dabord = false) {
+  const ligne = (g, seul = false) => {
+    const quoi = g.rang === rang ? 'actuel' : g.rang < rang ? 'gagne' : g.rang === rang + 1 ? 'prochain' : 'cache', dit = quoi !== 'cache' && !seul;
+    return `<li class="${seul ? 'gagne' : quoi}"><i>${icones.insigne(dit || seul ? g.id : '')}</i><div><b>${propre(g.nom)}${quoi === 'actuel' ? '<em>c’est toi</em>' : quoi === 'prochain' ? '<em>ensuite</em>' : ''}</b>${dit ? `<p><strong>${CHARGE}${nb}:</strong> ${propre(g.charge)}</p><p class="avantage"><strong>${GAIN}${nb}:</strong> ${propre(g.avantage)}</p>` : ''}</div></li>`;
+  };
+  return el('div', 'guet', {}, `${dabord ? `<ol class="echelle">${ligne(R.GRADES[rang])}</ol>` : ''}<h4>Les grades du Guet</h4><ol class="echelle">${R.GRADES.map((g) => ligne(g, dabord && g.rang === rang)).join('')}</ol>`);
 }
 
 /** Bras droit : les couleurs du camp, et de quoi sont faits ses remparts. */
@@ -138,7 +140,7 @@ function choix(R, state, refait) {
   const couleur = R.COULEURS.find((x) => x.id === c.couleur);
   e.append(el('h4', '', {}, `Les couleurs du camp<small>${propre(couleur?.nom)}</small>`), rangee('couleur', 'Les couleurs du camp', 'couleurs', R.COULEURS.map((x) => [x.id, x.nom, `<i></i><u>${icones.icone('coche')}</u>`, x.hex])),
     el('h4', '', {}, 'Les remparts'), rangee('rempart', 'Les remparts', 'remparts', R.REMPARTS.map((x) => [x.id, x.nom, `<i>${icones.mur(x.id)}</i><span><b>${propre(x.nom)}</b><small>${propre(x.dit)}</small></span>`])),
-    el('p', 'guet-note', {}, debout ? 'Tu peux changer d’avis quand tu veux : au camp, ça se voit tout de suite.' : 'Tu peux changer d’avis quand tu veux. Les bannières changent tout de suite, les remparts quand ils seront debout.'));
+    el('p', `guet-note${debout ? ' sue' : ''}`, {}, debout ? 'Tu peux changer d’avis quand tu veux : au camp, ça se voit tout de suite.' : 'Tu peux changer d’avis quand tu veux. Les bannières changent tout de suite, les remparts quand ils seront debout.'));
   return e;
 }
 

@@ -1,7 +1,6 @@
 // Fabrique un personnage animable en UN SEUL maillage (un appel de dessin) à partir de morceaux
 // simples accrochés à des os. Couleurs par sommet, pas de texture.
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { characterMaterial, outlineMaterial } from './materials.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
@@ -55,14 +54,7 @@ export function buildRig(bones, parts, opts = {}) {
     g.deleteAttribute('uv');
     g.applyMatrix4(_m);
     // normales lissées sur tout le morceau : sert au contour (sinon la coque se déchire aux arêtes)
-    const welded = g.clone();
-    welded.deleteAttribute('normal');
-    const w = mergeVertices(welded, 1e-4);
-    w.computeVertexNormals();
-    const lookup = new Map();
-    const wp = w.attributes.position, wn = w.attributes.normal;
-    const k3 = (x, y, z) => `${Math.round(x * 5e3)},${Math.round(y * 5e3)},${Math.round(z * 5e3)}`;
-    for (let i = 0; i < wp.count; i++) lookup.set(k3(wp.getX(i), wp.getY(i), wp.getZ(i)), i);
+    const { lisse, lookup } = souder(g);
     if (part.flat && g.index) g = g.toNonIndexed();
     if (part.flat) g.computeVertexNormals();
     if (g.index) g = g.toNonIndexed();
@@ -83,10 +75,10 @@ export function buildRig(bones, parts, opts = {}) {
       pos.push(v.x, v.y, v.z);
       n.set(N.getX(i), N.getY(i), N.getZ(i)).applyMatrix3(nm).normalize();
       nor.push(n.x, n.y, n.z);
-      const j = lookup.get(k3(x, y, z));
+      const j = lookup.get(cle(Math.round(x * 5e3), Math.round(y * 5e3), Math.round(z * 5e3)));
       if (j === undefined || part.outline === false) smo.push(0, 0, 0);
       else {
-        n.set(wn.getX(j), wn.getY(j), wn.getZ(j)).applyMatrix3(nm).normalize();
+        n.fromArray(lisse, j).applyMatrix3(nm).normalize();
         smo.push(n.x, n.y, n.z);
       }
     }
@@ -126,6 +118,31 @@ export function buildRig(bones, parts, opts = {}) {
     },
     dispose() { geo.dispose(); material.dispose(); if (outline) outline.material.dispose(); skeleton.dispose(); },
   };
+}
+
+/** Trois entiers (± 65 000) en un seul nombre : une clé bien plus vite trouvée qu'un texte. */
+export const cle = (x, y, z) => ((x + 65536) * 131072 + (y + 65536)) * 131072 + (z + 65536);
+/** Soude les points confondus d'une forme (au dixième de millimètre) et lisse ses normales par-dessus les arêtes. lookup : où lire la normale (dans `lisse`) du point à cet endroit. */
+function souder(g) {
+  const P = g.attributes.position.array, idx = g.index, nb = idx ? idx.count : P.length / 3, lieux = new Map(), lookup = new Map(), q = new Uint32Array(nb), p = [];
+  for (let i = 0; i < nb; i++) {
+    const a = (idx ? idx.getX(i) : i) * 3, k = cle(~~(P[a] * 1e4 + 0.5), ~~(P[a + 1] * 1e4 + 0.5), ~~(P[a + 2] * 1e4 + 0.5));
+    let j = lieux.get(k);
+    if (j === undefined) { lieux.set(k, j = p.length); p.push(P[a], P[a + 1], P[a + 2]); lookup.set(cle(Math.round(P[a] * 5e3), Math.round(P[a + 1] * 5e3), Math.round(P[a + 2] * 5e3)), j); }
+    q[i] = j;
+  }
+  const lisse = new Float32Array(p.length);
+  for (let i = 0; i < nb; i += 3) {
+    const a = q[i], b = q[i + 1], c = q[i + 2];
+    const ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2], vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (const j of [a, b, c]) { lisse[j] += x; lisse[j + 1] += y; lisse[j + 2] += z; }
+  }
+  for (let j = 0; j < lisse.length; j += 3) {
+    const l = Math.sqrt(lisse[j] ** 2 + lisse[j + 1] ** 2 + lisse[j + 2] ** 2) || 1;
+    lisse[j] /= l; lisse[j + 1] /= l; lisse[j + 2] /= l;
+  }
+  return { lisse, lookup };
 }
 
 function flipFaces(g) {

@@ -85,7 +85,10 @@ export function createDialogue({ regles: R, on, dit, reduit, surFini }) {
       action(`Merci, ${nom.textContent.split(' ').at(-1)}`, () => {
         R.promeut(etat);
         const relu = R.dialogue(etat, pnj);              // le grade a pu changer ce qu'elle propose ; ce qu'on venait écouter reste à dire
-        accueil(d.ecoute ? { ...relu, repliques: d.repliques, ecoute: d.ecoute } : relu);
+        const [histoire] = relu.proposees;
+        if (d.ecoute) accueil({ ...relu, repliques: d.repliques, ecoute: d.ecoute });
+        else if (!relu.ecoute && !relu.promotion && !relu.pretes.length && histoire && R.QUETES[histoire].histoire) propose(histoire);   // la suite de l'histoire s'enchaîne : on est envoyé, on ne choisit pas dans une liste
+        else accueil(relu);
       }, 'plein');
     });
   }

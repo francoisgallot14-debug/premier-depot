@@ -7,6 +7,7 @@ import { sin, exp, min } from './outils.js';
 /**
  * Les sortes de lumières. flamme : [largeur, hauteur] en mètres (absente : pas de flamme). halo : taille de la lueur.
  * eclat : force du halo (1 = normale) ; c : couleur ; rayon : jusqu'où elle éclaire ; force : 0 à 1 ; vacille : tremblement.
+ * plat : la lueur est couchée par terre, sans cœur vif (une flaque de lumière, pas une boule).
  */
 export const GENRES = {
   feu: { flamme: [1.15, 1.45], halo: 4.6, c: [1.0, 0.52, 0.18], rayon: 9.5, force: 1.0, vacille: 0.16, h: 0.5, eclat: 0.72 },
@@ -16,8 +17,8 @@ export const GENRES = {
   glace: { halo: 2.6, c: [0.42, 0.74, 1.0], rayon: 4.5, force: 0.42, vacille: 0.02 },
   forge: { flamme: [0.7, 0.62], halo: 3.0, c: [1.0, 0.42, 0.12], rayon: 6.5, force: 0.8, vacille: 0.14, h: 0.2, eclat: 0.8 },
   guet: { flamme: [0.9, 1.15], halo: 4.4, c: [1.0, 0.56, 0.20], rayon: 11, force: 0.7, vacille: 0.14, h: 0.4, eclat: 0.85 },        // en haut de la tour : on la voit de loin
-  relais: { halo: 3.8, c: [1.0, 0.64, 0.26], rayon: 7.5, force: 0.85, vacille: 0.05, eclat: 1.1 },
-  flaque: { halo: 5.5, c: [1.0, 0.60, 0.24], rayon: 1, force: 0, vacille: 0.05, eclat: 0.38 },                                     // la lueur qu'une lanterne de relais laisse par terre
+  relais: { halo: 1.7, c: [1.0, 0.58, 0.20], rayon: 7.5, force: 0.6, vacille: 0.05, eclat: 0.42, h: 0.35 },                          // discrète : on doit voir la lanterne, pas une boule de feu
+  flaque: { halo: 6.4, c: [1.0, 0.62, 0.24], rayon: 1, force: 0, vacille: 0.05, eclat: 1.05, plat: true },                           // la lueur qu'une lanterne de relais laisse par terre
   chandelle: { halo: 1.5, c: [1.0, 0.62, 0.24], rayon: 3.6, force: 0.4, vacille: 0.10, eclat: 0.55 },
   bouteilles: { halo: 1.9, c: [0.50, 0.82, 1.0], rayon: 3.5, force: 0.4, vacille: 0.03, eclat: 0.7 },
   spores: { halo: 3.4, c: [0.32, 0.95, 0.80], rayon: 5.5, force: 0.55, vacille: 0.04 },
@@ -71,17 +72,18 @@ export function creerFeux(cap) {
       gl_FragColor = vec4(c * a, a * 0.96);
     }`, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   flammes.mesh.renderOrder = 6.2;
-  const halos = panneaux('halos', cap, { aP: 4, aC: 4, aB: 2 }, `attribute vec4 aP, aC; attribute vec2 aB; uniform float uTime; uniform vec3 uEye, uHero; varying vec2 vP; varying vec3 vC;
+  const halos = panneaux('halos', cap, { aP: 4, aC: 4, aB: 2 }, `attribute vec4 aP, aC; attribute vec2 aB; uniform float uTime; uniform vec3 uEye, uHero; varying vec2 vP; varying vec3 vC; varying float vCoeur;
     void main() {
       vec3 w = aP.xyz, v = normalize(uEye - w), c = normalize(vec3(v.z, 0.0, -v.x)), h = cross(v, c); float d = distance(w, uEye);
-      vec2 e = vec2(position.x, position.y * 2.0 - 1.0); vP = e;
-      w += (c * e.x + h * e.y) * aP.w * 0.5 + v * min(aP.w * 0.25, d * 0.4);       // un peu devant l'objet, pour ne pas être coupé
-      float t = 1.0 + aB.y * (sin(uTime * 9.0 + aP.x) + 0.6 * sin(uTime * 15.7 + aP.z * 2.0));
+      vec2 e = vec2(position.x, position.y * 2.0 - 1.0); vP = e; vCoeur = step(0.0, aB.y);
+      if (aB.y < 0.0) { w += vec3(e.x, 0.0, -e.y) * aP.w * 0.5; w += normalize(uEye - w) * 0.7; }      // couchée : chaque coin avance vers l'œil, l'image ne bouge pas et les bosses du sol ne la coupent plus
+      else w += (c * e.x + h * e.y) * aP.w * 0.5 + v * min(aP.w * 0.25, d * 0.4);       // un peu devant l'objet, pour ne pas être coupé
+      float t = 1.0 + abs(aB.y) * (sin(uTime * 9.0 + aP.x) + 0.6 * sin(uTime * 15.7 + aP.z * 2.0));
       float pres = aB.x > 0.0 ? smoothstep(aB.x, aB.x * 0.6, distance(aP.xz, uHero.xz)) : 1.0;
       vC = aC.rgb * aC.a * t * pres * horsBleme(aP.xz) * smoothstep(1.5, 6.5, d) * mix(1.0, 1.0 - smoothstep(38.0, 72.0, d), step(aP.w, 20.0));
       gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); if (aC.a < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    }`, `varying vec2 vP; varying vec3 vC;
-    void main() { float d = length(vP), k = max(0.0, 1.0 - d); gl_FragColor = vec4(vC * (k * k * 0.55 + 0.45 * exp(-d * d * 26.0) * step(d, 1.0)), 1.0); }`, { blending: THREE.AdditiveBlending });
+    }`, `varying vec2 vP; varying vec3 vC; varying float vCoeur;
+    void main() { float d = length(vP), k = max(0.0, 1.0 - d); gl_FragColor = vec4(vC * (k * k * 0.55 + 0.45 * vCoeur * exp(-d * d * 26.0) * step(d, 1.0)), 1.0); }`, { blending: THREE.AdditiveBlending });
   halos.mesh.renderOrder = 6.4;
 
   const { aP: fP, aT: fT } = flammes.a, { aP: hP, aC: hC, aB: hB } = halos.a;
@@ -95,7 +97,7 @@ export function creerFeux(cap) {
       const o = liste[i], G = GENRES[o.genre], t = o.taille, c = o.c || G.c;
       if (o.k < 0.01) continue;
       if (G.flamme) { fP.setXYZW(nf, o.x, o.y, o.z, (o.x * 0.37 + o.z * 0.71) % 1); fT.setXYZW(nf, G.flamme[0] * t, G.flamme[1] * t, o.k, 0); nf++; }
-      hP.setXYZW(nh, o.x, o.y + (G.h || 0) * t, o.z, G.halo * t); hC.setXYZW(nh, c[0], c[1], c[2], min(1.6, o.k) * 0.62 * (G.eclat || 1)); hB.setXY(nh, G.pres || 0, G.vacille); nh++;
+      hP.setXYZW(nh, o.x, o.y + (G.h || 0) * t, o.z, G.halo * t); hC.setXYZW(nh, c[0], c[1], c[2], min(1.6, o.k) * 0.62 * (G.eclat || 1)); hB.setXY(nh, G.pres || 0, G.plat ? -G.vacille : G.vacille); nh++;
     }
     flammes.g.instanceCount = nf; flammes.mesh.visible = nf > 0; fP.needsUpdate = fT.needsUpdate = true;
     halos.g.instanceCount = nh; halos.mesh.visible = nh > 0; hP.needsUpdate = hC.needsUpdate = hB.needsUpdate = true;

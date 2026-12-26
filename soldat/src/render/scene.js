@@ -130,10 +130,10 @@ export const BLEME_GLSL = /* glsl */`
   // c : ce qu'on verrait sans elle ; w : ce point dans le monde
   vec3 dansLaBleme(vec3 c, vec3 w, vec3 dir, vec3 air) {
     float d = bordBleme(w.xz), dechire = uBl[0].z;
-    #ifdef TRONC_BLEME      // (part effacée de sa cime, hauteur sur le tronc) : si c'est elle qu'on voit derrière, il s'y fond ; ses pointillés feraient une souche sciée
+    #ifdef TRONC_BLEME      // (part effacée de sa cime, hauteur sur le tronc) : il se voile autant que ce qu'on voit derrière lui, jamais plus (il ressortirait en blanc) ; en pleine brume seulement, il s'y noie
       if (TRONC_BLEME.x > 0.01) {
         float fond = bordBleme(w.xz + dir.xz * min(TRONC_BLEME.y / max(-dir.y, 0.15), 9.0));
-        d = mix(d, max(d, fond + 3.0 * smoothstep(-0.5, 2.0, fond)), TRONC_BLEME.x * smoothstep(0.4, 2.4, TRONC_BLEME.y));
+        d = mix(d, max(d, fond + 2.0 * smoothstep(3.0, 5.5, fond)), TRONC_BLEME.x * smoothstep(0.4, 2.4, TRONC_BLEME.y));
       }
     #endif
     if (d < -2.0 - 4.0 * dechire) return c;
@@ -454,6 +454,34 @@ export function createStage(canvas, { quality = 'belle', theme = 'foret', render
     sun.target.updateMatrixWorld();
   };
 
+  // three.js ne réclame les programmes de la carte d'ombres qu'au premier dessin, un par un, et la page reste bloquée à chacun. On les demande donc
+  // avec les autres : la même matière de profondeur, vue par une scène sans brume et pour une image à part ; le dessin les retrouve tout faits.
+  const FACE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };      // les mêmes que WebGLShadowMap
+  const sansBrume = Object.create(scene, { fog: { value: null } }), profondeurs = new Map(), aPart = {};
+  function prepareOmbres(groupe) {
+    const l = new Map();
+    groupe.traverse((o) => {
+      if (!o.isMesh || !(o.castShadow || o.customDepthMaterial) || !o.material) return;
+      const face = o.material.shadowSide ?? FACE[o.material.side], cle = `${o.isInstancedMesh ? 1 : 0}${o.isInstancedMesh && o.instanceColor ? 1 : 0}${o.isSkinnedMesh ? 1 : 0}${face}`;
+      if (l.has(cle)) return;
+      let m = profondeurs.get(cle);
+      if (!m) { m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: face }); profondeurs.set(cle, m); }
+      l.set(cle, Object.create(o, { material: { value: m } }));
+    });
+    const { getRenderTarget } = renderer;
+    renderer.getRenderTarget = () => aPart;        // on le dit seulement : lui en donner une vraie arrêterait la page, le temps que la carte graphique la vérifie
+    try { renderer.compile({ traverse: (f) => l.forEach((o) => f(o)), traverseVisible() {} }, camera, sansBrume); } finally { renderer.getRenderTarget = getRenderTarget; }
+  }
+  /**
+   * Demande tout de suite les programmes de ce groupe (et de ses ombres), sans les attendre : la carte graphique les fabrique pendant qu'on construit
+   * la suite. À appeler aussi souvent qu'on veut : ce qui est déjà demandé ne l'est pas deux fois.
+   */
+  stage.prepare = (groupe = scene) => {
+    if (renderer.getContext().isContextLost()) return;
+    renderer.compile(groupe, camera, scene);
+    if (renderer.shadowMap.enabled) prepareOmbres(groupe);
+  };
+
   stage.render = () => {
     camera.updateMatrixWorld();
     shared.uEye.value.setFromMatrixPosition(camera.matrixWorld);
@@ -466,6 +494,7 @@ export function createStage(canvas, { quality = 'belle', theme = 'foret', render
 
   stage.dispose = () => {
     ciel.geometry.dispose(); ciel.material.dispose(); HORIZON.value?.dispose(); HORIZON.value = null;
+    profondeurs.forEach((m) => m.dispose());
     sun.dispose(); renderer.dispose();
   };
 

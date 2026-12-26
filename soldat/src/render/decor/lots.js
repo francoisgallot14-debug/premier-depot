@@ -130,7 +130,9 @@ export const CASE = 4, N_CASES = 50, BORD = (CASE * N_CASES) / 2;
 export class Semis {
   constructor(groupe, nom, geo, matiere, liste, capacite, { source = null, de = -Infinity, a = Infinity } = {}) {
     this.de = de; this.a = a;                       // distances (m) entre lesquelles ce modèle sert
-    if (source) { this.debut = source.debut; this.data = source.data; } else this.ranger(liste);
+    let r = source || liste.range;
+    if (!r) { r = liste.range = Semis.ranger(liste); liste.length = 0; }       // rangé une fois pour toutes, bien plus léger que la liste : il resservira à la prochaine visite
+    this.debut = r.debut; this.data = source ? r.data : r.data.slice();                    // à nous : raser() écrit dedans
     this.cap = min(capacite, max(1, this.data.length / 7));
     const g = new THREE.InstancedBufferGeometry();
     g.index = geo.index;
@@ -147,20 +149,21 @@ export class Semis {
     groupe.add(this.mesh);
   }
 
-  ranger(liste) {
+  /** Range une liste de plantes par case → { debut, data }. */
+  static ranger(liste) {
     const cases = Array.from({ length: N_CASES * N_CASES }, () => []);
     for (const o of liste) {
       const i = floor((o.x + BORD) / CASE), j = floor((o.z + BORD) / CASE);
       if (i >= 0 && j >= 0 && i < N_CASES && j < N_CASES) cases[j * N_CASES + i].push(o);
     }
-    this.debut = new Uint32Array(cases.length + 1);
-    this.data = new Float32Array(liste.length * 7);
+    const debut = new Uint32Array(cases.length + 1), data = new Float32Array(liste.length * 7);
     let q = 0;
     cases.forEach((l, k) => {
-      this.debut[k] = q;
-      l.forEach((o, r) => { this.data.set([o.x, o.y, o.z, o.s, o.rot, (r + 0.5) / l.length, o.v], q * 7); q++; });
+      debut[k] = q;
+      l.forEach((o, r) => { data.set([o.x, o.y, o.z, o.s, o.rot, (r + 0.5) / l.length, o.v], q * 7); q++; });
     });
-    this.debut[cases.length] = q;
+    debut[cases.length] = q;
+    return { debut, data };
   }
 
   /** Coupe tout ce qui pousse à moins de r mètres de (x, z). */

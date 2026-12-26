@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createRng } from '../../core/rng.js';
 
-export const { sin, cos, abs, min, max, hypot, PI, floor, sqrt, exp } = Math;
+export const { sin, cos, abs, min, max, PI, floor, sqrt, exp } = Math;
+/** Math.hypot est dix fois plus lent : le décor l’appelle des millions de fois en s’ouvrant. */
+export const hypot = (a, b, c = 0) => sqrt(a * a + b * b + c * c);
 export const borne = (v, a, b) => max(a, min(b, v));
 export const doux = (a, b, v) => { const t = borne((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const mel = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -13,6 +15,11 @@ export const teinte = (hex) => { _c.set(hex); return [_c.r, _c.g, _c.b]; };
 /** Une table de couleurs hexadécimales (ou de listes de couleurs) → les mêmes, prêtes pour la 3D. */
 export const palette = (t) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Array.isArray(v) ? v.map(teinte) : teinte(v)]));
 /** Une couleur écrite pour un shader. */
+/**
+ * Des couleurs données à un programme de la carte graphique à part de son texte. Les trois régions ont alors le même texte, donc le même programme :
+ * en changeant de région, il n'y a rien à fabriquer. l : [[r, v, b], …] → la valeur d'un `uniform vec3 nom[n]`.
+ */
+export const tons = (l) => ({ value: l.map((c) => new THREE.Vector3(...c)) });
 export const vec3 = (c) => `vec3(${c.map((v) => v.toFixed(4)).join(', ')})`;
 
 // ───────────────────────── Fabrique de formes ─────────────────────────

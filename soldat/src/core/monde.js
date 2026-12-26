@@ -389,10 +389,10 @@ export function dialogue(state, pnj) {
     avanceLieu(state, 'parler', pnj, attendu.id);          // une seule à la fois : deux quêtes l'attendent peut-être, et chacune a ses répliques
     rafraichit(state);
   }
-  const q = quetesDuPnj(state, pnj), g = pnj === 'brune' ? GRADES[promotionPrete(state)] : null;
+  const q = quetesDuPnj(state, pnj), rang = pnj === 'brune' ? promotionPrete(state) : 0, g = GRADES[rang];
   if (!repliques && p.enRoute && state.pnj.some((o) => o.id === pnj && o.reste)) repliques = [dit(state, p.enRoute)];
   if (!repliques) { m.tours[pnj] = m.tours[pnj] || 0; repliques = [bavardage(state, pnj, m.tours[pnj]++)]; }
-  return { pnj, nom: p.nom, role: p.role, tableau: !!p.tableau, achete: !!p.achete, repliques, ecoute: attendu?.id || null, promotion: g?.rang ? { rang: g.rang, nom: g.nom, charge: g.charge, avantage: g.avantage, dit: dit(state, g.dit) } : null, ...q };
+  return { pnj, nom: p.nom, role: p.role, tableau: !!p.tableau, achete: !!p.achete, repliques, ecoute: attendu?.id || null, promotion: rang ? { rang, nom: g.nom, charge: g.charge, avantage: g.avantage, dit: dit(state, g.dit) } : null, ...q };
 }
 
 /** Aucun monstre n'entre ici : le refuge, le pied d'une Veilleuse allumée, le tour d'une lanterne qu'on a plantée. */

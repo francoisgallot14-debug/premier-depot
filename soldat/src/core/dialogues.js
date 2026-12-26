@@ -126,7 +126,8 @@ export const PNJS = typo({
   },
   petit_luc: {
     nom: 'Le petit Luc', article: 'le petit Luc', role: 'Recrue, pas petite', zone: 'foret',
-    perso: tete('homme', 'large', 'brun', 'rond', 'tombants', 'miel', 'epais', 'large', 'souriante', 'rase', 'noir', 'naissante'),
+    // une armoire de dix-huit ans, avec une tête de dix
+    perso: tete('homme', 'large', 'brun', 'rond', 'ronds', 'brun', 'fins', 'petit', 'souriante', 'boucles', 'noir'),
     ensemble: 'laine', plus: ['bottes_cuir'], sans: ['tete', 'dos', 'arme', 'bouclier'],
     enRoute: 'Je viens. J’explique d’abord à la grenouille.',
     bavarde: [
@@ -327,9 +328,9 @@ export const INTRO = typo([
 ]);
 export const FIN_CHAPITRE = typo({
   n: 1, titre: 'Fin du premier chapitre', sousTitre: 'Les Veilleuses',
-  texte: [
-    'Trois feux brûlent de nouveau : Chênebrume, Tristelande, Givrelune.',
-    'Un vieil homme cherche son nom et n’en est pas malheureux. Une passeuse regarde un ruban bouger. Une fille raconte à son père qui il était.',
+  texte: [                                         // trois paragraphes, cinq lignes : téléphone couché, un de plus et le bouton sort de l'écran
+    'Trois feux brûlent de nouveau. Une passeuse regarde un ruban bouger. Une fille raconte à son père qui il était.',
+    'À Chênebrume, une recrue vient de recevoir une arme, une gamelle, et la dernière tente. Un vieil homme lui parle de toi.',        // les mots de l'INTRO : cette recrue, c'était nous
     'Au sud, deux Veilleuses veillent encore. L’une d’elles vient de vaciller.',
   ],
 });

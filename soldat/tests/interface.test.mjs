@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as coeur from '../src/core/index.js';
-import { lieuxDits } from '../src/ui/carte.js';
+import { lieuxDits, placeDe } from '../src/ui/carte.js';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
 let pw = null;
@@ -52,8 +52,8 @@ before(async () => {
     for (const emplacement of ['arme', 'torse', 'tete']) { const o = R.nouvelObjet(s, { arme: 'epee_chasse', torse: 'plastron_cuir', tete: 'coiffe_mailles' }[emplacement], 30); s.sac.push(o); R.equiper(s, o.uid); }
     s.sac = s.sac.filter((o) => o.rarete === 'rare');
     window.__s = s;
-    window.__fiche = createFiche(document.getElementById('ui'), { lis: () => ({ perso: s.perso, classe: 'soldat', niveau: 8, equipement: s.equipement, sac: s.sac, score: R.scoreGlobal(s.equipement) }), image: async () => '',
-      surEquipe: (u) => R.equiper(s, u), surRetire: (e) => R.retirer(s, e), surJette: (u) => R.jeter(s, u), surFerme() {} });
+    window.__fiche = createFiche(document.getElementById('ui'), { lis: () => ({ perso: s.perso, classe: 'soldat', niveau: 8, ...window.__plus, equipement: s.equipement, sac: s.sac, score: R.scoreGlobal(s.equipement) }), image: async () => '',
+      surEquipe: (u) => R.equiper(s, u), surRetire: (e) => R.retirer(s, e), surJette: (u) => R.jeter(s, u), surFerme() {}, surApparence() {} });
     window.__shots = 1; __fiche.ouvre();` }, bundle: true, format: 'iife', write: false, target: 'es2020' });
   writeFileSync(join(out, '_fiche.html'), `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${cssPerso}</style><canvas id="c"></canvas><div id="ui"></div><script>${fiche.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script>`);
   urlFiche = pathToFileURL(join(out, '_fiche.html')).href;
@@ -219,6 +219,48 @@ test('la carte nomme les lieux dont une quête acceptée a parlé, pas les autre
   assert.ok(dits('foret', ['f4']).includes('reserve'));
   assert.ok(dits('marais', [], ['m5']).includes('cimetiere'), 'une quête faite ne s’oublie pas');
   assert.deepEqual(dits('cols', ['f4']), []);
+});
+
+const HISTOIRE = coeur.ORDRE_QUETES.filter((id) => coeur.QUETES[id].histoire && coeur.QUETES[id].zone === 'foret');
+
+test('la carte regarde de près ce qui est ouvert, et recule à mesure que la forêt s’ouvre', () => {
+  const zone = coeur.ZONES.foret;
+  for (const [W, H] of [[350, 590], [330, 390], [470, 360], [300, 340]]) {
+    const loin = placeDe(W, H, zone).k, ks = [];
+    for (let i = 0; i <= HISTOIRE.length; i++) {
+      const { map } = coeur.createGame({ seed: 5, niveau: 6, quetes: { faites: HISTOIRE.slice(0, i) } }), p = placeDe(W, H, zone, map.brume);
+      ks.push(p.k);
+      // tout ce qui est ouvert est dans l'image, avec un peu de brume autour
+      for (const f of map.brume?.formes || []) for (const [x, z] of [[f[0], f[1]], [f.at(-3), f.at(-2)]]) if (f.length !== 3 || x === f[0]) assert.ok(Math.min(p.X(x), W - p.X(x), p.Y(z), H - p.Y(z)) > 0, `${W}x${H}, étape ${i} : ${f}`);
+    }
+    assert.ok(ks[0] > loin * 2, `au début, ${(ks[0] / loin).toFixed(2)} fois plus près`);
+    for (const [i, k] of ks.entries()) assert.ok(!i || k <= ks[i - 1] + 1e-9, `${W}x${H} : la carte ne se rapproche pas (${i})`);
+    assert.equal(ks.at(-1), loin, 'forêt ouverte : la zone entière');
+  }
+});
+
+test('sur la carte, aucun nom n’en couvre un autre ni le refuge, et rien de caché n’est nommé', { skip }, async () => {
+  const connus = [...coeur.ZONES.foret.lieux, ...coeur.ZONES.foret.passages.map((p) => ({ x: p.x, z: p.z, nom: coeur.ZONES[p.vers]?.nom }))];
+  for (const [L, H] of [[390, 844], [360, 640], [844, 390], [640, 360]]) {
+    await ouvre(L, H);
+    for (let i = 0; i <= HISTOIRE.length; i++) {
+      const faites = HISTOIRE.slice(0, i), ou = `${L}x${H}, après ${faites.at(-1) || 'rien'}`, { map } = coeur.createGame({ seed: 5, niveau: 6, quetes: { faites } });
+      await dans((f) => { const c = document.querySelector('.carte canvas'); if (c) c.noms = null; __partie({ niveau: 6, quetes: { faites: f } }); __ui.openPage('carte'); }, faites);
+      await page.waitForFunction(() => document.querySelector('.carte canvas')?.noms?.length);
+      const { noms, moi } = await dans(() => { const c = document.querySelector('.carte canvas'), o = c.getBoundingClientRect(), r = document.querySelector('.point-moi').getBoundingClientRect(); return { noms: c.noms, moi: [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top] }; });
+      const commun = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+      for (const [j, a] of noms.entries()) {
+        for (const b of noms.slice(j + 1)) assert.equal(commun(a.b, b.b), 0, `${a.nom} sur ${b.nom}, ${ou}`);
+        const l = connus.find((x) => x.nom === a.nom);
+        if (l && map.brume) assert.ok(map.brume.dist(l.x, l.z) <= 2, `${a.nom} est caché, ${ou}`);
+      }
+      const refuge = noms.find((x) => x.nom === coeur.ZONES.foret.refuge.nom);
+      assert.ok(refuge, ou); assert.equal(commun(refuge.b, moi), 0, `le nom du refuge sous la flèche, ${ou}`);
+      assert.equal(noms.some((x) => x.nom === 'La Blême'), !!map.brume, ou);
+      await dans(() => __ui.play());
+    }
+  }
+  assert.deepEqual(erreurs, []);
 });
 
 test('le niveau conseillé se lit avant d’accepter, avec sa couleur', { skip }, async () => {
@@ -474,8 +516,8 @@ test('aides : une seule à la fois, chacune une seule fois, gardées sur le tél
     const s = __partie({ niveau: 3, ouvert: true, quetes: { faites } }, ['f6', 'f7']);
     const w = s.mobs.find((x) => x.espece === 'loup'); Object.assign(s.hero, { x: w.x, z: w.z - 14, yaw: 0 });       // un loup en vue, au bord du sentier : il ne nous a pas encore sentis
     passe(4); __ui.helpDone('marcher'); passe(2); __ui.helpDone('tourner'); passe(30);
-    Object.assign(s.hero, { x: w.x, z: w.z, maxHp: 9000, hp: 9000 }); __devant('loup', 2, { hp: 9000, maxHp: 9000 }); s.hero.yaw += Math.PI; __ui.onEvent({ type: 'pas_en_face' }, s);
-    passe(12);
+    Object.assign(s.hero, { x: w.x, z: w.z, maxHp: 9000, hp: 9000 }); __devant('loup', 2, { hp: 9000, maxHp: 9000 }); __coeur.basculeAttaque(s, false); s.hero.yaw += Math.PI; __ui.onEvent({ type: 'pas_en_face' }, s);
+    passe(10); __coeur.basculeAttaque(s, true); passe(12);
     s.mobs.forEach((x) => { x.mode = 'dead'; }); s.hero.targetId = null; passe(40);
     return { vues: vues.filter(Boolean), gardees: window.__aides };
   }, faitesAvant('g3'));
@@ -496,6 +538,58 @@ test('aides : une seule à la fois, chacune une seule fois, gardées sur le tél
   parties.gardeOptions({ ...parties.litOptions(), aides: gardees });
   assert.deepEqual(parties.litOptions().aides, gardees);
   delete globalThis.localStorage;
+});
+
+test('aides : jamais avec une autre phrase, ni sur ce qu’on a déjà fait', { skip }, async () => {
+  await ouvre(390, 844, `${url}#aides=marcher,tourner,braises,quetes,fiche`);
+  const visibles = () => dans(() => ['.aide.visible', '.annonce.la', '.raison:not(:empty)'].flatMap((q) => [...document.querySelectorAll(q)].filter((e) => getComputedStyle(e).visibility === 'visible' && +getComputedStyle(e).opacity > 0.05).map((e) => e.className.split(' ')[0])));
+  const aide = () => dans(() => document.querySelector('.aide.visible')?.className.match(/aide-(\w+)/)[1] || '');
+  // un point de talent : l'aide vient au calme ; une annonce passe, elle s'efface tout de suite, et ne revient pas après
+  await dans(() => { __partie({ niveau: 4 }); for (const m of __etat().mobs) m.mode = 'dead'; __etat().hero.points = 1; __avance(7); });
+  assert.equal(await aide(), 'talent');
+  assert.ok(await dans(() => document.querySelector('.btn-menu').classList.contains('invite')));
+  await dans(() => __ui.onEvent({ type: 'territoire', id: 'x', nom: 'Les Coupes', texte: 'Un passage s’ouvre.' }, __etat()));
+  await page.waitForTimeout(500);
+  assert.deepEqual([await visibles(), await dans(() => document.querySelector('.btn-menu').classList.contains('invite'))], [['annonce'], false], 'le bouton ne brille plus non plus');
+  await dans(() => __ui.annonces.vide()); await dans(() => __avance(1)); await dans(() => __avance(8));
+  assert.equal(await aide(), '', 'lue une fois, elle suffit');
+  // une phrase courte (un refus, la Blême) passe : l'aide attend qu'elle soit finie
+  await dans(() => { const s = __partie({ niveau: 4, repas: 3 }); for (const m of s.mobs) m.mode = 'dead'; s.hero.hp = s.hero.maxHp * 0.4; __avance(5); });
+  assert.equal(await aide(), 'manger');
+  await dans(() => __ui.say('Trop loin')); await dans(() => __avance(0.3)); await page.waitForTimeout(350);
+  assert.deepEqual(await visibles(), ['raison']);
+  await page.waitForTimeout(1500); await dans(() => __avance(0.3)); await page.waitForTimeout(500);
+  assert.deepEqual([await visibles(), await aide()], [['aide'], 'manger']);
+  // le meilleur objet est déjà porté : plus rien à dire ; un ennemi choisi et l'attaque allumée : on sait déjà faire
+  await ouvre(390, 844, `${url}#aides=marcher,tourner,braises,quetes,fiche,talent,loup`);
+  await dans(() => { const s = __partie({ niveau: 4 }); for (const m of s.mobs) m.mode = 'dead'; const o = __coeur.nouvelObjet(s, 'casque_cuir', 90, 'rare'); s.sac.push(o); __ui.onEvent({ type: 'loot_take', objets: [o] }, s); __coeur.equiper(s, o.uid); __ui.annonces.vide(); __avance(9); });
+  assert.equal(await aide(), '');
+  await dans(() => { const s = __partie({ niveau: 4, ouvert: true }); s.hero.maxHp = s.hero.hp = 9000; __devant('loup', 2, { hp: 9000, maxHp: 9000 }); });
+  const vues = await dans(() => { const l = new Set(); for (let i = 0; i < 60; i++) { __avance(0.2); l.add(document.querySelector('.aide.visible')?.className.match(/aide-(\w+)/)[1]); } return [...l]; });
+  assert.ok(!vues.includes('attaque'), vues.join());
+  assert.deepEqual(erreurs, []);
+});
+
+test('annonces : pendant un combat, rien ne reste sur l’ennemi ; après, le frais et l’important', { skip }, async () => {
+  const evenement = (e) => dans((x) => __ui.onEvent(x, __etat()), e);
+  // une petite annonce vient de s'afficher, un loup attaque : elle s'en va tout de suite
+  await dans(() => __partie({ niveau: 4, ouvert: true }));
+  await evenement({ type: 'quete_rendue', id: 'f1' });
+  await page.waitForFunction(() => /Quête terminée/.test(document.querySelector('.annonce.la')?.textContent || ''), null, { timeout: 3000 });
+  await dans(() => { const h = __etat().hero; h.maxHp = h.hp = 9000; __devant('loup', 2, { hp: 9000, maxHp: 9000 }); __avance(0.2); });
+  assert.equal(await laPetite(), '', 'plus rien au milieu de l’image');
+  // pendant le combat : un objet et une quête prête tout de suite, un grade, un passage ouvert
+  await evenement({ type: 'quete_rendue', id: 'f2' });
+  await evenement({ type: 'territoire', id: 'x', nom: 'Les Coupes', texte: 'Un passage s’ouvre.' });
+  await evenement({ type: 'promotion', rang: 1, nom: 'Garde' });
+  for (let i = 0; i < 11; i++) { await page.waitForTimeout(500); assert.equal(await laPetite(), ''); }
+  await evenement({ type: 'loot_take', objets: [{ uid: 900, base: 'casque_cuir', score: 12, rarete: 'commun' }] });
+  await dans(() => { for (const m of __etat().mobs) m.mode = 'dead'; const h = __etat().hero; h.targetId = null; h.attaque = false; __avance(9); });
+  assert.equal(await dans(() => __etat().hero.inCombat), false);
+  const dites = await dans(async () => { const l = []; for (let i = 0; i < 130; i++) { const t = document.querySelector('.annonce.la')?.textContent; if (t && t !== l.at(-1)) l.push(t); await new Promise((r) => { setTimeout(r, 100); }); } return l; });
+  assert.equal(dites.length, 3, dites.join(' | '));
+  assert.match(dites[0], /Garde du Guet/); assert.match(dites[1], /Les Coupes/); assert.match(dites[2], /[Cc]asque/);
+  assert.deepEqual(erreurs, []);
 });
 
 test('annonces : jamais sur une conversation ; un lieu qu’on a quitté ne se dit plus', { skip }, async () => {
@@ -798,6 +892,86 @@ test('un grade gagné en rendant une quête à Brune : elle le donne dans la fou
   assert.deepEqual(await dans(() => [__ui.screen, __etat().quetes.faites.includes('g1'), __etat().camp.grade]), ['dialogue', true, 0]);
   await jusqua('.brevet'); await page_attend(); await touche('.parole footer .plein');
   assert.equal(await dans(() => __etat().camp.grade), 1);
+  assert.deepEqual(erreurs, []);
+});
+
+test('après le brevet, la suite de l’histoire s’enchaîne : l’Émissaire est envoyé au marais, sans liste à trier', { skip }, async () => {
+  // dernière quête rendue, grade d'avant, ce que Brune propose ensuite, combien de quêtes elle aurait mises en liste
+  for (const [derniere, grade, suite, combien] of [['f9', 4, 'm1', 4], ['g4', 3, 'f5', 2], ['g2', 1, 'g3', 1]]) {
+    const faites = coeur.ORDRE_QUETES.slice(0, coeur.ORDRE_QUETES.indexOf(derniere) + 1).filter((id) => coeur.QUETES[id].histoire);
+    await dans((o) => { __partie({ niveau: 6, ...o }); __pose('brune'); __avance(0.4); __ui.interact(); }, { quetes: { faites }, camp: { grade } });
+    await jusqua('.brevet'); await page_attend(); await touche('.parole footer .plein');
+    const [proposees, lignes, debut] = await dans((id) => [__coeur.quetesDuPnj(__etat(), 'brune').proposees, document.querySelectorAll('.choix-quete').length, __coeur.textesDe(__etat(), id, 'propose')[0]], suite);
+    assert.deepEqual([proposees[0], proposees.length, lignes], [suite, combien, 0], derniere);
+    assert.ok((await mot('.parole-corps')).includes(debut.slice(0, 24).replace(/\s+/g, ' ')), `${suite} : ses mots à elle`);
+    await jusqua('.parole .buts');
+    assert.ok((await mot('.parole h3')).startsWith(coeur.QUETES[suite].titre));
+    await touche('.parole footer .plein');
+    assert.deepEqual(await dans((id) => [__ui.screen, !!__etat().quetes.encours[id]], suite), ['jeu', true]);
+  }
+  assert.deepEqual(erreurs, []);
+});
+
+test('le brevet laisse voir la personne qui le donne : pas trop haut debout, à droite couché', { skip }, async () => {
+  for (const [L, H, part, encoche] of [[390, 844, 0.56], [360, 640, 0.6], [844, 390, 1], [640, 360, 1], [640, 360, 1, true]]) {
+    await ouvre(L, H, encoche ? `${url}#encoche` : url);
+    for (const [derniere, grade] of [['g1', 0], ['g3', 2], ['f9', 4]]) {      // le plus court, les deux plus longs
+      await dans((o) => { __partie({ niveau: 6, ...o }); __pose('brune'); __avance(0.4); __ui.interact(); for (let i = 0; i < 8 && !document.querySelector('.brevet'); i++) document.querySelector('.parole footer .papier-btn').click(); }, { quetes: { faites: coeur.ORDRE_QUETES.slice(0, coeur.ORDRE_QUETES.indexOf(derniere) + 1).filter((id) => coeur.QUETES[id].histoire) }, camp: { grade } });
+      await page.waitForTimeout(650);
+      const m = await dans(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), p = r('.dialogue .parole'), b = r('.dialogue footer .plein'), f = getComputedStyle(document.querySelector('.brevet dd')); return { haut: p.height / innerHeight, gauche: p.left / innerWidth, sommet: p.top, bouton: b.height, police: parseFloat(f.fontSize), bas: innerHeight - p.bottom }; }), ou = `${L}×${H}${encoche ? ' encoche' : ''}, grade ${grade + 1} : ${JSON.stringify(m)}`;
+      assert.ok(m.haut <= part && m.sommet >= 4 && m.bas >= 0, ou);
+      if (L > H) assert.ok(m.gauche >= 0.45, `la moitié gauche reste libre, ${ou}`);
+      assert.ok(m.bouton >= 43.5 && m.police >= 14, ou);
+    }
+  }
+  assert.deepEqual(erreurs, []);
+});
+
+test('Le Guet, couché : les couleurs, les remparts et qui veille où se voient sans défiler', { skip }, async () => {
+  for (const [L, H] of [[844, 390], [640, 360]]) {
+    await ouvre(L, H);
+    for (const [grade, avant] of [[2, 'f5'], [4, 'f9'], [5, 'm1']]) {
+      await dans(([g, faites]) => { __partie({ niveau: 6, quetes: { faites }, camp: { grade: g, relais: { relais_coupes: 'odon', relais_mare: 'petit_luc', relais_nord: 'lanterne' } } }); __ui.openPage('journal', 'encours'); __ui.openPage('journal', 'guet'); }, [grade, faitesAvant(avant)]);
+      await page.waitForTimeout(350);
+      const m = await dans(() => {
+        const vu = (x) => { const c = x.closest('.defile').getBoundingClientRect(), r = x.getBoundingClientRect(); return r.top >= c.top - 1 && r.bottom <= c.bottom + 1 && r.left >= c.left - 1 && r.right <= c.right + 1; };
+        const tous = (q) => [...document.querySelectorAll(`.journal ${q}`)], mots = tous('.guet *').filter((x) => x.getClientRects().length && [...x.childNodes].some((n) => n.nodeType === 3 && n.data.trim()));
+        return { caches: tous('.guet-tete, .renom, .couleurs button, .remparts button, .guet-relais h4, .guet-relais li').filter((x) => !vu(x)).map((x) => x.className || x.textContent), n: tous('.couleurs button, .remparts button').length, veille: tous('.guet-relais li').length,
+          petits: tous('.guet button').filter((x) => { const r = x.getBoundingClientRect(); return r.width < 43.9 || r.height < 43.9; }).length, fins: mots.filter((x) => parseFloat(getComputedStyle(x).fontSize) < 11).length, deborde: tous('.renom p').some((x) => x.scrollWidth > x.clientWidth + 1) };
+      });
+      if (H < 380 && grade === 5) assert.ok(m.caches.length <= 1 && m.caches.every((x) => /mare/.test(x)), 'le plus petit écran, le plus long des grades : la troisième lanterne dépasse, le bord s’estompe'); else assert.deepEqual(m.caches, [], `${L}x${H}, grade ${grade}`);
+      delete m.caches;
+      assert.deepEqual(m, { n: grade >= 4 ? 8 : 0, veille: 3, petits: 0, fins: 0, deborde: false }, `${L}x${H}, grade ${grade}`);
+    }
+  }
+  assert.deepEqual(erreurs, []);
+});
+
+test('la pause et l’histoire : s’il en reste plus bas, le bord s’estompe ; les rivets ne bougent pas', { skip }, async () => {
+  for (const [L, H] of [[360, 640], [640, 360]]) {
+    await ouvre(L, H); await chargee();
+    await dans(() => __ui.openMenu()); await page.waitForTimeout(350);
+    const m = await dans(() => { const c = document.querySelector('.planche-corps'), rivets = () => [...document.querySelectorAll('.planche .coin')].map((x) => { const r = x.getBoundingClientRect(); return `${r.left},${r.top}`; }).join(' '), avant = rivets(), flou = c.classList.contains('encore'); c.scrollTop = 1e4; return { reste: c.scrollHeight > c.clientHeight + 6, flou, meme: rivets() === avant, large: c.scrollWidth <= c.clientWidth }; });
+    assert.deepEqual(m, { reste: true, flou: true, meme: true, large: true }, `${L}x${H}`);
+    await page.waitForFunction(() => !document.querySelector('.planche-corps').classList.contains('encore'));       // tout en bas : plus rien à annoncer
+    await dans(() => { __ui.closeMenu(); __ui.openPage('journal', 'histoire'); });
+    assert.ok(await dans(() => [...document.querySelectorAll('.journal-corps, .journal-corps .defile')].some((x) => x.classList.contains('encore') && x.scrollHeight > x.clientHeight + 6)), `l’histoire, ${L}x${H}`);
+    await dans(() => __ui.openPage('journal', 'encours'));
+  }
+  assert.deepEqual(erreurs, []);
+});
+
+test('le grade le plus long se lit en entier, dans la fiche et dans le registre', { skip }, async () => {
+  for (const [L, H] of [[390, 844], [360, 640], [844, 390], [640, 360]]) {
+    await ouvre(L, H, urlFiche);
+    await dans(() => { __fiche.ferme(); window.__plus = { niveau: 15, grade: 3 }; __fiche.ouvre(); }); await page.waitForTimeout(300);
+    const f = await dans(() => { const e = document.querySelector('.pe-fiche .p-etat'), r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), x = [...document.querySelectorAll('.pe-fiche button')].map((b) => b.getBoundingClientRect()).filter((b) => b.width && b.top < 40 && b.left > t.left).sort((a, b) => a.left - b.left)[0]; return { dit: e.textContent.replace(/\s/g, ' '), lignes: r.getClientRects().length <= 2, libre: t.right <= x.left, bas: [...document.querySelectorAll('.p-colonne > *')].every((c) => c.getBoundingClientRect().bottom <= innerHeight - 3) }; });
+    assert.deepEqual(f, { dit: 'Chef de ronde du Guet, niveau 15', lignes: true, libre: true, bas: true }, `${L}x${H}`);
+    await ouvre(L, H, urlPerso);
+    await dans(() => { for (const p of __parties) Object.assign(p, { niveau: 15, grade: 3 }); __titre.ouvre(); }); await page.waitForTimeout(100);
+    const t = await dans(() => [...document.querySelectorAll('.pe-titre .p-mots > .p-etat')].map((e) => { const r = document.createRange(); r.selectNodeContents(e); const a = r.getBoundingClientRect(), b = e.parentNode.getBoundingClientRect(); return [e.textContent.replace(/\s/g, ' '), a.right <= b.right + 1 && a.bottom <= b.bottom + 1]; }));
+    assert.deepEqual(t, Array(2).fill(['Chef de ronde du Guet, niveau 15', true]), `registre, ${L}x${H}`);
+  }
   assert.deepEqual(erreurs, []);
 });
 

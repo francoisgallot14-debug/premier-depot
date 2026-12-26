@@ -3,10 +3,12 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { ZONES } from '../src/core/zones.js';
 import { BESTIAIRE, COULEURS, EMPLACEMENTS, ENSEMBLES, GRADES, OBJETS, RARETES, RECRUES, REMPARTS, XP_NIVEAUX, createGame, existe, peutPorter, promeut, promotionPrete, renomDe, update } from '../src/core/index.js';
-import { changeZone, dialogue, interagit, surEvenementMonde } from '../src/core/monde.js';
+import { MONDE, changeZone, dialogue, interagit, surEvenementMonde } from '../src/core/monde.js';
+import { hurtMob } from '../src/core/mobs.js';
 import * as Q from '../src/core/quetes.js';
 import { FIN_CHAPITRE, INTRO, LECTURES, PAGES, PNJS, bavardage, tenueDe } from '../src/core/dialogues.js';
 import { fr } from '../src/core/outils.js';
+import { valide } from '../src/core/perso.js';
 import { desert } from './balance.mjs';
 
 const { QUETES, ORDRE_QUETES } = Q;
@@ -166,6 +168,17 @@ describe('les textes', () => {
     }
   });
 
+  test('la fin du chapitre tient sur un téléphone couché, et répond au début', () => {
+    const lignes = FIN_CHAPITRE.texte.reduce((n, t) => n + Math.ceil(t.length / 76), 0);          // 76 lettres par ligne, à peu près ; au-delà de cinq lignes, « Continuer » sort de l'écran
+    assert.ok(FIN_CHAPITRE.texte.length <= 3 && lignes <= 5, `${FIN_CHAPITRE.texte.length} paragraphes, ${lignes} lignes`);
+    for (const l of [INTRO, FIN_CHAPITRE.texte]) assert.ok(l.some((t) => t.includes('une arme, une gamelle, et la dernière tente')));
+  });
+  test('la première mission dit qui trouver ; l’endroit, l’écran l’ajoute', () => {
+    assert.ok(!QUETES.m1.buts[0].texte.includes('Tristelande') && ZONES.marais.nom.includes('Tristelande'));
+  });
+  test('chacun a un visage que le créateur de personnages permet', () => {
+    for (const [id, p] of Object.entries(PNJS)) if (p.perso) { const v = valide(p.perso); for (const k in p.perso) assert.equal(v[k], p.perso[k], `${id} : ${k}`); }
+  });
   test('chacun a une tenue qui existe, et quelque chose à dire à chaque moment de l’histoire', () => {
     const s = partie({ perso: { nom: 'Anouk' } });
     for (const [id, p] of Object.entries(PNJS)) {
@@ -278,13 +291,29 @@ describe('jouer les quêtes', () => {
     assert.equal(new Set(vus).size, 5, 'les cinq contrats passent');
   });
 
-  test('le tableau est au Garde : rien pour une recrue ; ensuite toujours deux contrats, et de quoi les remplir', () => {
+  /** Combien de bêtes, en ce moment, peuvent remplir ce contrat. */
+  const gibier = (s, k) => { const { zone, buts: [b] } = QUETES[k]; return ZONES[zone].meutes.reduce((n, m) => n + ([b.espece].flat().includes(m.espece) && !m.nom && existe(s, zone, m) ? m.n : 0), 0); };
+  test('le tableau est au Garde : rien pour une recrue ; puis toujours de quoi faire, sans attendre que la même bête revienne', () => {
     for (const id of ['f1', 'f2', 'f3', 'g1']) assert.deepEqual(Q.quetesDuPnj(partie({ quetes: { faites: avant(id) } }), 'tableau_foret').proposees, [], id);
-    for (const id of ['f4', 'g2', 'g3', 'g4', 'f5', 'g5', 'f8', 'f9', 'm1']) for (let file = 0; file < 5; file++) {
-      const s = partie({ niveau: QUETES[id].niveau, quetes: { faites: avant(id), tableau: { foret: file } } }), { proposees } = Q.quetesDuPnj(s, 'tableau_foret');
-      assert.equal(proposees.length, 2, `avant ${id}, file ${file}`);
-      for (const k of proposees) { const { espece } = QUETES[k].buts[0]; assert.ok(ZONES.foret.meutes.some((m) => [espece].flat().includes(m.espece) && !m.nom && existe(s, 'foret', m)), `avant ${id} : ${k} demande ${espece}`); }
+    for (const id of ['f4', 'g2', 'g3', 'g4', 'f5', 'g5', 'f8', 'f9', 'm1']) for (const prise of [false, true]) for (let file = 0; file < 5; file++) {
+      const s = partie({ niveau: QUETES[id].niveau, quetes: { faites: avant(id), encours: prise ? { [id]: { compte: [] } } : {}, tableau: { foret: file } } }), { proposees } = Q.quetesDuPnj(s, 'tableau_foret');
+      // juste après la palissade, presque tout est sous la Blême : un seul contrat, celui qui se fait dans le sous-bois
+      if (id === 'f4' && !prise) assert.deepEqual(proposees, ['kf1'], `file ${file}`); else assert.equal(proposees.length, 2, `avant ${id}, file ${file}`);
+      for (const k of proposees) assert.ok(gibier(s, k) >= Math.min(3, QUETES[k].buts[0].n), `avant ${id} : ${k}, ${gibier(s, k)} bête(s)`);
     }
+    for (const zone of ['marais', 'cols']) for (const q of contrats) if (q.zone === zone) assert.ok(gibier(partie({ zone, quetes: { faites: ORDRE_QUETES } }), q.id) >= 3, q.id);
+  });
+  test('Garde, sans rien d’autre d’ouvert : le premier contrat se fait d’une traite, et il ne met pas une bête de plus', () => {
+    const s = createGame({ seed: 7, niveau: 2, quetes: { faites: avant('f4') } }), n = (l) => l.map((w) => `${w.espece} ${w.homeX}`).sort(), bois = n(s.mobs);
+    assert.ok(Q.prendQuete(s, 'kf1').ok); for (let k = 0; k < 60; k++) update(s, {}, 1 / 60);
+    assert.deepEqual(n(s.mobs), bois);
+    const t0 = s.time;
+    for (let k = 0; k < 2; k++) {
+      const { ou } = s.monde.suivi.find((q) => q.id === 'kf1'), w = s.mobs.find((m) => m.mode !== 'dead' && m.homeX === ou.x && m.homeZ === ou.z);
+      assert.ok(w, `le repère mène à une bête debout, pas à ${ou.nom}`);
+      hurtMob(s, w, 1e7, 'auto'); for (let i = 0; i < 20; i++) update(s, {}, 1 / 60);
+    }
+    assert.ok(Q.estPrete(s, 'kf1') && s.time - t0 < MONDE.gibier);
   });
 
   test('le butin de quête : assez souvent pour ne jamais lasser', () => {

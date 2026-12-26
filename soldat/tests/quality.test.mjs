@@ -64,3 +64,14 @@ test('téléphone très lent (3 images/s) : descend quand même', () => {
   const { q } = joue((k) => 330 * NIVEAUX[k].pixels, 60);
   assert.ok(NIVEAUX[q.level].qualite === 'economie', `cran ${q.level}`);
 });
+
+test('en attendant la carte graphique, on relève la fiche de chaque programme dès qu’il est fini, une seule fois, et rien si l’image est perdue', async () => {
+  const { programmesPrets } = await import('../src/render/attente.js');
+  let perdue = false; const lus = [];
+  const programme = (n, apres) => { let vu = 0; return { isReady: () => ++vu > apres, getUniforms: () => { assert.ok(vu > apres, 'pas avant qu’il soit fini'); lus.push(n); }, getAttributes() {} }; };
+  const renderer = { extensions: { has: () => true }, getContext: () => ({ isContextLost: () => perdue }), info: { programs: [programme('a', 0), programme('b', 3), programme('c', 1)] } };
+  assert.equal(await programmesPrets(renderer), true); assert.deepEqual(lus, ['a', 'c', 'b']);
+  assert.equal(await programmesPrets(renderer), true); assert.equal(lus.length, 3);
+  renderer.info.programs.push(programme('d', 1e9)); setTimeout(() => { perdue = true; }, 40);
+  assert.equal(await programmesPrets(renderer), false, 'le téléphone a repris l’image : on n’attend pas pour rien');
+});

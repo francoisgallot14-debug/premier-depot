@@ -156,10 +156,10 @@ export function createTiroir(choisit) {
 
 // ───────────────────────── Le carnet : trois onglets, une page ─────────────────────────
 /**
- * @param {{ pages: {id, nom, e:HTMLElement, ouvre(state, quoi), ferme?()}[], onFerme:() => void }} o
+ * @param {{ pages: {id, nom, e:HTMLElement, ouvre(state, quoi), ferme?()}[], surPage?:(id) => void, onFerme:() => void }} o   surPage : on arrive sur cette page
  * @returns {{ e, page, ouvre(id, state, quoi), quitte(), rafraichit(state), pastille(id, oui) }}
  */
-export function createCarnet({ pages, onFerme }) {
+export function createCarnet({ pages, surPage, onFerme }) {
   const e = el('section', 'ecran carnet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Carnet' });
   const reliure = el('div', 'reliure'), feuille = el('div', 'feuille');
   const onglets = el('div', 'onglets', { role: 'tablist' });
@@ -190,6 +190,7 @@ export function createCarnet({ pages, onFerme }) {
       e.dataset.page = id;
       par[id].p.e.hidden = false;
     }
+    surPage?.(id);
     par[id].p.ouvre(state, quoi);
   }
   return {
@@ -214,7 +215,8 @@ const QUALITES = [['auto', 'Auto'], ['economie', 'Économie'], ['belle', 'Belle'
  */
 export function createPause(o) {
   const e = el('section', 'ecran menu', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Menu' });
-  const planche = el('div', 'planche defile', {}, '<i class="coin a"></i><i class="coin b"></i><i class="coin c"></i><i class="coin d"></i><h2>Pause</h2>');
+  // la planche, ses rivets et son titre ne bougent pas ; c'est ce qu'il y a dessus qui défile
+  const planche = el('div', 'planche', {}, '<i class="coin a"></i><i class="coin b"></i><i class="coin c"></i><i class="coin d"></i><h2>Pause</h2><div class="planche-corps defile"></div>'), corps = un(planche, '.planche-corps');
   const reprendre = auToucher(bouton('gros', 'Reprendre', '<span>Reprendre</span>'), o.onReprend);
   /** Une rangée de boutons dont un seul est choisi : [[valeur, texte]…]. Rend { e, met(valeur) }. */
   function rangeeChoix(nom, label, liste, choisit) {
@@ -276,7 +278,7 @@ export function createPause(o) {
   const gestes = `Touche un ennemi ou un ami${nb}: tu le choisis. Bouton Attaque${nb}: frapper${nb}; encore une fois${nb}: arrêter. Joystick gauche${nb}: avancer, reculer, pas de côté. Joystick droit${nb}: tourner et regarder. En haut de l’écran${nb}: glisse pour regarder autour de toi sans te tourner, pince pour zoomer.`;
   colonne.append(el('p', 'gestes', {}, gestes));       // couché ; debout, ce texte est sous les sorts
   const rappel = el('ul', 'rappel', { 'aria-label': 'Tes sorts' });
-  planche.append(colonne, rappel);
+  corps.append(colonne, rappel);
   e.append(planche, main);
   e.addEventListener('pointerup', (ev) => { if (ev.target === e) o.onReprend(); });
 
@@ -297,8 +299,8 @@ export function createPause(o) {
 
   return {
     e, reprendre, metQualite,
-    /** La vue a pu changer pendant le jeu (touche V). */
-    relisVue() { vue?.met(o.vue?.()); },
+    /** Le menu vient de s'ouvrir : on le voit d'en haut, et la vue a pu changer pendant le jeu (touche V). */
+    relisVue() { vue?.met(o.vue?.()); corps.scrollTop = 0; resteABas(corps); },
     /** Ce qui ne va pas, au-dessus de « Reprendre » : « Ce téléphone ne garde pas ta partie… ». */
     alerte(t) { alerte.textContent = t || ''; alerte.hidden = !t; },
     /** En quittant le menu : plus rien d'ouvert par-dessus, plus rien à confirmer. */

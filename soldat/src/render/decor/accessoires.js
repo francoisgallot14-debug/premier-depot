@@ -66,8 +66,25 @@ function fenetre(m, C, c, l, h, face) {
   bloc(m, at(0, 0, 0.05), [0.045, h, 0.06], C.plancheSombre, { b: 0, r: [0, ry, 0] }); bloc(m, at(0, 0, 0.05), [l, 0.045, 0.06], C.plancheSombre, { b: 0, r: [0, ry, 0] });
 }
 
+/** Une cage de pieux : cadres, barreaux, plancher, toit. ouverte : le côté −z n'a plus que ses deux montants. */
+function barreaux(m, C, ouverte) {
+  for (const y of [0.09, 1.55]) for (const g of [1, -1]) { rondin(m, [-0.64, y, g * 0.55], [0.64, y, g * 0.55], 0.06, C.planche, { cotes: 5, bouts: C.bois }); rondin(m, [g * 0.55, y + 0.06, -0.64], [g * 0.55, y + 0.06, 0.64], 0.06, C.plancheSombre, { cotes: 5, bouts: C.bois }); }
+  for (let k = 0; k < 5; k++) for (const g of [1, -1]) {
+    const t = -0.5 + k * 0.25; rondin(m, [g * 0.55, 0.1, t], [g * 0.55, 1.6, t + 0.02 * (k % 2)], 0.032, k % 2 ? C.plancheSombre : C.planche, { cotes: 4 });
+    if (!ouverte || g > 0 || k % 4 === 0) rondin(m, [t, 0.1, g * 0.55], [t + 0.02 * (k % 2), 1.6, g * 0.55], 0.032, k % 2 ? C.planche : C.plancheSombre, { cotes: 4 });
+  }
+  for (let k = 0; k < 4; k++) bloc(m, [-0.42 + k * 0.28, 0.12, 0], [0.26, 0.04, 1.08], C.planche, { b: 0 });
+  for (let k = 0; k < 4; k++) bloc(m, [-0.45 + k * 0.3, 1.66, 0], [0.24, 0.05, 1.2], C.plancheSombre, { b: 0.012, r: [0, 0.03 * k, 0] });
+  tour(m, 0.35, 0.1, [[0.11, 0.15, C.toileOmbre], [0.14, 0.24, C.toile], [0.10, 0.22, C.toileOmbre]], 8, { plat: true });
+}
+/** Le cadenas de Mahaut : un bloc de fer et son anse. r : sa rotation. */
+function cadenas(m, C, x, y, z, r = [0, 0, 0]) {
+  bloc(m, [x, y, z], [0.15, 0.17, 0.08], fois(C.fer, 1.25), { b: 0.02, nature: 4, r });
+  if (!r[0]) m.tube([[x - 0.05, y + 0.07, z, 0.014], [x - 0.045, y + 0.17, z, 0.014], [x + 0.045, y + 0.17, z, 0.014], [x + 0.05, y + 0.07, z, 0.014]], 4, { couleur: () => C.fer, nature: 4 });
+}
+
 /**
- * Table des modèles. variantes : nombre de versions. petit : on ne le dessine plus au loin. ombre : [rayon, hauteur] de l'ombre peinte au sol.
+ * Table des modèles. variantes : nombre de versions. direct : le camp change l'un pour l'autre d'un coup, sans chantier (camp.js). petit : on ne le dessine plus au loin. ombre : [rayon, hauteur] de l'ombre peinte au sol.
  * lumieres : [genre, x, y, z, taille] à la taille 1 (voir GENRES dans feux.js).
  */
 export const MODELES = {
@@ -320,12 +337,16 @@ export const MODELES = {
     for (const g of [1, -1]) { disque(m, [sx + g * 0.085, 0.17, sz + 0.125], [g * 0.6, 0.25, 0.8], 0.042, 6, NOIR); m.tube([[sx + g * 0.08, 0.22, sz - 0.05, 0.03], [sx + g * 0.24, 0.32, sz - 0.1, 0.024], [sx + g * 0.3, 0.46, sz - 0.04, 0.006]], 5, { couleur: os, nature: 4 }); }
   } },
 
-  cage: { variantes: 1, ombre: [0.5, 1.3], fab(m, C) {
-    for (const y of [0.09, 1.55]) for (const g of [1, -1]) { rondin(m, [-0.64, y, g * 0.55], [0.64, y, g * 0.55], 0.06, C.planche, { cotes: 5, bouts: C.bois }); rondin(m, [g * 0.55, y + 0.06, -0.64], [g * 0.55, y + 0.06, 0.64], 0.06, C.plancheSombre, { cotes: 5, bouts: C.bois }); }
-    for (let k = 0; k < 5; k++) for (const g of [1, -1]) { const t = -0.5 + k * 0.25; rondin(m, [t, 0.1, g * 0.55], [t + 0.02 * (k % 2), 1.6, g * 0.55], 0.032, k % 2 ? C.planche : C.plancheSombre, { cotes: 4 }); rondin(m, [g * 0.55, 0.1, t], [g * 0.55, 1.6, t + 0.02 * (k % 2)], 0.032, k % 2 ? C.plancheSombre : C.planche, { cotes: 4 }); }
-    for (let k = 0; k < 4; k++) bloc(m, [-0.42 + k * 0.28, 0.12, 0], [0.26, 0.04, 1.08], C.planche, { b: 0 });
-    for (let k = 0; k < 4; k++) bloc(m, [-0.45 + k * 0.3, 1.66, 0], [0.24, 0.05, 1.2], C.plancheSombre, { b: 0.012, r: [0, 0.03 * k, 0] });
-    bloc(m, [0.12, 0.85, 0.61], [0.13, 0.17, 0.07], C.fer, { b: 0.02, nature: 4 }); tour(m, 0.35, 0.1, [[0.11, 0.15, C.toileOmbre], [0.14, 0.24, C.toile], [0.10, 0.22, C.toileOmbre]], 8, { plat: true });
+  // une cage de pieux. La porte est du côté −z, là d'où l'on arrive quand on vient ouvrir celle de Mahaut, et par où elle sort. direct : fermée puis ouverte, on change l'une pour l'autre sans rien sortir de terre
+  cage: { variantes: 1, ombre: [0.5, 1.3], direct: true, fab(m, C) { barreaux(m, C, false); cadenas(m, C, -0.12, 0.85, -0.61); } },
+  cage_ouverte: { variantes: 1, ombre: [0.5, 1.3], direct: true, fab(m, C) {
+    barreaux(m, C, true);
+    // la porte, rabattue contre le flanc, sur ses deux charnières de corde ; le cadenas est resté dans l'herbe
+    const a = 0.82, P = (u, y) => [0.60 + u * cos(a), y, -0.60 + u * sin(a)];
+    for (const y of [0.24, 0.82, 1.42]) rondin(m, P(0.02, y), P(1.0, y), 0.045, C.plancheSombre, { cotes: 5, bouts: C.bois });
+    for (let k = 0; k < 5; k++) rondin(m, P(0.06 + k * 0.22, 0.14), P(0.06 + k * 0.22, 1.54), 0.036, k % 2 ? C.planche : C.plancheSombre, { cotes: 4, bouts: C.bois });
+    for (const y of [0.32, 1.32]) tour(m, 0.57, -0.57, [[0.07, y - 0.05, C.toileOmbre], [0.085, y, C.toile], [0.07, y + 0.05, C.toileOmbre]], 6, { plat: true });
+    cadenas(m, C, 0.32, 0.075, -1.02, [1.45, 0.5, 0]);
   } },
 
   puits: { variantes: 1, ombre: [0.95, 0.8], fab(m, C, v, rng) {
@@ -422,7 +443,7 @@ export const PAQUET = 24;                // un paquet de décor = tout ce qui ti
 export const caseDe = (x, z) => `${Math.floor(x / PAQUET)},${Math.floor(z / PAQUET)}`;
 
 /**
- * De quoi poser des accessoires dans ce monde. sol(x, z) : hauteur où l'on pose ; nu(x, z) : le terrain, pour la pente ; eau(x, z) : niveau ou -Infinity.
+ * De quoi poser des accessoires dans ce monde. modeles : les formes déjà faites pour ce monde, à compléter. sol(x, z) : hauteur où l'on pose ; nu(x, z) : le terrain, pour la pente ; eau(x, z) : niveau ou -Infinity.
  * Rend pose(p, v, clair, ton) → une pièce : ses sommets à leur place dans le monde, sa hauteur, ses lumières, ses ombres peintes.
  *   p : { type, x, z, rot, s } ; v : la version du modèle ; clair : plus ou moins de lumière ; ton : une couleur à la place du rouge du Guet.
  */
@@ -437,12 +458,11 @@ function elague(p, i) {
   return Uint32Array.from(l);
 }
 
-export function creerPoseur(T, C, { sol, nu, eau }) {
-  const modeles = {};
+export function creerPoseur(T, C, { sol, nu, eau, modeles = {} }) {
   const modele = (p, v, ton) => (modeles[p.ponton ? `pont${Math.round(p.x * 9)}${Math.round(p.z * 9)}` : p.type + v + ton] ||= (() => {
     let m = new Pate();
     if (p.ponton) m = ponton(C, p.ponton.l, p.ponton.p, Math.round(p.x * 7 + p.z * 3 + 500)); else MODELES[p.type].fab(m, ton ? { ...C, guet: teinte(ton) } : C, v, createRng(900 + v * 17 + p.type.length), T);
-    return { nb: m.nb, haut: m.p.reduce((a, y, k) => (k % 3 === 1 ? max(a, y) : a), 0), p: m.p, n: m.n, c: m.c, s: Float32Array.from(m.s), u: Float32Array.from(m.u), i: p.ponton ? Uint32Array.from(m.i) : elague(m.p, m.i) };
+    return { nb: m.nb, haut: m.p.reduce((a, y, k) => (k % 3 === 1 ? max(a, y) : a), 0), p: Float32Array.from(m.p), n: Float32Array.from(m.n), c: Float32Array.from(m.c), s: Float32Array.from(m.s), u: Float32Array.from(m.u), i: p.ponton ? Uint32Array.from(m.i) : elague(m.p, m.i) };
   })());
   return function pose(p, v = 0, clair = 1, ton = '') {
     const M = MODELES[p.type], mo = modele(p, v, ton), c = cos(p.rot), s = sin(p.rot), S = p.s || 1, G = p.large || 1, e = (LARGE[p.type] || 0.6) * S;      // large : un pan de mur s'élargit pour toucher son voisin

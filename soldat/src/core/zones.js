@@ -47,6 +47,7 @@ export const ACCESSOIRES = {
   tronc_mort: { l: 3.4, p: 0.8, h: 0.7, ronds: [[-1.35, 0, 0.36], [-0.68, 0, 0.36], [0, 0, 0.36], [0.68, 0, 0.36], [1.35, 0, 0.36]] },
   os: { l: 1, p: 1, h: 0.4, ronds: [] },
   cage: { l: 1.2, p: 1.2, h: 1.7, ronds: [[0, 0, 0.62]] },
+  cage_ouverte: { l: 1.2, p: 1.2, h: 1.7, ronds: [[0, 0, 0.62]] },                             // la même, porte ouverte : on n'y entre pas, donc on n'y reste pas coincé (la porte rabattue n'arrête rien : elle coinçait au moins un loup sur dix)
   puits: { l: 1.8, p: 1.8, h: 2.2, ronds: [[0, 0, 0.95]] },
   etal: { l: 2.4, p: 1.1, h: 2.2, ronds: [[-0.75, 0, 0.55], [0, 0, 0.55], [0.75, 0, 0.55]] },
   lanterne: { l: 0.4, p: 0.4, h: 2.3, ronds: [[0, 0, 0.16]] },
@@ -63,6 +64,7 @@ export const ACCESSOIRES = {
   tour_guet: { l: 2.8, p: 2.8, h: 8, ronds: [[-1.05, -1.05, 0.32], [1.05, -1.05, 0.32], [-1.05, 1.05, 0.32], [1.05, 1.05, 0.32], [0, 0, 0.6]] },
   rempart: { l: 3.3, p: 0.9, h: 3.3, ronds: [[-1.3, 0, 0.5], [-0.65, 0, 0.5], [0, 0, 0.5], [0.65, 0, 0.5], [1.3, 0, 0.5]] },                    // en chêne
   rempart_pierre: { l: 3.3, p: 0.9, h: 3.3, ronds: [[-1.3, 0, 0.5], [-0.65, 0, 0.5], [0, 0, 0.5], [0.65, 0, 0.5], [1.3, 0, 0.5]] },             // en pierre
+  // on passe entre les montants (3,3 m). Les battants, ouverts vers le dehors, n'arrêtent rien exprès : en travers, ils coinçaient près d'un monstre sur deux qui tournait autour de la porte avec nous
   porte_rempart: { l: 5, p: 1, h: 4.4, ronds: [[-2.15, 0, 0.5], [2.15, 0, 0.5]] },
   piquet: { l: 1.6, p: 0.3, h: 0.7, ronds: [] },                                               // deux piquets et une corde : « ici, on va bâtir »
   chandelles: { l: 0.7, p: 0.7, h: 0.75, ronds: [[0, 0, 0.35]] },
@@ -119,13 +121,14 @@ export const ZONES = {
       { id: 'colin', x: 7.2, z: 9.2, yaw: N - 0.6, des: 'g1:1' },
       { id: 'mahaut', x: 59.2, z: 34.8, yaw: O - 0.4, des: 'g2+', jusqua: 'g2:1' },                       // dans sa cage…
       { id: 'mahaut', x: 57, z: 32.4, yaw: O - 0.4, des: 'g2:1', jusqua: 'g2:2', traine: true },          // …devant…
-      { id: 'mahaut', x: -4.6, z: 9.7, yaw: N + 0.4, des: 'g2:2' },                                       // …et à sa forge
+      { id: 'mahaut', x: -6.7, z: 8.8, yaw: S + 0.1, des: 'g2:2' },                                       // …et à sa forge, devant l'enclume
       { id: 'odon', x: -4.4, z: -45.6, yaw: S + 0.2, des: 'g3+', jusqua: 'g3:0', traine: true },
       { id: 'ysolde', x: -68.4, z: 24.4, yaw: E + 0.3, des: 'g3+', jusqua: 'g3:1', traine: true },
       { id: 'petit_luc', x: -12.4, z: 62.2, yaw: E - 0.6, des: 'g3+', jusqua: 'g3:2', traine: true },
-      { id: 'odon', x: -4.2, z: 15.2, yaw: N + 0.3, des: 'g3:0', jusqua: 'poste:odon' },
-      { id: 'ysolde', x: -10.9, z: 11.4, yaw: E + 0.6, des: 'g3:1', jusqua: 'poste:ysolde' },
-      { id: 'petit_luc', x: 9.6, z: 12.6, yaw: N - 0.5, des: 'g3:2', jusqua: 'poste:petit_luc' },
+      // (du bon côté de la palissade : derrière elle, ou derrière une tente, on ne les verrait pas du feu)
+      { id: 'odon', x: -2.6, z: 10.9, yaw: N - 0.2, des: 'g3:0', jusqua: 'poste:odon' },
+      { id: 'ysolde', x: -9.7, z: 6.3, yaw: E + 0.3, des: 'g3:1', jusqua: 'poste:ysolde' },
+      { id: 'petit_luc', x: 8.5, z: 5.1, yaw: O - 0.1, des: 'g3:2', jusqua: 'poste:petit_luc' },
       // ceux qui dormaient, réveillés par la Veilleuse
       { id: 'berthe', x: 2.4, z: -3.4, yaw: S - 0.4, des: 'f9' },
       { id: 'anselme', x: -9.8, z: -9.9, yaw: E - 0.4, des: 'f9' },
@@ -355,7 +358,6 @@ export const ZONES = {
       pose('tonneau', 38.6, -50.8, 0.3), pose('tonneau', 40.4, -50.9, 1.2), pose('tonneau', 35, -51.6), pose('tonneau', 33.4, -50.2, 0.5),
       pose('caisse', 41.8, -48.4, 0.7), pose('charrette', 32, -45, -0.6), pose('os', 38, -44.6),
       // ───── Le bivouac de l'est
-      pose('cage', 59.2, 34.8, 0.5, 1.35),
       pose('tente', 65, 28, O - 0.2), pose('tente', 62.6, 31.6, N + 0.4), pose('feu_camp', 61.4, 27.2), pose('caisse', 57.4, 30.4, 0.6),
       pose('tonneau', 66, 24.4), pose('pierre_levee', 43.6, 14.8, 0.3, 0.55),
       // ───── Le camp de Six-Doigts
@@ -402,6 +404,8 @@ export const ZONES = {
       { id: 'palissade_4', si: 'g1@pieu_4', jusqua: 'g5@mur_4', props: arc('palissade', 0, 0, 13.4, 2.76, 3.24, 3) },
       { id: 'palissade_5', si: 'g1@pieu_5', jusqua: 'g5@mur_5', props: arc('palissade', 0, 0, 13.4, 1.93, 2.22, 2) },
       { id: 'bucheron', si: 'g1:1', props: [pose('chevalet', 9.4, 9.6, 0.7), pose('tas_rondins', 5.6, 11.4, 0.4, 0.8)], texte: 'Colin le bûcheron rejoint le camp.' },
+      { id: 'cage_mahaut', si: 'g2+', jusqua: 'g2:1', props: [pose('cage', 59.2, 34.8, 0.5, 1.35)] },
+      { id: 'cage_ouverte', si: 'g2:1', props: [pose('cage_ouverte', 59.2, 34.8, 0.5, 1.35)] },
       { id: 'forge', si: 'g2:2', props: [pose('forge', -7, 10.2, 2.55), pose('tonneau', -9.4, 8.6, 0.4, 0.9)], texte: 'Mahaut installe sa forge près du feu.' },
       {
         id: 'recrues', si: 'g3', texte: 'Trois recrues plantent leurs tentes contre la palissade.',
@@ -415,7 +419,7 @@ export const ZONES = {
       { id: 'rempart_2', si: 'g5@mur_2', props: arc('rempart', 0, 0, 19.4, -0.94, -0.05, 6) },
       { id: 'rempart_3', si: 'g5@mur_3', props: arc('rempart', 0, 0, 19.4, -2.37, -1.4, 7) },
       { id: 'rempart_4', si: 'g5@mur_4', props: arc('rempart', 0, 0, 19.4, 2.74, 3.46, 5) },
-      { id: 'rempart_5', si: 'g5@mur_5', props: arc('rempart', 0, 0, 19.4, 1.7, 2.28, 4) },
+      { id: 'rempart_5', si: 'g5@mur_5', props: arc('rempart', 0, 0, 19.4, 1.7, 2.28, 5) },
       {
         id: 'grand_camp', si: 'g5', rayon: 18.6, texte: 'Le camp a doublé de taille.',
         props: [[0.18], [1.47], [2.51], [-2.6], [-1.17]].map(([t]) => pose('porte_rempart', Math.sin(t) * 19.4, Math.cos(t) * 19.4, t)),

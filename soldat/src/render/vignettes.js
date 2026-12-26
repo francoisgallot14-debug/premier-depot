@@ -110,9 +110,11 @@ export function createVignettes(stage) {
   }
   function cadreOmbre(c) { const O = cle.shadow.camera; if (O.right === c) return; O.left = O.bottom = -c; O.right = O.top = c; O.updateProjectionMatrix(); }
 
+  /** Pendant qu'une région se prépare, les images attendent leur tour : elles prendraient la carte graphique à ce que le joueur attend. */
+  const placeLibre = async () => { while (stage.occupe && performance.now() - stage.occupe < 6000) await new Promise((r) => setTimeout(r, 40)); };
   async function travaille() {
     if (enCours) return; enCours = true;
-    while (file.length) { const { fait, rend, rate } = file.shift(); await calme(); try { rend(await fait()); } catch (e) { rate(e); } }
+    while (file.length) { const { fait, rend, rate } = file.shift(); await placeLibre(); await calme(); try { rend(await fait()); } catch (e) { rate(e); } }
     enCours = false;
   }
   function demande(cleImage, fait) {

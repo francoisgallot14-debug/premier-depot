@@ -176,7 +176,7 @@ export async function demarre() {
     // il est cherché quand le doigt se pose : quand il se lève, la caméra a pu tourner
     onPress: (x, y) => boucle.sousLeDoigt(x, y),
     // toucher quelqu'un le choisit, rien d'autre : c'est le bouton Attaque qui frappe ; toucher le vide ne change rien
-    onTap: (x, y, vu) => { const id = vu ?? boucle.sousLeDoigt(x, y); if (id != null) selectTarget(jeu.state, id); },
+    onTap: (x, y, vu) => { const id = vu ?? boucle.sousLeDoigt(x, y); if (id != null && selectTarget(jeu.state, id) && typeof id === 'number') ui.helpDone('loup'); },     // il sait choisir un ennemi
     onSpellKey: ui.pressSpell, onMenu: () => { if (!retour()) ui.toggleMenu(); }, onNextTarget: cibleSuivante,
     onAction: ui.interact, onPageKey: ui.openPage, onAttackKey: ui.pressAttack, onEatKey: ui.pressEat, onViewKey: ui.nextView,
   });

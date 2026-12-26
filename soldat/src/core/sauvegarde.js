@@ -1,6 +1,6 @@
 // La sauvegarde : le personnage, sa progression, ce qu'il porte, ses quêtes, dans un texte. Les monstres et les arbres n'y sont pas.
 // Ici on ne fait que le texte ; c'est l'affichage qui le range dans le téléphone (localStorage).
-import { PROGRESSION, REPAS } from './data.js';
+import { PROGRESSION, REPAS, SOLDAT } from './data.js';
 import { classeValide, speValide } from './classes.js';
 import { valide } from './perso.js';
 import { rangeEquipement } from './objets.js';
@@ -11,7 +11,6 @@ import { rangeRepas } from './repas.js';
 import { XP_NIVEAUX } from './niveaux.js';
 import { ZONES } from './zones.js';
 import { exporteMonde, lieuSur } from './monde.js';
-import { SOLDAT } from './data.js';
 import { collide, degage } from './map.js';
 import { createGame } from './game.js';
 

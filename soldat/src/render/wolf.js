@@ -1,7 +1,7 @@
 // Le loup : modèle (volumes lissés + touffes de fourrure à facettes) et animation calculée.
 // Un seul maillage par loup, géométrie partagée entre les loups du même pelage.
 import * as THREE from 'three';
-import { buildRig } from './rig.js';
+import { buildRig, cle } from './rig.js';
 import { LOUP } from '../core/data.js';
 import { envolDe, prochainCoup } from './betes/temps.js';
 
@@ -160,10 +160,10 @@ function loft(parts, chain, base, seg, paint, o = {}) {
   }
 }
 
-/** Forme simple donnée dans le repère du modèle, collée à un os. */
+/** Forme simple donnée dans le repère du modèle, collée à un os. La forme nous est donnée : on la déplace telle quelle. */
 function solid(parts, bone, geo, color, o = {}) {
   const b = REPOS[bone];
-  const g = geo.clone().translate(-b.x, -b.y, -b.z);
+  const g = geo.translate(-b.x, -b.y, -b.z);
   const c = typeof color === 'function' ? (x, y, z) => color(x + b.x, y + b.y, z + b.z) : color;
   parts.push({ geo: g, bone, color: c, ...o });
 }
@@ -549,8 +549,8 @@ function setCoat(rig, coat) { rig.mesh.geometry = rig.outline.geometry = pelage(
 
 /** Le contour suit les volumes coupés entre deux os sans marche ni trou ; il est plus fin sur les mèches (facettes). */
 function weldOutline(geo, parts) {
-  const P = geo.attributes.position, S = geo.attributes.aSmooth, sum = new Map(), n = new THREE.Vector3();
-  const key = (i) => `${P.getX(i).toFixed(4)},${P.getY(i).toFixed(4)},${P.getZ(i).toFixed(4)}`;
+  const P = geo.attributes.position, S = geo.attributes.aSmooth, sum = new Map(), n = new THREE.Vector3(), rond = (v) => Math.round(v * 1e4);
+  const key = (i) => cle(rond(P.getX(i)), rond(P.getY(i)), rond(P.getZ(i)));
   for (let i = 0; i < P.count; i++) {
     n.fromBufferAttribute(S, i);
     if (n.lengthSq() < 0.1) continue;

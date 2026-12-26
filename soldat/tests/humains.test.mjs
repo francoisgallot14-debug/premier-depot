@@ -50,6 +50,18 @@ describe('humains', () => {
     const c = createHumain({ perso: personnageParDefaut() }), vus = new Set(); for (const r of ['commun', 'soigne', 'rare', 'legendaire']) { c.habille({ equipement: ensemble('cuir', 'epee', r) }); vus.add(empreinte(c)); } assert.equal(vus.size, 4);
   });
 
+  test('l’ombre d’un humain : une silhouette deux fois plus légère, de la même taille, et le dessin retrouve tous ses triangles', () => {
+    for (const genre of GENRES) for (const [n, f] of TENUES) for (const niveauDetail of ['heros', 'figurant']) {
+      const c = createHumain({ perso: valide({ genre }), equipement: ensemble(n, f), niveauDetail }), g = c.mesh.geometry, P = g.attributes.position.array, I = g.index.array, nom = `${genre} ${n} ${niveauDetail}`;
+      const boite = (de, nb) => { const b = [9, 9, 9, -9, -9, -9]; for (let i = de; i < de + nb; i++) for (let k = 0; k < 3; k++) { const v = P[I[i] * 3 + k]; b[k] = Math.min(b[k], v); b[k + 3] = Math.max(b[k + 3], v); } return b; };
+      assert.deepEqual([g.drawRange.start, g.drawRange.count], [0, c.triangles * 3], nom); const plein = boite(0, c.triangles * 3);
+      c.mesh.onBeforeShadow(); const { start, count } = g.drawRange; assert.equal(start, c.triangles * 3); assert.equal(count, c.trianglesOmbre * 3); assert.equal(start + count, I.length);
+      assert.ok(c.trianglesOmbre < c.triangles * 0.6 && c.trianglesOmbre > 250, `${nom} : ${c.trianglesOmbre} sur ${c.triangles}`);
+      boite(start, count).forEach((v, k) => assert.ok(Math.abs(v - plein[k]) < 0.065, `${nom} : la silhouette perd ${Math.abs(v - plein[k]).toFixed(3)} m`));
+      c.mesh.onAfterShadow(); assert.deepEqual([g.drawRange.start, g.drawRange.count], [0, c.triangles * 3], nom); c.dispose();
+    }
+  });
+
   test('16 000 triangles pour le héros, 5 000 pour un figurant, 2 appels de dessin', () => {
     let pire = [0, 0];
     for (const genre of GENRES) for (const cheveux of ['longs', 'boucles', 'tresse', 'ebouriffes', 'macarons']) for (const [n, f] of TENUES) ['heros', 'figurant'].forEach((niveauDetail, k) => {

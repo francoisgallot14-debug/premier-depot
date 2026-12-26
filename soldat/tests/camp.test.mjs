@@ -344,7 +344,7 @@ describe('La carte de la partie', () => {
       const s = partie(faites, encours, { camp: { grade: 5 } }), m = s.map, { pres, poches } = aPied(m), dans = (p) => !m.brume || m.brume.dist(p.x, p.z) < -1;
       for (const p of s.pnj) {
         assert.ok(pres(p.x, p.z, 2.2), `${nom} : ${p.id} hors d'atteinte`);
-        m.forNear(p.x, p.z, 2, (o) => { if (p.id !== 'mahaut') assert.ok(ecart(o, p) - o.r > 0.28, `${nom} : ${p.id} est dans ${o.accessoire || 'un arbre'}`); });
+        m.forNear(p.x, p.z, 2, (o) => { if (o.accessoire !== 'cage') assert.ok(ecart(o, p) - o.r > 0.28, `${nom} : ${p.id} est dans ${o.accessoire || 'un arbre'}`); });
       }
       for (const b of Object.keys(encours).flatMap((id) => QUETES[id].buts)) {
         for (const l of b.lieux || (b.type === 'activer' ? [b.lieu] : [])) { const p = Z.points.find((o) => o.id === l); if (p) assert.ok(pres(p.x, p.z, 2), `${nom} : ${l} hors d'atteinte`); }
@@ -354,6 +354,74 @@ describe('La carte de la partie', () => {
       for (const l of Z.relais) if (dans(l)) assert.ok(pres(l.x, l.z, 1.8), `${nom} : ${l.id} hors d'atteinte`);
       if (!m.brume) for (const o of [...Z.coffres, ...Z.caches]) assert.ok(pres(o.x, o.z, 2), `${nom} : coffre ${o.id} hors d'atteinte`);
       assert.deepEqual(poches(25), [], `${nom} : poches`);
+    }
+  });
+  /** Ce qui cache quelqu'un, vu de là : une tente, un pan de palissade… (pas un écriteau, ni ce qui est plus bas que la ceinture) */
+  const cache = (m, de, p) => {
+    const dx = p.x - de.x, dz = p.z - de.z, l2 = dx * dx + dz * dz, l = [];
+    m.forNear((de.x + p.x) / 2, (de.z + p.z) / 2, Math.sqrt(l2) / 2 + 2, (o) => { const t = ((o.x - de.x) * dx + (o.z - de.z) * dz) / l2; if (o.accessoire && o.accessoire !== 'panneau' && R.ACCESSOIRES[o.accessoire].h > 1.2 && o.r > 0.25 && t > 0.02 && t < 0.98 && Math.hypot(o.x - de.x - dx * t, o.z - de.z - dz * t) < o.r) l.push(o.accessoire); });
+    return l;
+  };
+  test('au camp, à chaque étape : on voit tout le monde depuis le milieu, les recrues et Mahaut aussi depuis le feu ; personne n’est dans le passage', () => {
+    for (const [nom, faites, encours] of [...ETAPES, ...[0, 1, 2].map((k) => [`g3 : ${k + 1} de retour`, avant('g3'), { g3: { compte: [0, 1, 2].map((i) => +(i <= k)) } }])]) {
+      const s = partie(faites, encours, { camp: { grade: 5 } }), m = s.map, gens = s.pnj.filter((p) => Math.hypot(p.x, p.z) < 21);
+      for (const p of gens) {
+        assert.deepEqual(cache(m, { x: 0, z: 0 }, p), [], `${nom} : ${p.id}, vu du milieu`);
+        if (['mahaut', ...RECRUES].includes(p.id)) { assert.deepEqual(cache(m, { x: -5, z: 4.6 }, p), [], `${nom} : ${p.id}, vu du feu`); assert.ok(m.trailDistance(p.x, p.z) > 1.6, `${nom} : ${p.id} est au milieu du sentier`); }
+        for (const q of [...gens, { id: 'tableau', ...Z.tableau }]) if (q.id !== p.id) assert.ok(ecart(p, q) > 2, `${nom} : ${p.id} et ${q.id} se marchent dessus`);
+      }
+      // on ne marche pas sur les gens (0,95 m) : comptés comme des poteaux, ils ne ferment rien
+      const { pres, poches } = aPied({ ...m, forNear(x, z, r, cb) { m.forNear(x, z, r, cb); for (const p of gens) cb({ x: p.x, z: p.z, r: 0.95 - RAYON }); } }, { D: 30 });
+      for (const p of gens) assert.ok(pres(p.x, p.z, 1.6), `${nom} : ${p.id} hors d'atteinte`);
+      assert.deepEqual(poches(18), [], `${nom} : quelqu'un bouche un passage`);
+    }
+  });
+  test('Mahaut est devant son enclume, et la regarde', () => {
+    const s = partie(avant('g3')), p = s.pnj.find((q) => q.id === 'mahaut'), f = s.map.constructions.find((c) => c.type === 'forge');
+    const e = { x: f.x + Math.sin(f.rot) * 0.72, z: f.z + Math.cos(f.rot) * 0.72 };                    // l'enclume, devant le foyer (render/decor/ouvrages.js)
+    assert.ok(ecart(p, e) > 0.6 && ecart(p, e) < 1, `à ${ecart(p, e).toFixed(2)} m`);
+    assert.ok(Math.abs(R.angleDiff(p.repos, Math.atan2(e.x - p.x, e.z - p.z))) < 0.2);
+  });
+  test('la cage de Mahaut s’ouvre quand on l’ouvre, et reste ouverte : la même place, et personne dedans', () => {
+    const cages = (s) => s.map.constructions.filter((c) => c.type.startsWith('cage')).map((c) => [c.type, c.x, c.z, c.rot, c.s]);
+    const s = partie(avant('g2'), { g2: { compte: [1, 0, 0] } }), l = Z.points.find((p) => p.id === 'cage_forge'), [fermee, ...reste] = cages(s);
+    assert.ok(fermee[0] === 'cage' && !reste.length && s.map.props.every((p) => p.type !== 'cage' || ecart(p, l) > 5), 'une seule cage ici');
+    s.mobs = []; s.monde.attend = false;
+    va(s, l); appuie(s, 'point', 'cage_forge');
+    assert.deepEqual(cages(s), [['cage_ouverte', ...fermee.slice(1)]]);
+    const p = s.pnj.find((q) => q.id === 'mahaut'), c = { x: fermee[1], z: fermee[2] };
+    assert.ok(ecart(p, c) > 2 && ecart(p, l) < 4, 'elle est sortie, tout près');
+    // on pousse la cage de tous les côtés : on n'y entre pas, et l'on repart
+    for (let a = 0; a < 6.2; a += 0.52) {
+      pose(s, c.x + Math.sin(a) * 2, c.z + Math.cos(a) * 2); R.collide(s.map, s.hero, RAYON); s.hero.yaw = Math.atan2(c.x - s.hero.x, c.z - s.hero.z);
+      passe(s, 0.6, { avance: 1 }); assert.ok(ecart(s.hero, c) > 0.8, 'dans la cage');
+      s.hero.yaw += Math.PI; passe(s, 0.6, { avance: 1 }); assert.ok(ecart(s.hero, c) > 2, `collé à la cage en ${s.hero.x.toFixed(1)}, ${s.hero.z.toFixed(1)}`);
+    }
+    for (const id of ['g3', 'm1']) assert.deepEqual(cages(partie(avant(id))), [['cage_ouverte', ...fermee.slice(1)]], id);
+    assert.deepEqual(cages(partie(avant('g2'))), [], 'avant qu’on la cherche, la Blême cache tout');
+  });
+  test('le rempart est fermé partout, sauf aux cinq portes ; on y passe large, dans les deux sens, et un monstre aussi', () => {
+    const s = partie([...G4, 'g5']), m = s.map, portes = m.constructions.filter((p) => p.type === 'porte_rempart'), h = s.hero, touche = (x, z, r) => { let oui = false; m.forNear(x, z, 2, (o) => { if (Math.hypot(o.x - x, o.z - z) < o.r + r) oui = true; }); return oui; };
+    const ici = (p, x, z) => ({ x: p.x + x * Math.cos(p.rot) + z * Math.sin(p.rot), z: p.z + z * Math.cos(p.rot) - x * Math.sin(p.rot) });       // x : de côté, z : vers le dehors
+    assert.equal(portes.length, 5);
+    for (let t = -Math.PI; t < Math.PI; t += 0.005) {
+      const d = Math.min(...portes.map((p) => Math.abs(R.angleDiff(t, p.rot)))) * 19.4;
+      if (d < 1.5) assert.ok(!touche(Math.sin(t) * 19.4, Math.cos(t) * 19.4, 0), `porte bouchée à ${d.toFixed(1)} m de son milieu`);
+      else if (d > 2) assert.ok([18.9, 19.15, 19.4, 19.65].some((r) => touche(Math.sin(t) * r, Math.cos(t) * r, RAYON)), `un trou dans le rempart, à l'angle ${t.toFixed(2)}`);
+    }
+    // chaque côté a assez de pans : l'image en élargit un de 6 % au plus pour qu'il touche le suivant
+    for (let k = 1; k <= 5; k++) { const l = m.constructions.filter((p) => p.evolution === `rempart_${k}`); for (let i = 1; i < l.length; i++) assert.ok(ecart(l[i - 1], l[i]) < 3.52, `rempart_${k} : ${ecart(l[i - 1], l[i]).toFixed(2)} m d'un pan à l'autre`); }
+    s.mobs = []; s.monde.attend = false;
+    for (const p of portes) for (const sens of [1, -1]) for (const cote of [-1.1, 0, 1.1]) {
+      Object.assign(pose(s, ...Object.values(ici(p, cote, -3 * sens))), { yaw: p.rot + (sens > 0 ? 0 : Math.PI) }); passe(s, 1.6, { avance: 1 });
+      const d = ici(p, 0, 0); assert.ok(((h.x - d.x) * Math.sin(p.rot) + (h.z - d.z) * Math.cos(p.rot)) * sens > 2, 'on passe la porte');
+    }
+    // on tourne autour d'un montant, un monstre à nos trousses : il nous rejoint (des battants pleins le coinçaient près d'une fois sur deux)
+    for (const p of portes) for (const g of [1, -1]) for (const [hx, hz, wx, wz] of [[3.3, 1.2, 0, 1.2], [3.2, 2, -3.4, 1.4], [0.5, 1.4, 3.5, 1.2], [0, 3, 3.4, 1]]) {
+      s.mobs = []; pose(s, ...Object.values(ici(p, g * hx, hz))); R.collide(m, h, RAYON);
+      const w = R.poseMob(s, 'loup', ...Object.values(ici(p, g * wx, wz)), { niveau: 2 }); R.collide(m, w, w.rayon); w.mode = 'chase';
+      let t = 0; for (; t < 4 && !w.bite; t += PAS) { h.hp = h.maxHp; R.update(s, {}, PAS); }
+      assert.ok(w.bite, `un loup reste coincé à la porte en ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
     }
   });
   test('ce qui sort de terre sous ses pieds ne l’enferme jamais', () => {
@@ -582,6 +650,7 @@ describe('Les relais', () => {
       const reste = Z.meutes.filter((m) => R.existe(s, 'foret', m));
       assert.deepEqual(especes(reste), especes(toutes), `${l[a]} ${l[b]} ${l[c]}`);
       for (const m of noms) assert.ok(reste.includes(m), m.nom || m.espece);
+      assert.ok(R.quetesDuPnj(s, Z.tableau.id).proposees.length >= 1, 'le tableau n’est jamais vide');
     }
   });
   test('on se relève au plus près : au refuge, ou à la lanterne', () => {
