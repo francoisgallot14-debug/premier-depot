@@ -10,6 +10,7 @@ import {
   RACES, RUBRIQUES, personnageParDefaut, hasard, valide, nettoieNom, trouveChoix,
   sauve, charge, VERSION_SAUVEGARDE, XP_NIVEAUX,
 } from '../src/core/index.js';
+import { vide } from './balance.mjs';
 
 const MAP = createMap(7), NO = { avance: 0, tourne: 0 }, DT = 1 / 60;
 const catalogue = Object.values(OBJETS);
@@ -18,13 +19,12 @@ const objet = (base, score = 8, uid) => ({ uid, base, score, rarete: 'commun' })
 /** Une partie sans loups. */
 function calme(opts = {}) {
   const s = createGame({ seed: 3, map: MAP, ...opts });
-  s.wolves = [];
-  return s;
+  return vide(s);
 }
 /** Une partie avec un seul loup, posé où l'on veut, qu'un rien suffit à tuer. */
 function unLoup(seed, x = 0, z = 2, map = MAP) {
   const s = createGame({ seed, map });
-  s.mobs = [];
+  vide(s);
   const w = poseMob(s, 'loup', x, z, { niveau: 1 });
   Object.assign(w, { mode: 'idle', modeT: 1e9, hp: 1, biteCd: 1e9, bleed: { t: 5, nextTick: 0 } });
   return s;
@@ -123,7 +123,7 @@ describe('butin des loups', () => {
   test('mêmes graines, mêmes combats : le butin ne change rien au déroulement', () => {
     const partie = (seed, chance) => avecTable({ chance }, () => {
       const s = createGame({ seed, map: MAP, niveau: 5 }), h = s.hero;
-      s.mobs = [];
+      vide(s);
       for (let i = 0; i < 3; i++) poseMob(s, 'loup', 14 + i, 43, { niveau: 3, camp: 1 });
       h.x = 15; h.z = 34;
       const ev = [];
@@ -182,7 +182,7 @@ describe('butin des loups', () => {
     for (const [espece, n, permis] of [['chef_brigand', 1, ['soigne', 'rare', 'legendaire']], ['croc_gris', 2, ['rare', 'legendaire']]]) {
       for (let seed = 1; seed < 40; seed++) {
         const g = createGame({ seed, map: MAP });
-        g.mobs = [];
+        vide(g);
         const m = poseMob(g, espece, 0, 3);
         m.hp = 1; m.bleed = { t: 5, nextTick: 0 };
         update(g, NO, DT);
@@ -555,7 +555,7 @@ describe('sauvegarde', () => {
     assert.equal(sauve(s2), sauve(s));
     assert.equal(JSON.parse(sauve(s)).version, VERSION_SAUVEGARDE);
     // le prochain objet trouvé a un numéro neuf
-    s2.wolves = [];
+    vide(s2);
     const b = poseButin(s2, 0, 1, objet('gants_cuir'));
     ramasser(s2, b.id);
     const uids = [...Object.values(s2.equipement), ...s2.sac].filter(Boolean).map((o) => o.uid);

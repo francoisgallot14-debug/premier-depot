@@ -7,10 +7,11 @@ import * as gens from '../core/dialogues.js';
 import * as icones from './icons.js';
 import { nb, propre, el, bouton, un, memo, texte, classe, auToucher, poseMatieres, createTiroir, createCarnet, createPause } from './menu.js';
 import { createAnnonces, gainDe } from './annonces.js';
-import { createBoussole, createCarte } from './carte.js';
+import { createBoussole, createCarte, noye } from './carte.js';
 import { createJournal, butOuvert } from './journal.js';
 import { createTalents } from './talents.js';
 import { createDialogue } from './dialogue.js';
+import { createRelais } from './guet.js';
 import { createAvis } from './avis.js';
 import { filtreFantomes, veille } from './fantomes.js';
 
@@ -25,7 +26,7 @@ const { RAISONS } = coeur;
 const FLECHE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.8L17 17.4L10 13.8L3 17.4Z" fill="currentColor" stroke="#1a120b" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/></svg>';
 
 // L'icône du bouton d'action selon ce qu'on a devant soi
-const ACTIONS = { pnj: 'parler', coffre: 'ouvrir', objet: 'ramasser', butin: 'butin', passage: 'passer', veilleuse: 'rallumer', point: 'activer' };
+const ACTIONS = { pnj: 'parler', coffre: 'ouvrir', objet: 'ramasser', butin: 'butin', passage: 'passer', veilleuse: 'rallumer', point: 'activer', relais: 'planter' };
 // Les effets montrés à côté des barres de vie, les plus importants d'abord
 const ORDRE_EFFETS = ['etourdi', 'racine', 'gele', 'mur', 'ralenti', 'marque', 'poison', 'brule', 'saigne'];
 
@@ -38,6 +39,7 @@ const ORDRE_EFFETS = ['etourdi', 'racine', 'gele', 'mur', 'ralenti', 'marque', '
  *   onNextTarget?: () => boolean, onReleaseTarget?: () => void,
  *   onParle?: (id) => void,              on parle à l'ami choisi en touchant son cadre : à montrer à l'image
  *   vues?: {id, nom}[], vue?: () => string, onVue?: (id:string) => void,   les vues de la caméra, celle du moment, en choisir une ; sans elles, pas de réglage
+ *   braises?: boolean, onBraises?: (oui:boolean) => void,   le chemin de braises : montré ou pas, et le réglage de la pause ; sans onBraises, pas de réglage
  *   onInteract?: (quoi) => any,          remplace interagit(state) du cœur ; doit renvoyer la même chose
  *   onZone?: (id) => any,                derrière le rideau, juste après changeZone : refaire la 3D (peut être async)
  *   onSac?: () => void,                  le bouton Sac : ouvrir la fiche
@@ -421,6 +423,7 @@ export function createUi(root, on = {}) {
   function dit(t) {
     raison.textContent = t;
     raison.classList.toggle('haut', t === RAISONS.pas_en_face);   // couché, elle cacherait le loup qui est dans son dos
+    raison.classList.toggle('longue', t.length > 34);             // celles de la Blême tiennent en deux lignes
     clearTimeout(raisonFin);
     barre.classList.add('parle');
     raisonAnim?.cancel();
@@ -584,21 +587,24 @@ export function createUi(root, on = {}) {
   const AIDES = {
     marcher: { texte: `Joystick gauche${nb}:<br>avance, recule, pas de côté`, quand: () => true },
     tourner: { texte: `Joystick droit${nb}:<br>tourne et regarde autour de toi`, quand: () => true },
+    braises: { texte: 'Les braises au sol<br>te montrent où aller', tant: 8, calme: true, quand: () => guide && objectif?.x != null && Math.hypot(objectif.x - dernier.hero.x, objectif.z - dernier.hero.z) > 5 },
     face: { texte: `Joystick droit${nb}:<br>tourne-toi vers l’ennemi`, tant: 6, quand: () => deDos },
     attaque: { texte: 'Appuie sur Attaque pour frapper,<br>appuie encore pour arrêter', tant: 9, quand: () => !!moment.loup },
     approche: { texte: `Approche et fais-lui face${nb}:<br>tes coups partent alors tout seuls`, tant: 9, quand: () => !!moment.loup && moment.attaque && !moment.aPortee },
     sort: { texte: 'Touche un sort pour le lancer', tant: 9, quand: () => moment.combat },
     cible: { texte: 'Ce bouton passe<br>à l’ennemi suivant', tant: 7, quand: () => moment.combat && !!moment.loup && moment.autour > 1 },
-    loup: { texte: 'Touche un ennemi<br>pour le choisir', tant: 7, quand: () => !moment.loup && moment.vu && (moment.proche < 15 || moment.chasse) },
+    loup: { texte: 'Touche un ennemi<br>pour le choisir', tant: 7, quand: () => !moment.loup && moment.vu && moment.proche < (moment.chasse ? 24 : 15) },
     butin: { texte: 'Touche Ramasser<br>pour prendre ton butin', tant: 7, quand: () => devant?.type === 'butin' },
     mieux: { texte: 'Tu as trouvé un meilleur objet.<br>Ouvre ton sac.', tant: 8, calme: true, quand: () => trouveMieux },
     manger: { texte: 'Ta vie ne remonte pas toute seule.<br>Arrête-toi et touche Manger.', tant: 9, calme: true, quand: () => dernier.hero.hp < dernier.hero.maxHp * 0.7 && dernier.repas > 0 },
-    vendre: { texte: '', tant: 9, calme: true, quand: () => dernier.sac.length >= 12 && !dernier.pieces && (marchand(R.marchandDe(dernier.zone)), true) },
+    vendre: { texte: '', tant: 9, calme: true, quand: () => dernier.sac.length >= 12 && !dernier.pieces && !!marchandIci() },
     talent: { texte: 'Tu as un point de talent.<br>Ouvre le menu, puis Talents.', tant: 8, calme: true, quand: () => dernier.hero.points > 0 },
-    fiche: { texte: 'Garde le doigt sur un sort<br>pour lire sa fiche', tant: 7, calme: true, quand: () => sorts.some((x) => x.neuf) },
+    fiche: { texte: 'Garde le doigt sur un sort <br>pour lire sa fiche', tant: 7, calme: true, quand: () => sorts.some((x) => x.neuf) },
     quetes: { texte: 'Touche une quête<br>pour la passer en premier', tant: 7, calme: true, quand: () => entrees.length > 1 && !plie },
   };
-  /** L'aide « vendre » nomme celui qui achète ici. */
+  let guide = !!on.onBraises && on.braises !== false;       // le chemin de braises est-il montré ?
+  /** L'aide « vendre » nomme celui qui achète ici, s'il est déjà là. */
+  const marchandIci = () => { const id = R.marchandDe(dernier.zone, dernier); if (id) marchand(id); return id; };
   const marchand = memo((id) => { un(aides.vendre, 'span').innerHTML = `Ton sac se remplit.<br>Vends à ${propre((R.PNJS[id]?.nom || '').split(' ')[0])}, au refuge.`; });
   const AIDE = { mini: 2.5, souffle: 0.3, calme: 3 };    // secondes : elle reste au moins, et attend après la précédente (plus longtemps au calme)
   const aides = Object.fromEntries(Object.entries(AIDES).map(([id, a]) => [id, el('div', `aide aide-${id}`, {}, `${id === 'loup' ? icones.iconeMain() : ''}<span>${a.texte}</span>`)]));
@@ -677,6 +683,7 @@ export function createUi(root, on = {}) {
   const pause = createPause({
     quality: on.quality, onQuality: on.onQuality, signal: stop.signal, onReprend: () => fermeMenu(),
     vues, vue: on.vue, onVue: on.onVue,
+    braises: on.braises, onBraises: on.onBraises && ((oui) => { guide = oui; on.onBraises(oui); }),
     onRestart: on.onRestart && (() => { va('jeu'); on.onRestart(); }), onTitre: on.onTitre, onCopie: on.onCopie,
   });
 
@@ -703,6 +710,8 @@ export function createUi(root, on = {}) {
     lentT = -1; force = true;
     if (chapitre) finitChapitre();
   } });
+  // un vieux relais : y planter une lanterne, y poster quelqu'un
+  const relais = createRelais({ regles: R, dit, surFerme: () => { if (ecran === 'relais') va('jeu'); } });
   function parle(quoi) {
     if (!dernier) return;
     va('dialogue');
@@ -741,7 +750,7 @@ export function createUi(root, on = {}) {
   jeu.append(annonces.e, annonces.lueur);
   if (on.titre !== false) root.append(titre);
   const avis = createAvis();
-  root.append(mort, dialogue.e, carnet.e, pause.e, annonces.rideau, annonces.fin, voile, avis.e, panne);
+  root.append(mort, dialogue.e, relais.element, carnet.e, pause.e, annonces.rideau, annonces.fin, voile, avis.e, panne);
   let sortie = 0;
   /** `delai` : secondes avant de proposer « Recharger » (absent : jamais). */
   function message(titreMsg, texteMsg, delai) {
@@ -754,7 +763,7 @@ export function createUi(root, on = {}) {
   }
 
   // Au clavier : Entrée lance le bouton principal de l'écran, même si rien n'est sélectionné
-  const principal = () => ({ titre: jouer, menu: pause.reprendre, mort: relever, carnet: carnet.fermer, dialogue: dialogue.principal }[ecran]);
+  const principal = () => ({ titre: jouer, menu: pause.reprendre, mort: relever, carnet: carnet.fermer, dialogue: dialogue.principal, relais: relais.principal }[ecran]);
   let clavier = false;
   addEventListener('pointerdown', () => { clavier = false; }, { signal: stop.signal, capture: true });
   addEventListener('keydown', (e) => {
@@ -767,12 +776,12 @@ export function createUi(root, on = {}) {
   }, { signal: stop.signal });
 
   /**
-   * Les écrans : 'titre' 'jeu' 'menu' (pause) 'mort' 'carnet' 'dialogue' 'zone' (rideau) 'fin' (de chapitre)
+   * Les écrans : 'titre' 'jeu' 'menu' (pause) 'mort' 'carnet' 'dialogue' 'relais' 'zone' (rideau) 'fin' (de chapitre)
    * 'autre' (un écran fait ailleurs : fiche, création…).
    */
-  const ECRANS = { titre, mort, menu: pause.e, carnet: carnet.e, dialogue: dialogue.e, zone: annonces.rideau, fin: annonces.fin };
+  const ECRANS = { titre, mort, menu: pause.e, carnet: carnet.e, dialogue: dialogue.e, relais: relais.element, zone: annonces.rideau, fin: annonces.fin };
   /** Écrans pendant lesquels le monde s'arrête. En parlant, il continue : un coup reçu referme le dialogue. */
-  const ARRETE = new Set(['menu', 'carnet', 'zone', 'fin', 'autre']);
+  const ARRETE = new Set(['menu', 'carnet', 'relais', 'zone', 'fin', 'autre']);
   let ecran = '';
   function va(nom) {
     if (nom === ecran) return;
@@ -785,7 +794,7 @@ export function createUi(root, on = {}) {
     if (nom !== 'jeu') { cacheRaison(); fermeSort(); repos(); tiroir.bascule(false); for (const s of sorts) s.b.classList.remove('appui'); appuis.clear(); }
     if (nom === 'titre' || nom === 'mort') montre(null);
     if (nom !== 'menu') pause.pasSur(); else pause.relisVue();
-    if (avant === 'carnet') carnet.quitte();
+    if (avant === 'carnet') carnet.quitte(); else if (avant === 'relais') relais.ferme();
     annonces.gele(nom !== 'jeu' && nom !== 'zone');
     // le clavier arrive sur le bon bouton ; en jeu, plus rien n'est sélectionné
     const but = clavier && principal();
@@ -855,16 +864,17 @@ export function createUi(root, on = {}) {
   let entrees = [], suiviVu = null, zoneVue = '';
   /**
    * L'histoire garde toujours une ligne. Si aucune de ses quêtes n'est en cours, on dit qui aller voir pour la suite :
-   * en tête, ou juste après la quête que le joueur a mise devant.
+   * en tête, ou juste après la quête que le joueur a mise devant. Un grade qui nous attend passe avant tout, comme pour les braises (voir cap).
    */
   function relisSuivi(state) {
     const q = R.suivi(state);
     if (q === suiviVu && zoneVue === state.zone) return;                // la même liste tant qu'aucune quête ne bouge
     suiviVu = q; zoneVue = state.zone;
     entrees = q.slice(0, 3);
+    const pas = R.prochainPas(state);
+    if (pas?.promotion) { entrees.splice(pas.ici ? 0 : 1, 0, { pas, titre: pas.titre, prete: true, ou: pas }); entrees.length = Math.min(3, entrees.length); return; }
     const cours = Object.keys(state.quetes.encours), suite = (id) => R.QUETES[id].histoire;
     if (cours.some(suite) || (cours.length && !R.ORDRE_QUETES.some((id) => suite(id) && R.disponible(state, id)))) return;
-    const pas = R.prochainPas(state);
     if (!pas) return;
     entrees.splice(entrees.length && state.quetes.epingles.includes(entrees[0].id) ? 1 : 0, 0, { pas, titre: pas.titre, prete: false, ou: pas });
     entrees.length = Math.min(3, entrees.length);
@@ -891,21 +901,22 @@ export function createUi(root, on = {}) {
   function relisLent(state) {
     relisSuivi(state);
     const n = entrees.length;
-    objectif = n ? entrees[0].ou : null;
+    const montrable = (ou) => (ou && ou.ici !== false && noye(state, ou) ? null : ou);      // noyé dans la Blême : on ne montre pas du doigt ce qu'on ne peut pas rejoindre
+    objectif = n ? montrable(entrees[0].ou) : null;
     aRendre = n > 0 && entrees[0].prete;
-    refuge = R.ZONES[state.zone].refuge;
+    refuge = state.map.refuge || R.ZONES[state.zone].refuge;
     suiviVisible(n > 0);
     nombreSuivi(n ? String(n) : '');
     for (let i = 0; i < 3; i++) {
       const l = lignesSuivi[i], s = entrees[i];
       l.la(i < n);
-      l.ou = s ? s.ou : null;
+      l.ou = s ? montrable(s.ou) : null;
       if (!s) continue;
-      const b = s.prete || s.pas ? null : butOuvert(s), ailleurs = s.ou && s.ou.ici === false ? ` · ${R.ZONES[s.ou.zone].nom}` : '';
+      const b = s.prete || s.pas ? null : butOuvert(s), veutTeVoir = s.pas?.promotion && `${s.pas.nom.split(' ').at(-1)} veut te voir`, ailleurs = s.ou && s.ou.ici === false ? ` · ${R.ZONES[s.ou.zone].nom}` : '';
       l.prete(s.prete);
       l.titre(s.titre);
-      l.but((b ? (b.n > 1 ? `${b.texte}  ${b.compte}/${b.n}` : b.texte) : s.pas ? R.vaVoir(s.pas.pnj) : R.vaVoir(R.QUETES[s.id].rend, 'Retourne')) + ailleurs);
-      const m = distance(s.ou, state.hero);
+      l.but((veutTeVoir ? veutTeVoir : b ? (b.n > 1 ? `${b.texte}  ${b.compte}/${b.n}` : b.texte) : s.pas ? R.vaVoir(s.pas.pnj) : R.vaVoir(R.QUETES[s.id].rend, 'Retourne')) + ailleurs);
+      const m = distance(l.ou, state.hero);
       l.metres(m); l.loin(!!m && m !== 'Ici');
     }
     // ce que les aides ont besoin de savoir, tant qu'elles n'ont pas servi
@@ -923,7 +934,7 @@ export function createUi(root, on = {}) {
     devant = ecran === 'jeu' && state.hero.alive ? R.interactionProche(state) : null;
     actionVisible(!!devant);
     if (devant) {
-      actionDessin(devant.action === 'Lire' ? 'lire' : ACTIONS[devant.type] || 'activer');
+      actionDessin(devant.action === 'Lire' ? 'lire' : devant.action === 'Changer' ? 'oeil' : ACTIONS[devant.type] || 'activer');
       actionMot(devant.action || 'Agir');
       actionLabel(devant.nom ? `${devant.action}, ${devant.nom}` : devant.action);
       action.classList.toggle('invite', actionNeuve);
@@ -1106,6 +1117,9 @@ export function createUi(root, on = {}) {
         break;
       }
       case 'lecture': lis(e, state); break;
+      case 'relais_ouvre': if (ecran === 'jeu' && relais.ouvre(state, e.id)) va('relais'); break;
+      case 'brume': if (ecran === 'jeu') dit(e.texte); break;      // on bute contre la Blême : elle dit pourquoi
+      case 'promotion': case 'relais': case 'territoire': case 'brume_levee': case 'pnj_change': lentT = -1; force = true; suiviVu = null; break;
       case 'chapitre': chapitre = true; if (ecran !== 'dialogue') finitChapitre(); break;
       case 'loot_take': aideFaite('butin');              // sans « break » : c'est aussi un objet de plus
       case 'coffre_ouvert': pastille('sac', true); noteTrouvaille(e.objets, state); break;
@@ -1147,6 +1161,7 @@ export function createUi(root, on = {}) {
       if (ecran === 'menu') fermeMenu();
       else if (ecran === 'carnet') va('jeu');
       else if (ecran === 'dialogue') dialogue.ferme();
+      else if (ecran === 'relais') relais.retour();
       else if (tiroir.ouvert) tiroir.bascule(false);
       else ouvreMenu();
     },

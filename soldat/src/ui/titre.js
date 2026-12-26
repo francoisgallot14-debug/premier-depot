@@ -4,12 +4,13 @@ import { ornementEpee } from './icons.js';
 import { filtreFantomes, veille } from './fantomes.js';
 import { poseMatieres, resteABas } from './menu.js';
 import { CLASSES } from '../core/classes.js';
+import { GRADES } from '../core/grades.js';
 import { ZONES } from '../core/zones.js';
 
 /**
  * @param {HTMLElement} root l'écran s'y ajoute (caché jusqu'à ouvre())
  * @param {{
- *   parties: () => Array<{ id, perso, classe, niveau, zone, date, equipement? }|null>,   4 places ; zone : id ou nom ; date : millisecondes
+ *   parties: () => Array<{ id, perso, classe, niveau, zone, date, equipement?, grade? }|null>,   4 places ; zone : id ou nom ; date : millisecondes
  *   portrait: (perso, equipement) => Promise<string>,
  *   surJoue: (id) => void, surNouveau: (place) => void, surEfface: (id) => void,
  *   surCopie: (id) => string, surColle: (place, texte) => boolean,
@@ -65,7 +66,7 @@ export function createTitre(root, on) {
     const qui = bouton('p-qui', () => choisit(p.id),
       el('span', 'p-portrait', dessin('p-attente', ecusson(p.classe)), img),
       el('span', 'p-mots', el('b', 'p-nom', nom),
-        el('span', 'p-etat', `${CLASSES[p.classe]?.nom || p.classe}, niveau${nb}${p.niveau}`),
+        el('span', 'p-etat', quiEst(p)),
         el('span', 'p-ou', ZONES[p.zone]?.nom || p.zone), el('span', 'p-quand', `${quand(p.date)}${p.secours ? ' · copie d’avant, la dernière était abîmée' : ''}`)),
       dessin('p-blason', ecusson(p.classe)));
     const rouge = bouton('p-encre p-rouge', () => {
@@ -240,6 +241,8 @@ export function bouton(cls, f, ...contenu) {
   return b;
 }
 export const nomme = (e, label) => { e.setAttribute('aria-label', label); return e; };
+/** « Garde du Guet · niveau 4 ». Sans grade (une partie d'avant le camp, pas encore reprise) : « Soldat, niveau 4 ». La classe, elle, se voit à l'écusson. */
+export const quiEst = ({ classe, niveau, grade }) => (GRADES[grade] ? `${GRADES[grade].nom} du Guet · niveau${nb}${niveau}` : `${CLASSES[classe]?.nom || classe}, niveau${nb}${niveau}`);
 
 /** Un mot en haut de l'écran, qui s'efface seul. */
 export function dis(section, texte) {

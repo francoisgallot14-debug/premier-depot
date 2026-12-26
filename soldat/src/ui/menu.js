@@ -206,8 +206,9 @@ export function createCarnet({ pages, onFerme }) {
 const QUALITES = [['auto', 'Auto'], ['economie', 'Économie'], ['belle', 'Belle']];
 /**
  * @param {{ quality?:string, onQuality?, onReprend:()=>void, onRestart?:()=>void, onTitre?:()=>void,
- *   vues?:{id,nom}[], vue?:()=>string, onVue?:(id)=>void, onCopie?:()=>string, signal:AbortSignal }} o
+ *   vues?:{id,nom}[], vue?:()=>string, onVue?:(id)=>void, braises?:boolean, onBraises?:(oui)=>void, onCopie?:()=>string, signal:AbortSignal }} o
  *   vues : les vues de la caméra (camera.js) ; une rangée de boutons pour en choisir une.
+ *   braises : les braises qui volent vers le prochain but ; onBraises : le joueur en veut, ou pas. Sans onBraises, pas de rangée.
  *   onTitre : « Écran titre » (la partie est gardée) ; sans lui, « Recommencer ».
  *   onCopie : renvoie le texte de la partie ; « Copier ma partie » apparaît.
  */
@@ -231,6 +232,9 @@ export function createPause(o) {
   metQualite(o.quality || 'auto');
   const vue = o.vues?.length > 1 ? rangeeChoix('Vue', 'Hauteur de la vue', o.vues.map((v) => [v.id, v.nom]), (v) => o.onVue?.(v)) : null;
   vue?.e.classList.add('vues');
+  const braises = o.onBraises ? rangeeChoix(`${icones.flamme()}Chemin de braises`, 'Des braises montrent où aller', [['oui', 'Oui'], ['non', 'Non']], (v) => o.onBraises(v === 'oui')) : null;
+  braises?.e.classList.add('braises');
+  braises?.met(o.braises === false ? 'non' : 'oui');
 
   const rangee = el('div', 'rangee');
   const plein = bouton('petit', 'Plein écran', `${icones.iconePleinEcran()}<span>Plein écran</span>`);
@@ -240,7 +244,7 @@ export function createPause(o) {
   else pasSur = deuxFois(quitte, `Vraiment${nb}?`, () => o.onRestart?.());
   rangee.append(plein, quitte);
   const colonne = el('div', 'colonne'), alerte = el('p', 'alerte', { role: 'status', hidden: '' });
-  colonne.append(alerte, reprendre, qualite.e, ...(vue ? [vue.e] : []), rangee);
+  colonne.append(alerte, reprendre, qualite.e, ...(vue ? [vue.e] : []), ...(braises ? [braises.e] : []), rangee);
   if (o.onCopie) {
     const copier = bouton('petit', 'Copier ma partie', '<span>Copier ma partie</span>');
     auToucher(copier, () => copie(o.onCopie() || '', un(copier, 'span')));

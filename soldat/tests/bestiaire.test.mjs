@@ -209,8 +209,8 @@ describe('les chefs', () => {
     for (const zone in ZONES) ZONES[zone].meutes.forEach((m, k) => {
       if (m.rang !== 'chef' && !m.nom) return;
       for (const attendu of [true, false]) {
-        const s = R.createGame({ seed: 3 + k, zone, niveau: 15 }), h = s.hero, w = s.mobs.find((o) => o.meute === m), qui = `${w.nom} (${zone})`;
-        s.mobs = [w];
+        const s = R.createGame({ seed: 3 + k, zone, niveau: 15, ouvert: true }), h = s.hero, w = s.mobs.find((o) => o.meute === m), qui = `${w.nom} (${zone})`;
+        s.mobs = [w]; s.monde.attend = false;
         Object.assign(h, { x: m.x, z: m.z });
         hurtMob(s, w, 1e9, 'auto'); if (w.seReleve > 0) { w.seReleve = 0; w.releve = true; }
         assert.equal(w.mode, 'dead', qui);

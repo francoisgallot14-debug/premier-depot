@@ -42,12 +42,13 @@ export function tient() {
 
 // ───────────────────────── Réglages ─────────────────────────
 export function litOptions() {
-  const o = { qualite: 'auto', cran: 0, aides: [], camera: null };   // aides : celles que le joueur a déjà vues (voir ui/ui.js) ; camera : ses réglages, avec la vue choisie (camera.js les vérifie)
+  const o = { qualite: 'auto', cran: 0, aides: [], camera: null, braises: true };   // aides : celles que le joueur a déjà vues (voir ui/ui.js) ; camera : ses réglages, avec la vue choisie (camera.js les vérifie) ; braises : le chemin de braises
   try {
     const lu = JSON.parse(lis(CLE_OPTIONS) || '{}');
     if (['auto', 'economie', 'belle'].includes(lu.qualite)) o.qualite = lu.qualite;
     if (lu.cran > 0 && lu.cran < NIVEAUX.length) o.cran = Math.floor(lu.cran);
     if (lu.camera && typeof lu.camera === 'object') o.camera = lu.camera;
+    if (lu.braises === false) o.braises = false;
     if (Array.isArray(lu.aides)) o.aides = lu.aides.filter((a) => typeof a === 'string').slice(0, 40);
   } catch { /* texte abîmé : réglages de base */ }
   return o;
@@ -77,13 +78,13 @@ function trouve(place) {
 }
 /** Ce qu'il faut savoir d'une partie pour la montrer. */
 function resume({ texte, lu, secours = false }) {
-  const { perso, classe, niveau, xp, zone, equipement, quetes } = lu;
-  return { perso, classe, niveau, xp, zone, equipement, secours, faites: Array.isArray(quetes?.faites) ? quetes.faites.length : 0, date: dateDe(texte) };
+  const { perso, classe, niveau, xp, zone, equipement, quetes, camp } = lu;
+  return { perso, classe, niveau, xp, zone, equipement, secours, grade: camp?.grade ?? null, faites: Array.isArray(quetes?.faites) ? quetes.faites.length : 0, date: dateDe(texte) };
 }
 /** Laquelle est la plus avancée ? Positif : la première. */
 export const plusLoin = (a, b) => a.niveau - b.niveau || a.faites - b.faites || a.xp - b.xp;
 
-/** Les quatre places, pour l'écran titre : { id, perso, classe, niveau, zone, equipement, date, secours } ou null. */
+/** Les quatre places, pour l'écran titre : { id, perso, classe, niveau, grade, zone, equipement, date, secours } ou null. */
 export function liste() {
   return Array.from({ length: PLACES }, (_, place) => { const p = trouve(place); return p && { id: idDe(place), ...resume(p) }; });
 }

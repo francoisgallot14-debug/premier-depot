@@ -2,14 +2,16 @@
 //
 //   await chargeHumains() une fois, puis :
 //   const f = createFigurant({ perso, equipement, comportement })   quelqu'un du refuge. f.place(x, z, yaw, map), puis f.update(dt, state) à chaque image.
-//       comportement : une ATTITUDE, ou plusieurs entre lesquelles il change ('croises', 'hanche', 'dos', 'travail', 'assis', 'platre', 'feu', 'canne', 'debout').
+//       comportement : une ATTITUDE, ou plusieurs entre lesquelles il change ('croises', 'hanche', 'poings', 'dos', 'travail', 'assis', 'platre', 'feu', 'canne', 'debout').
 //       Il suit le joueur des yeux, se tourne vers lui, le salue une fois. f.parle = true tant que son dialogue est ouvert.
+//       f.va(x, z, yaw) : il y va à pied ; f.avance(dt) à chaque image, qu'on le voie ou non ; f.efface(k) : 0 il est là, 1 il a disparu.
 //   createHabitant('perrine')                                       le même, tout habillé, d'après PNJS (core/dialogues.js)
 //   const e = createEnnemi(mob)                                     un monstre humain de state.mobs : même mode d'emploi qu'une bête (betes/index.js)
 //       { group, update(dt, mob, state), onEvent(e), headPosition(out), bodyPosition(out), setOmbre(b), setContour(b), rayon, hauteur, dispose() }
 // Rien n'est calculé quand group.visible est faux ; loin du joueur, une image sur deux.
 import * as THREE from 'three';
 import { BESTIAIRE } from '../core/bestiaire.js';
+import { collide, steer } from '../core/map.js';
 import { PNJS, tenueDe } from '../core/dialogues.js';
 import { OBJETS } from '../core/objets.js';
 import { hasard, valide } from '../core/perso.js';
@@ -46,9 +48,16 @@ function corpsAnime({ perso, equipement, cape = false }) {
 export const HABITUDES = {
   tancrede: ['canne'], brune: ['platre'], perrine: ['travail', 'hanche'], isaure: ['croises', 'debout'], firmin: ['travail', 'dos'], hermance: ['canne'],
   barnabe: ['hanche', 'croises'], eloi: ['debout'], lise: ['debout'], vaur: ['feu'],
+  colin: ['poings', 'croises'], mahaut: ['hanche', 'croises'], odon: ['debout'], ysolde: ['hanche', 'travail'], petit_luc: ['dos', 'croises'], berthe: ['hanche', 'dos'], anselme: ['croises', 'dos'],
 };
-/** Quelqu'un du refuge, d'après son identifiant. */
-export function createHabitant(id) { const p = PNJS[id]; return createFigurant({ perso: p.perso, equipement: tenueDe(id), comportement: HABITUDES[id] }); }
+/** La même personne loin du camp : dans sa cage, ou en faction à un relais (l'arme à la main, pour celles qui en ont une). */
+const DEHORS = { perrine: ['croises', 'hanche'], mahaut: ['croises'], ysolde: ['debout'], petit_luc: ['dos', 'hanche'] };
+/** Quelqu'un du refuge, d'après son identifiant. dehors : il n'est pas chez lui. */
+export function createHabitant(id, dehors = false) { const p = PNJS[id]; return createFigurant({ perso: p.perso, equipement: tenueDe(id), comportement: (dehors && DEHORS[id]) || HABITUDES[id] }); }
+
+const PIED = 2, LARGE = 0.32;      // en allant d'un endroit à l'autre : m/s ; la place qu'il prend (m)
+/** Est-il collé à quelque chose (dans une cage, contre un étal) ? Alors on ne le contourne pas : il en sort tout droit. */
+const coince = (map, x, z) => { let oui = false; map.forNear(x, z, LARGE + 1.5, (o) => { if (norme(o.x - x, o.z - z) < o.r + LARGE - 0.02) oui = true; }); return oui; };
 
 export function createFigurant({ perso, equipement = null, comportement = 'debout' } = {}) {
   const suite = [].concat(comportement), assis = ASSISES.has(suite[0]), eq = { ...equipement };
@@ -58,28 +67,45 @@ export function createFigurant({ perso, equipement = null, comportement = 'debou
   const poli = !eq.bouclier && !eq.arme || suite.includes('canne') ? politesses(assis ? ATTITUDES[suite[0]].p[0] : F.repos, !!eq.arme) : null;
   let temps = Math.abs(sin((corps.M.epaule + group.id) * 78.2)) * 20, rang = 0, depuis = 0, yaw0 = 0, proche = false, salut = true, coup = 0, hoche = 9, prochain = 0, dit = 0;
   Object.assign(A, { flaner: true, attitude: ATTITUDES[suite[0]] || null });
+  let but = null, allure = 0, dort = false;        // but : où il va à pied { x, z, pres (le plus près qu'il en ait été), bute (s sans approcher), droit }
   const f = {
     group, corps, acteur, parle: false, assis, step: acteur.pas,
     /** Le pose à son endroit. map : la carte, pour la hauteur du sol. */
     place(x, z, yaw = 0, map = null) { A.x = x; A.z = z; A.yaw = yaw0 = yaw; A.map = map; acteur.marche.recale(x, z, yaw); acteur.pantin.neuf(); acteur.anime(1 / 60); return f; },
+    /** Il s'en va à pied jusque-là, puis se tourne vers yaw. */
+    va(x, z, yaw = 0) { but = { x, z, pres: 1e9, bute: 0, droit: false }; yaw0 = yaw; },
+    get marche() { return !!but; }, get x() { return A.x; }, get z() { return A.z; },
+    /** Un pas vers là où il va, en contournant ce qui gêne ; s'il n'avance plus, tout droit. On lui parle : il s'arrête. */
+    avance(dt) {
+      if (!but) return;
+      if (f.parle) { allure = 0; return; }
+      const dx = but.x - A.x, dz = but.z - A.z, d = norme(dx, dz), { map } = A; if (d < 0.04) { A.x = but.x; A.z = but.z; but = null; allure = 0; return; }
+      if (d < but.pres - 0.05) { but.pres = d; but.bute = 0; } else if ((but.bute += dt) > 1.2) but.droit = true;
+      const libre = !!map && !but.droit && !coince(map, A.x, A.z), u = libre ? steer(map, A.x, A.z, dx / d, dz / d, LARGE, 1.5, d) : { x: dx / d, z: dz / d }, reste = tour(atan2(u.x, u.z) - A.yaw);
+      A.yaw += borne(reste * vers(dt, 7), -4.5 * dt, 4.5 * dt); allure += (min(PIED, 0.5 + d * 2) * max(0, cos(reste)) - allure) * vers(dt, 7);      // il se tourne d'abord, et ralentit en arrivant
+      const pas = min(d, allure * dt); A.x += u.x * pas; A.z += u.z * pas; if (libre) collide(map, A, LARGE - 0.04);
+    },
+    /** 0 : il est là ; 1 : disparu. */
+    efface: K.efface,
     /** Son comportement change (il se lève, il attend…) : une des ATTITUDES. */
     attitude(nom) { suite[0] = nom; suite.length = 1; rang = 0; depuis = 0; },
     update(dt, state) {
-      if (!group.visible) return;
+      if (!group.visible) { dort ||= !!but; return; }
+      if (dort) { dort = false; acteur.marche.recale(A.x, A.z, A.yaw); }      // il a marché pendant qu'on ne le voyait pas
       temps += dt; depuis += dt; hoche += dt;
       const h = state?.hero, dx = h ? h.x - A.x : 99, dz = h ? h.z - A.z : 99, d = norme(dx, dz), vers0 = tour(atan2(dx, dz) - A.yaw);
       proche = d < (proche ? 7 : 5.5);
       // les yeux d'abord, puis tout le corps s'il est debout
       A.regardX = proche && abs(vers0) < 2.1 ? borne(vers0, -1.1, 1.1) : null; A.regardY = hoche < 0.7 ? -0.28 * sin(hoche / 0.7 * Math.PI) : assis && proche ? 0.22 : 0;
-      const face = proche && !assis && (abs(vers0) > 0.75 || f.parle || A.virage) ? atan2(dx, dz) : proche ? A.yaw : yaw0, reste = tour(face - A.yaw);
+      const enChemin = but && !f.parle, face = enChemin ? A.yaw : proche && !assis && (abs(vers0) > 0.75 || f.parle || A.virage) ? atan2(dx, dz) : proche ? A.yaw : yaw0, reste = tour(face - A.yaw);
       A.virage = proche && abs(reste) > 0.06; A.yaw += borne(reste * vers(dt, 5), -3.2 * dt, 3.2 * dt);
       if (d > 14) salut = true;
-      if (proche && salut && abs(vers0) < 1) { salut = false; acteur.humeur('content', 0.7); if (poli) { acteur.frappe([poli.salue, 0]); coup = temps; } else hoche = 0; }
+      if (proche && salut && !enChemin && abs(vers0) < 1) { salut = false; acteur.humeur('content', 0.7); if (poli) { acteur.frappe([poli.salue, 0]); coup = temps; } else hoche = 0; }
       if (!proche) acteur.humeur('content', 0);
       if (f.parle && temps > prochain) { prochain = temps + 2.1 + 1.3 * abs(sin(temps * 7)); if (poli && temps - coup > 1.4) { acteur.frappe([poli.dit[dit ^= 1], 0]); coup = temps; } else hoche = 0; }
       // une attitude, puis l'autre ; elle s'efface quand il se tourne pour répondre
-      const but = suite.length > 1 && depuis > 15 ? 0 : 1; A.attitudeK += (but - A.attitudeK) * vers(dt, 3.5);
-      if (!but && A.attitudeK < 0.03) { rang = (rang + 1) % suite.length; depuis = 0; } A.attitude = ATTITUDES[suite[rang]] || null;
+      const tient = suite.length > 1 && depuis > 15 ? 0 : 1; A.attitudeK += (tient - A.attitudeK) * vers(dt, 3.5);
+      if (!tient && A.attitudeK < 0.03) { rang = (rang + 1) % suite.length; depuis = 0; } A.attitude = ATTITUDES[suite[rang]] || null;
       K.anime(dt, d > LOIN);
     },
     /** Juste au-dessus de la tête : le nom, le point d'exclamation. */

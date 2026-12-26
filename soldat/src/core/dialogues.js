@@ -1,7 +1,9 @@
 // Les gens du monde : qui ils sont, à quoi ils ressemblent, ce qu'ils disent quand ils n'ont rien à demander.
 // Les textes des quêtes sont dans quetes.js. Une réplique = une à trois phrases courtes.
-// {nom} devient le nom du personnage. Les espaces insécables (avant : ; ! ?) sont ajoutées toutes seules.
+// {nom} devient le nom du personnage, {grade} son grade au camp. Les espaces insécables (avant : ; ! ?) sont ajoutées toutes seules.
 import { OBJETS, EMPLACEMENTS } from './objets.js';
+import { vrai } from './conditions.js';
+import { nomGrade } from './grades.js';
 import { fr } from './outils.js';
 
 /** Soigne la typographie d'un texte, d'une liste ou d'une table entière : espaces insécables et apostrophes. */
@@ -21,7 +23,8 @@ const tete = (genre, carrure, peau, visage, yeux, couleurYeux, sourcils, nez, bo
  * Les personnages. `article` : comment on le nomme au milieu d'une phrase, si ce n'est pas son nom tel quel (voir vaVoir). `ensemble` : la tenue portée (voir ENSEMBLES dans objets.js), `sans` : les emplacements laissés vides, `plus` : des pièces d'un autre ensemble.
  * `nourrit` : la même personne vend à manger : ce qu'elle dit en montrant ce qu'elle a, puis une fois payée.
  * `achete` : cette personne rachète les objets du sac (une par refuge) : ce qu'elle dit en les regardant, puis une fois la vente faite.
- * `bavarde` : ce qu'ils disent. On prend le dernier groupe dont la condition est vraie (`apres` : une quête rendue), puis ses phrases à tour de rôle.
+ * `bavarde` : ce qu'ils disent. On prend le dernier groupe dont la condition est vraie (`apres` : une condition, le plus souvent une quête rendue ; voir conditions.js), puis ses phrases à tour de rôle.
+ * `enRoute` : ce qu'il dit quand il s'apprête à nous rejoindre au camp.
  */
 export const PNJS = typo({
   // ───────────── Forêt de Chênebrume ─────────────
@@ -32,6 +35,7 @@ export const PNJS = typo({
     ensemble: 'laine', sans: ['arme', 'bouclier'],
     bavarde: [
       { t: ['Quarante ans que je monte ces marches. Ou cinquante. Demande à… voyons, elle s’appelle… demande-lui.', 'Tu entends ? Non ? Moi non plus. Avant, la nuit, on entendait le feu.', 'J’avais un chien. Il répondait à tous les noms. C’était pratique.'] },
+      { apres: 'g1', t: ['Tiens, un mur. Il était là, ce matin ? … Alors on avance bien, {nom}.', 'J’ai compté les tentes. Puis j’ai oublié combien. J’ai recompté, c’était agréable.', 'Tu entends ? Non ? Moi non plus. Avant, la nuit, on entendait le feu.'] },
       { apres: 'f6', t: ['Adèle disait que je ronflais comme un bac qui racle. J’ai retrouvé ça ce matin.', 'Assieds-toi, {nom}. Je te parlais d’Adèle ? Je recommence, alors.'] },
       { apres: 'f9', t: ['Bonjour ! Belle flamme, hein ? Je ne sais plus qui l’a allumée, mais c’est du beau travail.', 'Tu es {nom}. Tu vois ? Et moi, je suis celui qui te dit bonjour. Ça me va très bien.', 'Perrine m’appelle Tancrède. C’est joli. Je crois que je vais le garder.'] },
       { apres: 'f15', t: ['« Au cas où la nuit viendrait… » Tiens, je la connais en entier, maintenant. Je me la chante pour faire venir le soir.', 'Tu es {nom}. Tu vois ? Et moi, je suis celui qui chante mal. Il paraît que ça se transmet.', 'Perrine m’appelle Tancrède. C’est joli. Je crois que je vais le garder.'] },
@@ -45,6 +49,10 @@ export const PNJS = typo({
     ensemble: 'mailles', sans: ['tete', 'bouclier'],
     bavarde: [
       { t: ['Je suis assise. Je déteste être assise.', 'Tu veux un conseil ? Regarde ce que tu frappes. Tu n’imagines pas le nombre de gens qui oublient.', 'Sept dorment encore sous les tentes. J’ai vérifié qu’ils respirent. Deux fois. Bon, neuf fois.'] },
+      { apres: 'f2', t: ['Ces peaux sentent le loup mouillé. C’est la plus belle décoration que j’aie jamais eue.', 'Sept dorment encore sous les tentes. J’ai vérifié qu’ils respirent. Deux fois. Bon, neuf fois.'] },
+      { apres: 'g1', t: ['J’ai dormi cette nuit. Quatre heures d’affilée. Je ne savais plus que ça existait.', 'Un conseil, {grade} : regarde ce que tu frappes. Tu n’imagines pas le nombre de gens qui oublient.'] },
+      { apres: 'g3', t: ['Odon m’a demandé le mot de passe. Je n’en avais pas donné. Il l’avait oublié quand même.', 'On fait du bruit, maintenant. Un camp qui fait du bruit, c’est un camp qui va bien.'] },
+      { apres: 'g5', t: ['Je m’ennuie d’avoir à me plaindre. Trouve-moi un problème, {grade}.', 'Il me faudrait une canne pour faire le tour de mon propre camp. Je n’ai jamais été aussi fière d’avoir mal.'] },
       { apres: 'f8', t: ['Aubin m’a appris à tenir une épée. Je n’arrive pas à le détester. J’essaie.', 'Un capitaine qui éteint son propre feu. Il y a forcément une raison. Il a intérêt.'] },
       { apres: 'f9', t: ['Les autres se réveillent. Ils ont faim, ils râlent, ils cherchent leurs bottes. Je n’ai jamais rien entendu d’aussi beau.', 'Le médecin dit trois semaines. J’ai dit une. On négocie.'] },
       { apres: 'c9', t: ['Aubin est vivant. Le reste, on verra. … J’ai quelque chose dans l’œil, circule.'] },
@@ -57,12 +65,88 @@ export const PNJS = typo({
     ensemble: 'depart', plus: ['gants_cuir'], sans: ['arme', 'bouclier'],
     achete: ['Pose ça là. Le cuir, je l’échange. Le fer, j’en fais des casseroles.', 'Marché conclu. Et mange quelque chose.'],
     nourrit: ['Le pain est d’hier, la soupe d’avant-hier. Personne n’en est mort, je les ai comptés.', 'Mange assis. Debout, ça ne compte pas.'],
+    enRoute: 'Pars devant ! Je remets ma roue, je compte mes louches, et j’arrive.',
     bavarde: [
       { t: ['Tu es maigre. Ce n’est pas un reproche, c’est un projet.', 'La soupe est prête. Elle est prête depuis hier. Elle n’en est que plus prête.', 'On ne sauve rien le ventre vide. J’ai essayé une fois, je me suis évanouie dans les navets.'] },
-      { apres: 'f3', t: ['Trente-huit saucisses toujours dans la nature. Je ne dors pas bien.'] },
+      { apres: 'f3', t: ['Trente-neuf saucisses toujours dans la nature. Je ne dors pas bien.', 'Un feu, une marmite, des gens maigres. J’ai tout ce qu’il me faut.', 'Tu es maigre. Ce n’est pas un reproche, c’est un projet.'] },
+      { apres: 'g3', t: ['Le petit Luc a mangé pour quatre. J’étais tellement contente que je l’ai resservi pour cinq.', 'Trente-neuf saucisses toujours dans la nature. Je ne dors pas bien.'] },
       { apres: 'f10', t: ['À quatre heures, je regarde vers le sentier. Par habitude.', 'Rangées par taille ! Même moi, je ne les range pas par taille.'] },
       { apres: 'f9', t: ['Sept réveillés d’un coup, et pas un qui ait dit merci pour la soupe. Tout est redevenu normal !', 'Je porte son bol à Tancrède tous les soirs. Tous les soirs il me demande mon nom. Tous les soirs j’en invente un nouveau, ça le fait rire.'] },
     ],
+  },
+  colin: {
+    nom: 'Colin Racine', role: 'Bûcheron, prudent', zone: 'foret',
+    // a peur de tout ce qui bouge, donc il aime les arbres
+    perso: tete('homme', 'large', 'hale', 'carre', 'ronds', 'brun', 'epais', 'large', 'large', 'ebouriffes', 'brun', 'longue'),
+    ensemble: 'cuir', sans: ['tete', 'epaules', 'arme', 'bouclier'],
+    enRoute: 'Vas-y, vas-y. Je te suis. De loin. C’est une technique.',
+    bavarde: [
+      { t: ['Chut ! Il est encore là. Je le sens. Il sent le cerf.', 'Je ne suis pas coincé. Je suis prudent, à un endroit précis.'] },
+      { apres: 'g1', t: ['Cette palissade tiendra cent ans. Ou jusqu’au prochain coup de vent. Ça dépend du vent.', 'J’ai compté mes doigts ce matin. Dix. Je compte tous les matins, c’est le métier.', 'Un arbre, ça ne court pas après les gens. On ne le dit pas assez.'] },
+      { apres: 'g4', t: ['Ma tour ! Tu as vu ma tour ? Non, je ne suis pas monté dessus. J’ai le vertige.', 'J’ai compté mes doigts ce matin. Dix. Je compte tous les matins, c’est le métier.'] },
+      { apres: 'g5', t: [{ si: 'mur:pierre', t: 'De la pierre… C’est très bien, la pierre. C’est froid, mais c’est très bien. J’ai fait les portes. En chêne.', sinon: 'Un rempart avec mes arbres ! Enfin, ils n’étaient pas à moi. On s’entendait bien, c’est tout.' }, 'Ma tour se voit depuis la cabane. J’ai demandé à quelqu’un d’aller vérifier.'] },
+    ],
+  },
+  mahaut: {
+    nom: 'Mahaut Clavel', role: 'Forgeronne', zone: 'foret',
+    // en colère contre le travail mal fait, surtout le sien
+    perso: tete('femme', 'large', 'ambre', 'carre', 'amande', 'noir', 'droits', 'large', 'pleine', 'courts', 'noir', 'aucune', 'cicatrice_joue'),
+    ensemble: 'depart', plus: ['gants_cuir', 'bottes_cuir'], sans: ['tete', 'arme', 'bouclier'],
+    enRoute: 'Je récupère mon enclume et j’arrive. Non, ne m’aide pas. Tu la porterais mal.',
+    bavarde: [
+      { t: ['Recule. Non, approche. Non : ouvre cette cage, et ensuite, recule.', 'La clé ? Il n’y a pas de clé. Je l’ai fait sans clé. J’étais fâchée.'] },
+      { apres: 'g2', t: ['Un cadenas, ça se respecte. Un brigand, moins.', 'Touche cette enclume et je te forge un nez neuf. Bonjour, sinon.', 'Ici, on me demande de forger des louches. Des louches ! C’est merveilleux.'] },
+      { apres: 'g4', t: ['Cent clous donnés, sept rendus tordus. J’ai ri toute la soirée.', 'Un cadenas, ça se respecte. Un brigand, moins.'] },
+      { apres: 'g5', t: ['Écoute les portes. Tu n’entends rien ? Voilà. Le silence, c’est moi.', 'Brune commande. J’ai vérifié. Elle a raison plus souvent que moi, c’est agaçant.'] },
+    ],
+  },
+  odon: {
+    nom: 'Odon', role: 'Recrue, sursaute', zone: 'foret',
+    perso: tete('homme', 'fine', 'peche', 'long', 'ronds', 'bleu', 'arques', 'droit', 'fine', 'mi_longs', 'chatain', 'aucune', 'taches'),
+    ensemble: 'mailles', sans: ['tete', 'dos', 'bouclier'],
+    enRoute: 'J’y vais ! J’y vais. Je reprends juste mon souffle. D’avance.',
+    bavarde: [
+      { t: ['Halte ! … Ah. C’est toi.'] },
+      { apres: 'g3', t: ['Halte ! … Ah. C’est toi. Je m’entraîne.', 'Il fait moins noir, ici. Il fait noir quand même, mais entre nous.', 'Ysolde a plié ma tente. J’étais dedans.'] },
+      { apres: 'poste:odon', t: ['Rien à signaler. Enfin, si : il fait noir. Mais on m’a dit que c’était normal.', 'J’ai dit « halte » à un loup. Il s’est arrêté ! Lui aussi, ça l’a surpris.'] },
+      { apres: 'f9', t: ['On voit la Veilleuse d’ici. Du coup, je n’ai plus peur du noir. J’ai peur du reste.'] },
+    ],
+  },
+  ysolde: {
+    nom: 'Ysolde', role: 'Recrue, range tout', zone: 'foret',
+    perso: tete('femme', 'fine', 'dore', 'ovale', 'amande', 'noisette', 'fins', 'petit', 'fine', 'macarons', 'noir'),
+    ensemble: 'cuir', sans: ['tete', 'bouclier'],
+    enRoute: 'Je finis ce coin et j’arrive. On ne laisse pas un coin à moitié.',
+    bavarde: [
+      { t: ['Essuie tes pieds.'] },
+      { apres: 'g3', t: ['Les tentes sont alignées. Sauf une. C’est la tienne. Je n’ai pas osé.', 'J’ai trouvé onze chaussettes. Aucune paire. Je n’accuse personne.', 'Odon crie « halte » en dormant. Je l’ai rangé plus loin.'] },
+      { apres: 'poste:ysolde', t: ['Ce sentier était plein de feuilles. Il ne l’est plus.', 'J’ai demandé à un loup de s’essuyer les pattes. Il est parti vexé.'] },
+      { apres: 'f9', t: ['La lumière est revenue. On voit la poussière, maintenant. Enfin.'] },
+    ],
+  },
+  petit_luc: {
+    nom: 'Le petit Luc', article: 'le petit Luc', role: 'Recrue, pas petite', zone: 'foret',
+    perso: tete('homme', 'large', 'brun', 'rond', 'tombants', 'miel', 'epais', 'large', 'souriante', 'rase', 'noir', 'naissante'),
+    ensemble: 'laine', plus: ['bottes_cuir'], sans: ['tete', 'dos', 'arme', 'bouclier'],
+    enRoute: 'Je viens. J’explique d’abord à la grenouille.',
+    bavarde: [
+      { t: ['Chut. Je compte.'] },
+      { apres: 'g3', t: ['Mon frère s’appelle le grand Luc. Il m’arrive là.', 'Perrine m’a dit de finir la marmite. J’ai demandé laquelle.', 'J’ai porté l’enclume de Mahaut. Elle ne m’a pas crié dessus. On m’a dit que c’était rare.'] },
+      { apres: 'poste:petit_luc', t: ['Il est passé un loup. On s’est regardés. Il a préféré rentrer.', 'Je m’assois, je regarde, je me relève. C’est bien, comme travail.'] },
+      { apres: 'f9', t: ['La grenouille de la mare chante mieux depuis que c’est allumé. Je suis allé lui dire.'] },
+    ],
+  },
+  berthe: {
+    nom: 'Berthe', role: 'Garde, vient de se réveiller', zone: 'foret',
+    perso: tete('femme', 'moyenne', 'clair', 'rond', 'plisses', 'gris', 'epais', 'large', 'large', 'courts', 'gris', 'aucune', 'rides'),
+    ensemble: 'mailles', sans: ['tete', 'pieds', 'bouclier'],
+    bavarde: [{ t: ['Je ferme l’œil avec trois tentes et un feu. Je le rouvre avec un rempart. J’ai dormi combien de temps ?', 'Tu n’aurais pas vu mes bottes ? Ysolde dit qu’elle les a « rangées ». Ça m’inquiète.', 'C’est toi, {nom} ? On m’a raconté. J’ai cru qu’on me racontait trois personnes.'] }],
+  },
+  anselme: {
+    nom: 'Gontran', role: 'Garde, encore un peu endormi', zone: 'foret',
+    perso: tete('homme', 'moyenne', 'ebene', 'ovale', 'tombants', 'brun', 'droits', 'droit', 'pleine', 'boucles', 'noir', 'courte'),
+    ensemble: 'mailles', sans: ['tete', 'epaules', 'bouclier'],
+    bavarde: [{ t: ['Je rêvais que quelqu’un construisait un mur. Toute la nuit, toc, toc, toc. C’était toi ?', 'Cinq minutes. Encore cinq minutes, et je monte la garde.', 'Le petit Luc m’a porté jusqu’au feu. Je crois qu’il ne s’en est pas rendu compte.'] }],
   },
   tableau_foret: { nom: 'Tableau du Guet', article: 'le tableau du Guet', role: 'Petits travaux, payés à la tâche', zone: 'foret', tableau: true, bavarde: [{ t: ['Des bouts de papier, quelques clous, et une recette de soupe que personne n’a demandée.'] }] },
 
@@ -208,9 +292,11 @@ export const LECTURES = typo({
   feu_froid_1: 'Les cendres sont froides. À côté, un trognon de pomme, et des pas légers qui montent.',
   feu_froid_2: 'Encore tiède. Quelqu’un a dessiné une tour dans la neige, puis l’a rayée.',
   grotte_cerise: 'Personne. De la paille, une carotte à moitié mangée, et des traces de sabots qui repartent sans se presser vers le relais.',
-  terrier: 'Trente-huit saucisses, rangées par taille. À côté, un sifflet du Guet, une mitaine d’enfant, la moitié d’une carte. Rien n’est mordu.',
+  terrier: 'Trente-neuf saucisses, rangées par taille. À côté, un sifflet du Guet, une mitaine d’enfant, la moitié d’une carte. Rien n’est mordu.',
   empreintes: 'Une louve, seule. Elle est venue de la tour, elle a fait le tour des pierres dix fois, vingt fois. La mousse est usée jusqu’à la terre.',
   cages: 'Vide, et pas de serrure. Au fond, une couverture pliée et la moitié d’un pain. Quelqu’un était traité à peu près correctement, ici.',
+  cage_forge: 'Le cadenas est neuf, et solide. Celle qui est dedans t’explique où taper : c’est elle qui l’a forgé.',
+  chantier_tour: 'Quatre madriers, cent clous, une échelle. De là-haut, on voit toute la forêt. Et tout à l’est, dans un creux, une fumée. Ce n’est pas un feu du Guet.',
   porte_tour: 'Des griffures sur la porte. Des dizaines, à hauteur de poignée. Il voulait entrer. Quelqu’un la tenait fermée, de l’intérieur.',
   tombe_chien: '« Ici dort Au-Pied. Il répondait à tous les noms, sauf au sien. » Devant, une gamelle, bien propre.',
   registre: 'Vingt et une fois la même ligne : « A fini par ne plus répondre. » Tout en haut, presque effacé, un premier nom. Il faut se pencher : « Oriane. A donné ce qu’elle a voulu. Enterrée à Givrelune, face au matin. »',
@@ -248,17 +334,17 @@ export const FIN_CHAPITRE = typo({
   ],
 });
 
-/** Remplace {nom} et choisit les phrases qui dépendent de l'histoire : { si: 'm7', t: '…', sinon: '…' }. */
+/** Remplace {nom} et {grade}, et choisit les phrases qui dépendent de l'histoire : { si: 'm7', t: '…', sinon: '…' }. */
 export function dit(state, texte) {
   if (Array.isArray(texte)) return texte.map((t) => dit(state, t)).filter(Boolean);
-  const t = texte && typeof texte === 'object' ? (state.quetes?.faites.includes(texte.si) ? texte.t : texte.sinon) : texte;
-  return t ? t.replaceAll('{nom}', state.perso?.nom || 'recrue') : '';
+  const t = texte && typeof texte === 'object' ? (vrai(state, texte.si) ? texte.t : texte.sinon) : texte;
+  return t ? t.replaceAll('{nom}', state.perso?.nom || 'recrue').replaceAll('{grade}', nomGrade(state).toLowerCase()) : '';
 }
 
 /** Ce qu'un personnage dit quand il n'a rien à demander. `tour` change de phrase à chaque fois. */
 export function bavardage(state, pnj, tour = 0) {
   const groupes = PNJS[pnj]?.bavarde || [];
   let g = groupes[0];
-  for (const x of groupes) if (!x.apres || state.quetes?.faites.includes(x.apres)) g = x;
+  for (const x of groupes) if (vrai(state, x.apres)) g = x;
   return g ? dit(state, g.t[tour % g.t.length]) : '';
 }

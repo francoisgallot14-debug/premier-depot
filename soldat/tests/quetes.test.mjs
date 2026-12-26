@@ -2,10 +2,12 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { ZONES } from '../src/core/zones.js';
-import { BESTIAIRE, EMPLACEMENTS, ENSEMBLES, OBJETS, RARETES, XP_NIVEAUX, createGame, peutPorter, update } from '../src/core/index.js';
+import { BESTIAIRE, COULEURS, EMPLACEMENTS, ENSEMBLES, GRADES, OBJETS, RARETES, RECRUES, REMPARTS, XP_NIVEAUX, createGame, existe, peutPorter, promeut, promotionPrete, renomDe, update } from '../src/core/index.js';
 import { changeZone, dialogue, interagit, surEvenementMonde } from '../src/core/monde.js';
 import * as Q from '../src/core/quetes.js';
 import { FIN_CHAPITRE, INTRO, LECTURES, PAGES, PNJS, bavardage, tenueDe } from '../src/core/dialogues.js';
+import { fr } from '../src/core/outils.js';
+import { desert } from './balance.mjs';
 
 const { QUETES, ORDRE_QUETES } = Q;
 const toutes = Object.values(QUETES), contrats = toutes.filter((q) => q.contrat), annexes = ORDRE_QUETES.filter((id) => !QUETES[id].histoire);
@@ -16,7 +18,9 @@ const zonesDe = (q) => [...new Set([zoneDuPnj(q.donneur), q.zone, ...q.buts.map(
 /** L'endroit exact d'un but que son repère ne montre qu'à peu près. */
 const vraiLieu = (Z, b) => (b.unique ? Z.meutes.find((m) => m.nom === b.unique) : b.objet ? Z.objets.find((o) => o.objet === b.objet) : Z.points.find((p) => p.id === b.lieu));
 const mort = (b) => ({ type: 'mob_mort', espece: [b.espece].flat()[0], nom: b.unique });
-const partie = (o = {}) => { const s = createGame({ seed: 7, ...o }); s.mobs.length = 0; return s; };
+const partie = (o = {}) => desert(createGame({ seed: 7, ...o }));
+/** Tout ce qu'il faut avoir rendu avant cette quête. */
+const avant = (id) => [...new Set(QUETES[id].requiert.flatMap((k) => [...avant(k), k]))];
 /** Toutes les chaînes d'un objet, avec leur chemin. */
 const chaines = (o, ou = '') => (typeof o === 'string' ? [[ou, o]] : o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => chaines(v, `${ou}.${k}`)) : []);
 
@@ -43,8 +47,9 @@ function accomplit(s, id) {
 }
 
 describe('le catalogue', () => {
-  test('18 quêtes d’histoire, une trentaine d’à-côtés, et cinq contrats par tableau', () => {
-    assert.equal(ORDRE_QUETES.length - annexes.length, 18);
+  test('24 quêtes d’histoire dont cinq qui bâtissent le camp, une trentaine d’à-côtés, et cinq contrats par tableau', () => {
+    assert.equal(ORDRE_QUETES.length - annexes.length, 24);
+    assert.deepEqual(toutes.filter((q) => q.camp).map((q) => [q.id, q.zone, !!q.histoire]), ['g1', 'g2', 'g3', 'g4', 'g5'].map((id) => [id, 'foret', true]));
     assert.ok(annexes.length >= 28 && annexes.length <= 36, `${annexes.length}`);
     for (const z in ZONES) { assert.ok(ORDRE_QUETES.filter((id) => QUETES[id].zone === z).length >= 14, z); assert.equal(contrats.filter((q) => q.zone === z).length, 5); }
   });
@@ -54,6 +59,35 @@ describe('le catalogue', () => {
       assert.ok(ORDRE_QUETES.indexOf(k) < ORDRE_QUETES.indexOf(id), `${id} avant ${k}`);
       if (QUETES[id].histoire) assert.ok(QUETES[k].histoire, `${id} oblige à faire ${k}`);
     }
+    // au début, une seule chose à la fois ; et l'histoire seule suffit pour le grade qu'il faut avant de partir
+    assert.deepEqual(avant('f5'), ['f1', 'f2', 'f3', 'g1', 'f4', 'g2', 'g3', 'g4']);
+    assert.deepEqual(avant('m1'), [...avant('f5'), 'f5', 'g5', 'f8', 'f9']);
+    assert.equal(QUETES.m1.si, 'grade:5');
+    assert.ok(avant('m1').reduce((n, id) => n + renomDe(id), 0) >= GRADES[5].renom);
+  });
+
+  /** Les conditions d'une donnée, une par une (voir conditions.js) : chacune parle-t-elle de quelque chose qui existe ? */
+  const atomes = (c) => (c == null ? [] : Array.isArray(c) ? c.flatMap(atomes) : typeof c === 'object' ? c.un.flatMap(atomes) : [c.replace(/^!/, '')]);
+  function sens(c) {
+    if (/^\w+\+?$/.test(c)) return !!QUETES[c.replace('+', '')];
+    const [, a, signe, b] = /^(\w+)([:@])(\w+)$/.exec(c) || [];
+    if (signe === '@') return !!QUETES[a]?.buts.some((k) => k.lieux?.includes(b));
+    return a === 'grade' ? +b >= 1 && !!GRADES[+b] : a === 'mur' ? REMPARTS.some((m) => m.id === b) : a === 'veilleuse' ? !!ZONES[b] : a === 'poste' ? RECRUES.includes(b) : !!QUETES[a]?.buts[+b];
+  }
+  test('chaque condition des données parle de quelque chose qui existe', () => {
+    const l = [];
+    for (const z of Object.values(ZONES)) {
+      l.push([`${z.id}.tableau`, z.tableau.si], [`${z.id}.toutOuvert`, z.toutOuvert]);
+      for (const quoi of ['pnj', 'meutes', 'evolutions', 'territoires']) for (const [k, o] of (z[quoi] || []).entries()) for (const c of ['si', 'des', 'jusqua']) l.push([`${z.id}.${quoi}.${o.id || k}.${c}`, o[c]]);
+    }
+    for (const q of toutes) l.push([q.id, q.si]);
+    const voit = (o, ou) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (k === 'si' || k === 'apres') l.push([`${ou}.${k}`, v]); else voit(v, `${ou}.${k}`); };
+    for (const q of toutes) { voit(q.textes, q.id); voit(q.buts, q.id); }
+    for (const k in PNJS) voit(PNJS[k].bavarde, k);
+    let n = 0;
+    for (const [ou, c] of l) for (const a of atomes(c)) { assert.ok(sens(a), `${ou} : « ${a} »`); n++; }
+    assert.ok(n > 150, `${n}`);
+    assert.deepEqual(['f99', 'g1:7', 'g1@mur_1', 'grade:9', 'mur:paille', 'poste:brune', 'veilleuse:lune'].filter(sens), [], 'et l’essai sait dire non');
   });
 
   test('des suites, et des quêtes qui passent d’une zone à l’autre', () => {
@@ -111,21 +145,23 @@ describe('le catalogue', () => {
 
   test('les quêtes donnent plus de la moitié de l’expérience du voyage, sans la donner toute', () => {
     const part = ORDRE_QUETES.reduce((a, id) => a + QUETES[id].xp, 0) / XP_NIVEAUX.reduce((a, b) => a + b, 0);
-    assert.ok(part > 0.5 && part < 0.75, `${Math.round(part * 100)} %`);
+    assert.ok(part > 0.5 && part < 0.78, `${Math.round(part * 100)} %`);         // les cinq quêtes du camp remplacent des combats
   });
 });
 
 describe('les textes', () => {
-  const tout = [...toutes.map((q) => [q.id, { titre: q.titre, textes: q.textes, buts: q.buts.map((b) => ({ texte: b.texte, repliques: b.repliques })) }]), ...Object.entries(PNJS).map(([k, p]) => [k, { nom: p.nom, role: p.role, bavarde: p.bavarde }]), ['pages', PAGES], ['lectures', LECTURES], ['intro', INTRO], ['fin', FIN_CHAPITRE]];
+  const tout = [...toutes.map((q) => [q.id, { titre: q.titre, textes: q.textes, buts: q.buts.map((b) => ({ texte: b.texte, repliques: b.repliques })) }]), ...Object.entries(PNJS).map(([k, p]) => [k, { nom: p.nom, role: p.role, enRoute: p.enRoute, bavarde: p.bavarde }]),
+    ...Object.values(ZONES).map((z) => [z.id, { evolutions: (z.evolutions || []).map((e) => fr(e.texte || '')), territoires: (z.territoires || []).map((t) => [t.nom, fr(t.texte || ''), fr(t.refus || '')]), noms: [...(z.relais || []), ...z.points, ...z.lieux].map((p) => [p.nom, p.action || '']) }]),
+    ['grades', GRADES.map(({ nom, charge, avantage, dit }) => [nom, charge, avantage, dit])], ['camp', [...REMPARTS.map((o) => [o.nom, o.dit]), COULEURS.map((o) => o.nom)]], ['pages', PAGES], ['lectures', LECTURES], ['intro', INTRO], ['fin', FIN_CHAPITRE]];
 
   test('typographie : apostrophes courbes, espaces insécables, rien d’oublié', () => {
     for (const [id, o] of tout) for (const [ou, t] of chaines(o)) {
-      if (/\.(si|apres|zone|id)$/.test(ou)) continue;
+      if (/\.(si|apres|zone|id)(\.|$)/.test(ou)) continue;
       assert.ok(!/'/.test(t), `${id}${ou} : apostrophe droite dans « ${t} »`);
       assert.ok(!/[^\s\u00a0\u202f][!?;:]/.test(t.replace(/[?!…][?!]/g, '')), `${id}${ou} : il manque une espace dans « ${t} »`);
       assert.ok(!/ [!?;:]/.test(t), `${id}${ou} : espace sécable dans « ${t} »`);
       assert.ok(!/undefined|\[object|TODO/.test(t), t);
-      assert.ok(!/\{(?!nom\})/.test(t), `${id}${ou} : accolade perdue`);
+      assert.ok(!/\{(?!(nom|grade)\})/.test(t), `${id}${ou} : accolade perdue`);
       assert.ok(t.length < 330, `${id}${ou} : trop long pour un téléphone (${t.length})`);
     }
   });
@@ -134,18 +170,20 @@ describe('les textes', () => {
     const s = partie({ perso: { nom: 'Anouk' } });
     for (const [id, p] of Object.entries(PNJS)) {
       if (!p.tableau) { const t = tenueDe(id); for (const e in t) if (t[e]) assert.ok(OBJETS[t[e].base] && OBJETS[t[e].base].emplacement === e, `${id} : ${e}`); if (p.ensemble) assert.ok(ENSEMBLES[p.ensemble], p.ensemble); }
-      for (let n = 0; n <= ORDRE_QUETES.length; n += 3) {
+      for (let n = 0; n <= ORDRE_QUETES.length; n += 3) for (const [relais, rempart] of [[{}, 'chene'], [{ relais_sud: id }, 'pierre']]) {
         s.quetes.faites = ORDRE_QUETES.slice(0, n);
-        for (let tour = 0; tour < 6; tour++) { const t = bavardage(s, id, tour); assert.ok(typeof t === 'string' && t.length > 3 && !t.includes('{nom}'), `${id} : ${t}`); }
+        Object.assign(s.camp, { relais, rempart, grade: n % 6 });
+        for (let tour = 0; tour < 6; tour++) { const t = bavardage(s, id, tour); assert.ok(typeof t === 'string' && t.length > 3 && !/[{}]/.test(t), `${id} : ${t}`); }
       }
     }
     s.quetes.faites = ['f1'];
     assert.match(Q.textesDe(s, 'f6', 'propose')[0], /Anouk/);
   });
 
-  test('chaque lieu à toucher, chaque Veilleuse et chaque page a son texte', () => {
+  test('chaque lieu à toucher, chaque Veilleuse et chaque page a son texte ; là où l’on bâtit, quelque chose se dresse', () => {
     for (const z of Object.values(ZONES)) {
-      for (const p of z.points) assert.ok(Q.lecture(p.id).length > 10, p.id);
+      const batis = (z.evolutions || []).filter((e) => e.props?.length).map((e) => e.si);
+      for (const p of z.points) assert.ok(Q.lecture(p.id).length > 10 || toutes.some((q) => batis.includes(`${q.id}@${p.id}`)), p.id);
       assert.ok(Q.lecture(`veilleuse_${z.id}`).length > 20);
       for (const o of z.objets) if (o.objet.startsWith('page_')) assert.ok(PAGES[+o.objet.slice(5)]?.texte);
     }
@@ -154,7 +192,7 @@ describe('les textes', () => {
 
 describe('jouer les quêtes', () => {
   test('toutes à la suite, par tous leurs buts, jusqu’à la fin du chapitre', () => {
-    const s = partie({ niveau: 15, graineButin: 5 }), chapitres = [];
+    const s = partie({ niveau: 15, graineButin: 5 }), chapitres = [], grades = [];
     let garde = 0;
     while (s.quetes.faites.length < ORDRE_QUETES.length) {
       assert.ok(++garde < 80, `bloqué : il reste ${ORDRE_QUETES.filter((id) => !s.quetes.faites.includes(id))}`);
@@ -176,7 +214,15 @@ describe('jouer les quêtes', () => {
       assert.ok(Q.rendQuete(s, id, c.choix.length - 1).ok, id);
       if (QUETES[id].recompense) assert.equal(s.sac.length, 1, `${id} : récompense`);
       for (const e of update(s, {}, 1 / 60)) if (e.type === 'chapitre') chapitres.push(e.n);
+      // un grade l'attend : Brune le dit avant tout le reste, puis le donne
+      if (!promotionPrete(s)) continue;
+      assert.equal(Q.marqueur(s, 'brune'), 'prete');
+      const { promotion: p } = dialogue(s, 'brune');
+      assert.ok(p.rang === s.camp.grade + 1 && p.nom === GRADES[p.rang].nom && p.charge && p.avantage && p.dit.length && !/[{}]/.test(p.dit.join()), id);
+      assert.ok(promeut(s).ok && !promeut(s).ok);
+      grades.push([id, p.rang]);
     }
+    assert.deepEqual(grades, [['g1', 1], ['g2', 2], ['g3', 3], ['g4', 4], ['f9', 5]]);
     assert.deepEqual(chapitres, [1]);
     assert.deepEqual(s.veilleuses, ['foret', 'marais', 'cols']);
     assert.equal(s.quetes.pages.length, 9, 'cinq pour l’histoire, quatre pour Lise');
@@ -185,7 +231,7 @@ describe('jouer les quêtes', () => {
 
   test('un mage a toujours trois objets au choix, et tous pour lui', () => {
     for (const id of ORDRE_QUETES.filter((q) => QUETES[q].recompense?.choix)) {
-      const s = partie({ classe: 'mage', niveau: QUETES[id].niveau, quetes: { faites: ORDRE_QUETES.filter((q) => q !== id) } });
+      const s = partie({ classe: 'mage', niveau: QUETES[id].niveau, quetes: { faites: ORDRE_QUETES.filter((q) => q !== id) }, camp: { grade: 5 } });
       assert.ok(Q.prendQuete(s, id).ok, id);
       const { choix } = Q.recompenseDe(s, id);
       assert.equal(choix.length, 3, id);
@@ -194,14 +240,18 @@ describe('jouer les quêtes', () => {
   });
 
   test('un repère pour chaque but, dans la bonne zone, ou vers la porte qui y mène', () => {
+    let n = 0;
     for (const id of ORDRE_QUETES) for (const zone in ZONES) {
       const s = partie({ niveau: 15, zone, veilleuses: ['foret', 'marais', 'cols'], quetes: { faites: ORDRE_QUETES.slice(0, ORDRE_QUETES.indexOf(id)).filter((q) => q !== id) } });
-      if (!Q.prendQuete(s, id).ok) continue;
+      assert.ok(Q.prendQuete(s, id).ok, id);
+      n++;
       update(s, {}, 0.3);
       const v = Q.suivi(s).find((x) => x.id === id);
       assert.ok(v && Number.isFinite(v.ou.x) && v.ou.nom, id);
       if (!v.ou.ici) assert.ok(ZONES[zone].passages.some((p) => p.x === v.ou.x && p.z === v.ou.z), `${id} depuis ${zone}`);
+      else assert.ok(s.map.ouvert(v.ou.x, v.ou.z), `${id} : le repère montre la Blême`);
     }
+    assert.equal(n, ORDRE_QUETES.length * 3);
   });
 
   test('ce qui n’est pas permis est refusé avec une raison', () => {
@@ -214,7 +264,7 @@ describe('jouer les quêtes', () => {
   });
 
   test('le tableau : deux contrats, un rendu laisse la place au suivant, cela ne finit jamais', () => {
-    const s = partie({ niveau: 3 }), vus = [];
+    const s = partie({ niveau: 3, quetes: { faites: avant('g4') } }), vus = [];
     for (let k = 0; k < 12; k++) {
       const { proposees } = Q.quetesDuPnj(s, 'tableau_foret');
       assert.equal(proposees.length, 2);
@@ -228,12 +278,22 @@ describe('jouer les quêtes', () => {
     assert.equal(new Set(vus).size, 5, 'les cinq contrats passent');
   });
 
+  test('le tableau est au Garde : rien pour une recrue ; ensuite toujours deux contrats, et de quoi les remplir', () => {
+    for (const id of ['f1', 'f2', 'f3', 'g1']) assert.deepEqual(Q.quetesDuPnj(partie({ quetes: { faites: avant(id) } }), 'tableau_foret').proposees, [], id);
+    for (const id of ['f4', 'g2', 'g3', 'g4', 'f5', 'g5', 'f8', 'f9', 'm1']) for (let file = 0; file < 5; file++) {
+      const s = partie({ niveau: QUETES[id].niveau, quetes: { faites: avant(id), tableau: { foret: file } } }), { proposees } = Q.quetesDuPnj(s, 'tableau_foret');
+      assert.equal(proposees.length, 2, `avant ${id}, file ${file}`);
+      for (const k of proposees) { const { espece } = QUETES[k].buts[0]; assert.ok(ZONES.foret.meutes.some((m) => [espece].flat().includes(m.espece) && !m.nom && existe(s, 'foret', m)), `avant ${id} : ${k} demande ${espece}`); }
+    }
+  });
+
   test('le butin de quête : assez souvent pour ne jamais lasser', () => {
     for (const q of toutes) for (const b of q.buts) if (b.type === 'butin') {
       let pire = 0;
       for (let g = 0; g < 12; g++) {
-        const s = partie({ niveau: 15, graineButin: g, veilleuses: ['foret', 'marais'], quetes: { faites: ORDRE_QUETES.slice(0, Math.max(0, ORDRE_QUETES.indexOf(q.id))) } });
-        if (!Q.prendQuete(s, q.id).ok) break;
+        const faites = q.contrat ? ORDRE_QUETES : ORDRE_QUETES.slice(0, ORDRE_QUETES.indexOf(q.id)), tableau = { [q.zone]: contrats.filter((k) => k.zone === q.zone).indexOf(q) };      // un contrat : en tête de file
+        const s = partie({ niveau: 15, graineButin: g, veilleuses: ['foret', 'marais'], quetes: { faites, tableau } });
+        assert.ok(Q.prendQuete(s, q.id).ok, q.id);
         const e = s.quetes.encours[q.id], i = q.buts.indexOf(b);
         let n = 0;
         while (e.compte[i] < b.n && n < 200) { surEvenementMonde(s, mort(b)); n++; }
@@ -255,7 +315,7 @@ describe('jouer les quêtes', () => {
     surEvenementMonde(t, { type: 'mob_mort', espece: 'loup', nom: 'La Borgne' });
     assert.ok(Q.estPrete(t, 'f12'));
     // et une chasse ordinaire n'envoie jamais chez elle
-    const u = partie({ niveau: 5, quetes: { faites: ['f1'] } });
+    const u = partie({ niveau: 5, quetes: { faites: ['f1'] }, ouvert: true });
     Q.prendQuete(u, 'f2');
     const b = ZONES.foret.meutes.find((m) => m.nom === 'La Borgne');
     Object.assign(u.hero, { x: b.x, z: b.z + 5 }); update(u, {}, 0.3);
@@ -289,7 +349,7 @@ describe('jouer les quêtes', () => {
   test('les phrases qui changent selon ce qu’on a fait ont toujours leurs deux versions', () => {
     const voit = (o, ou) => {
       if (Array.isArray(o)) o.forEach((x, i) => voit(x, `${ou}.${i}`));
-      else if (o && typeof o === 'object') { if ('si' in o) { assert.ok(QUETES[o.si], `${ou} : ${o.si}`); assert.ok(o.t && 'sinon' in o, ou); } else for (const k in o) voit(o[k], `${ou}.${k}`); }
+      else if (o && typeof o === 'object') { if ('si' in o) assert.ok(o.t && 'sinon' in o, ou); else for (const k in o) voit(o[k], `${ou}.${k}`); }
     };
     for (const q of toutes) { voit(q.textes, q.id); voit(q.buts, q.id); }
     for (const k in PNJS) voit(PNJS[k].bavarde, k);
@@ -299,7 +359,8 @@ describe('jouer les quêtes', () => {
 
   test('des quêtes abîmées dans une sauvegarde ne bloquent rien', () => {
     const s = partie({ quetes: { encours: { f2: { compte: [99] }, f5: { compte: [1, 1] }, inconnue: {} }, faites: ['f1', 'f1', 'nimporte'], tableau: { foret: -4, marais: 'a' }, pages: [1, 1, 42], epingles: ['f2', 'zz'] } });
-    assert.deepEqual(s.quetes.faites, ['f1']);
+    // f5 est en cours : ce qu'il fallait faire avant, même si ces quêtes n'existaient pas encore, est compté comme fait
+    assert.deepEqual([...s.quetes.faites].sort(), avant('f5').filter((id) => id !== 'f2').sort());
     assert.ok(!s.quetes.encours.inconnue && s.quetes.pages.length === 1);
     assert.ok(Q.quetesDuPnj(s, 'tableau_foret').proposees.length === 2);
     update(s, {}, 0.5);

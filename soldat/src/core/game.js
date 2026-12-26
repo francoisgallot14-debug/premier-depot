@@ -15,12 +15,13 @@ import { recalcule, XP_NIVEAUX } from './niveaux.js';
 import { emit } from './outils.js';
 import { createHero, stepHero } from './heros.js';
 import { stepTirs, stepZones } from './sorts.js';
-import { creeMobs, goHome, retirePartis, separateMobs, stepMob } from './mobs.js';
+import { goHome, retirePartis, separateMobs, stepMob } from './mobs.js';
 import { stepAnnonces } from './techniques.js';
 import { rangeGestes } from './gestes.js';
 import { rangePieces } from './argent.js';
 import { rangeRepas } from './repas.js';
 import { initMonde, stepMonde, surEvenementMonde } from './monde.js';
+import { ouRevenir } from './camp.js';
 
 export { angleDiff } from './outils.js';
 export { basculeAttaque, commandes, cycleTarget, faitFace, getAmi, getTarget, porteeAuto, selectTarget, soigne, targetDistance } from './heros.js';
@@ -35,7 +36,7 @@ const entier = (v, a, b, defaut) => (Number.isFinite(v) ? Math.max(a, Math.min(b
  * Reprendre une sauvegarde : createGame({ seed, ...charge(texte) }). Sans rien : un soldat de niveau 1 dans la forêt.
  * @param {{seed?: number, map?: object, zone?: string, classe?: string, spe?: string, niveau?: number, xp?: number, talents?: object,
  *   perso?: object, equipement?: object, sac?: object[], pieces?: number, repas?: number, vie?: number (0 à 1), prochainUid?: number, graineButin?: number,
- *   quetes?: object, gestes?: object, coffres?: string[], decouvertes?: string[], veilleuses?: string[]}} [opts]
+ *   quetes?: object, gestes?: object, coffres?: string[], decouvertes?: string[], veilleuses?: string[], camp?: object, ouvert?: boolean (la Blême ne ferme rien : essais)}} [opts]
  */
 export function createGame(opts = {}) {
   const seed = opts.seed ?? 7;
@@ -72,18 +73,17 @@ export function createGame(opts = {}) {
   };
   recalcule(state);
   if (opts.vie > 0 && opts.vie < 1) state.hero.hp = Math.max(1, state.hero.maxHp * opts.vie);
-  creeMobs(state, zone);
-  initMonde(state, opts);
+  initMonde(state, opts);            // le monde, et ceux qui y vivent
   return state;
 }
 
-/** Se relève au refuge, en pleine forme. Mourir ne coûte rien. */
+/** Se relève au refuge, ou à la lanterne la plus proche (voir camp.js), en pleine forme. Mourir ne coûte rien. */
 export function revive(state) {
   const h = state.hero;
   if (h.alive) return false;
   const { classe, spe, niveau, xp, talents } = h, z = ZONES[state.zone];
   // on remplace tout, sauf ce qui fait la progression
-  Object.assign(h, createHero({ classe, spe, niveau, xp, talents }, { ...z.depart, ...collide(state.map, { x: z.refuge.x, z: z.refuge.z }, SOLDAT.rayon) }));
+  Object.assign(h, createHero({ classe, spe, niveau, xp, talents }, { ...z.depart, ...collide(state.map, ouRevenir(state), SOLDAT.rayon) }));
   recalcule(state);
   for (const w of state.mobs) if (w.mode !== 'dead') goHome(state, w);
   emit(state, 'hero_revive', { x: h.x, z: h.z });

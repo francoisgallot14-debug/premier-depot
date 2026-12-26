@@ -7,7 +7,7 @@ import { peint } from './interface-decor.js';
 
 const canvas = document.getElementById('c'), root = document.getElementById('ui');
 if (/encoche/.test(location.hash)) { root.style.cssText = innerWidth > innerHeight ? '--sg:47px;--sd:47px;--sb:21px' : '--sh:47px;--sb:34px'; }
-const neuve = () => createGame({ seed: 7, niveau: 12, spe: 'rempart' });     // les six sorts
+const neuve = () => createGame({ seed: 7, niveau: 12, spe: 'rempart', ouvert: true });     // les six sorts, et des bêtes tout de suite
 let state = neuve();
 const move = { x: 0, y: 0 }, look = { x: 0, y: 0 };
 const journal = [];                 // ce que chaque doigt a déclenché (lu par tests/touch.test.mjs)

@@ -2,7 +2,13 @@
 export * from './data.js';
 export { createRng } from './rng.js';
 export * from './zones.js';
-export { createMap, groundHeight, collide, steer, facteurSol, EAU } from './map.js';
+export { createMap, vivante, groundHeight, collide, steer, facteurSol, EAU } from './map.js';
+export { vrai } from './conditions.js';
+export { GRADES, RENOM, nomGrade } from './grades.js';
+export {
+  CAMP, COULEURS, RECRUES, REMPARTS, agitRelais, choisitCamp, choixRelais, etatCamp, existe, lanternes, promeut, promotionPrete, relaisUtile, renom, renomDe,
+} from './camp.js';
+export { cap, guide } from './chemin.js';
 export {
   createGame, update, selectTarget, castSpell, spellStatus, detailsSort, porteeSort, porteeAuto, revive, soigne,
   getWolf, getTarget, getAmi, basculeAttaque, targetDistance, faitFace, cycleTarget, commandes, angleDiff, creeMobs, poseMob,

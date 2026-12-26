@@ -138,7 +138,7 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
      * s'il n'y a personne dessous maintenant, on regarde qui était là à ce moment-là.
      */
     sousLeDoigt(x, y) {
-      const { state, stage, canvas } = jeu, r = canvas.getBoundingClientRect(), qui = (c) => pickQui(state, c, x - r.left, y - r.top, r.width, r.height, state.hero.targetId ?? state.hero.amiId);
+      const { state, stage, canvas } = jeu, r = canvas.getBoundingClientRect(), qui = (c) => pickQui(state, c, x - r.left, y - r.top, r.width, r.height, state.hero.targetId ?? state.hero.amiId, true, jeu.monde.vivants.gens);
       const vue = film.reduce((a, f) => (Math.abs(horloge - f.t - RETARD_DOIGT) < Math.abs(horloge - a.t - RETARD_DOIGT) ? f : a));
       vue.projectionMatrix = stage.camera.projectionMatrix;
       return qui(stage.camera) ?? qui(vue);

@@ -17,7 +17,7 @@ let monde = null;
 /** Ouvre une zone (une seule à la fois). */
 function ouvre(zone, niveau) {
   if (monde?.zone === zone) return monde;
-  const state = createGame({ seed: 7, zone, niveau }), stage = monde?.stage || createStage(canvas, { quality: 'belle', theme: zone, renderer: { preserveDrawingBuffer: true } });
+  const state = createGame({ seed: 7, zone, niveau, ouvert: true }), stage = monde?.stage || createStage(canvas, { quality: 'belle', theme: zone, renderer: { preserveDrawingBuffer: true } });
   if (monde) { stage.scene.remove(monde.decor.group); stage.scene.remove(monde.hero.group); for (const b of monde.betes.values()) b.dispose(); }
   const decor = createDecor(state.map, { quality: 'belle', theme: zone, stage }), hero = createHero(), rig = createCameraRig(stage.camera, state.map, { reduced: true });
   stage.scene.add(decor.group, hero.group);

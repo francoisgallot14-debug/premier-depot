@@ -1,4 +1,4 @@
-// Les annonces : montée de niveau, zone, lieu découvert, quête prête, coffre rare, Veilleuse rallumée.
+// Les annonces : montée de niveau, zone, lieu découvert, quête prête, coffre rare, Veilleuse rallumée ; un coin de forêt qui s'ouvre, le camp qui grandit, un grade.
 // Une seule à la fois, courte, jamais au milieu d'un combat ni sur une conversation ; aucune ne prend le doigt.
 // Aussi : le rideau d'un changement de zone et les pages de récit (début du jeu, fin de chapitre).
 import * as icones from './icons.js';
@@ -92,7 +92,7 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
     e.style.setProperty('--r', a.teinte || '');
     e.innerHTML = a.genre === 'grande'
       ? `${dessin ? `<div class="annonce-dessin">${dessin}</div>` : ''}${a.sur ? `<small>${propre(a.sur)}</small>` : ''}${a.titre ? `<strong${a.teinte ? ' class="teinte"' : ''}>${propre(a.titre)}</strong>${mieux}<i class="filet"></i>` : ''}${a.sous ? `<p>${a.html ? a.sous : propre(a.sous)}</p>` : ''}`
-      : `${dessin ? `<i>${dessin}</i>` : ''}<span>${a.sur ? `<small>${a.teinte ? '<u></u>' : ''}${propre(a.sur)}</small>` : ''}<b>${propre(a.titre)}</b></span>${mieux}`;
+      : `${dessin ? `<i>${dessin}</i>` : ''}<span>${a.sur ? `<small>${a.teinte ? '<u></u>' : ''}${propre(a.sur)}</small>` : ''}<b>${propre(a.titre)}</b>${a.plus ? `<em class="plus">${a.plus}</em>` : ''}</span>${mieux}`;
     void e.offsetWidth;
     e.classList.add('la');
     montreA = performance.now();
@@ -160,7 +160,21 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
       }
       case 'loot_take': for (const o of ev.objets.slice(0, 3)) trouve(o, state); break;
       case 'quete_abandonnee': coupe(R.QUETES[ev.id].titre); break;
-      case 'quete_rendue': coupe(R.QUETES[ev.id].titre); petite({ sur: 'Quête terminée', titre: R.QUETES[ev.id].titre, dessin: icones.icone('coche'), rang: 2 }); break;
+      case 'quete_rendue': coupe(R.QUETES[ev.id].titre); petite({ sur: 'Quête terminée', titre: R.QUETES[ev.id].titre, dessin: icones.icone('coche'), rang: 2, quete: ev.id }); break;
+      case 'renom': case 'repas_offert': case 'solde': apporte(ev); break;
+      case 'territoire': ouvre(ev); break;
+      case 'brume_levee':
+        file = file.filter((x) => !x.territoires);
+        grande({ sur: 'La Blême s’est levée', titre: 'Toute la forêt est ouverte', rang: 1.6, lueur: 'grand', classe: 'ouvre', duree: 4200 });
+        break;
+      case 'construit': {
+        if (!ev.texte) break;
+        const grade = file.find((x) => x.grade);            // le tableau arrive avec le grade : une seule annonce
+        if (grade && !grade.plus) { grade.plus = propre(ev.texte); grade.duree = 4200; } else petite({ sur: 'Au camp', titre: ev.texte, dessin: icones.icone('batir'), duree: Math.max(2600, 1300 + ev.texte.length * 42), rang: 1, classe: 'camp' });
+        break;
+      }
+      case 'promotion': petite({ grade: ev.rang, sur: 'Ton nouveau grade', titre: `${ev.nom} du Guet`, dessin: icones.insigne(R.GRADES[ev.rang].id), duree: 3000, rang: 1.8, classe: 'promotion' }); break;
+      case 'relais': relais(ev); break;
       case 'veilleuse': {
         const z = R.ZONES[ev.zone];
         coupe(z.veilleuse.nom);
@@ -173,6 +187,33 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
     }
   }
   const nomObjet = (o) => R.nomObjet(o);
+  /** Ce qu'une quête rendue vaut en plus de l'objet et de l'expérience, sur la même ligne qu'elle : renommée, repas offert, solde. */
+  const APPORTS = {
+    renom: (e) => [icones.insigne('garde'), `+${e.n}`, 'renommée'],
+    repas_offert: (e) => [icones.icone('repas'), `+${e.n}`, 'repas'],
+    solde: (e) => [icones.icone('pieces'), `+${e.pieces}`, 'pièces'],
+  };
+  function apporte(e) {
+    const a = file.findLast((x) => x.quete);
+    if (!a) return;
+    const [dessin, n, mot] = APPORTS[e.type](e);
+    a.plus = `${a.plus || ''}<span class="apport"><u>${dessin}</u>${n}<s> ${mot}</s></span>`;
+    a.duree = 3400;
+  }
+  /** Plusieurs coins s'ouvrent d'un coup : un seul moment, qui les nomme tous. */
+  function ouvre(e) {
+    const a = file.find((x) => x.territoires), tous = [...(a?.territoires || []), e];
+    file = file.filter((x) => x !== a);
+    const noms = tous.map((t) => (/^(Les? |La |L’)/.test(t.nom) && t.nom !== tous[0].nom ? t.nom[0].toLowerCase() + t.nom.slice(1) : t.nom));
+    grande({ territoires: tous, rang: 1.6, lueur: 'or', classe: 'ouvre', ...(tous.length < 2 ? { sur: 'Un passage s’ouvre', titre: e.nom, sous: e.texte, duree: 3800 }
+      : { sur: 'La Blême recule', titre: `${tous.length} chemins s’ouvrent`, sous: `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}`, duree: 4600 }) });
+  }
+  /** Ce qu'on vient de faire à un relais : seul le dernier geste compte. */
+  function relais(e) {
+    file = file.filter((x) => x.relais !== e.id);
+    const qui = R.PNJS[e.qui]?.nom, sur = { planter: 'Ta lanterne brûle', reprendre: 'Tu reprends ta lanterne', rappeler: 'Plus personne n’y veille', poster: `${qui} y veille` }[e.action];
+    petite({ relais: e.id, sur, titre: e.nom, dessin: icones.icone(e.action === 'reprendre' ? 'ramasser' : 'lanterne'), duree: 2600, rang: 1.5 });
+  }
   const teinte = (o) => (o && o.rarete !== 'commun' ? R.RARETES[o.rarete].couleur : '');
   /** Un objet trouvé : son nom à l'encre, sa rareté par le bord et une pastille, son image, et ce qu'on y gagne. */
   const trouve = (o, state) => avecImage(petite, o, { sur: o.rarete === 'commun' ? '' : R.RARETES[o.rarete].nom, titre: nomObjet(o), teinte: teinte(o), mieux: gainDe(R, state, o), dessin: icones.icone('sac'), classe: 'objet', duree: 2700 });

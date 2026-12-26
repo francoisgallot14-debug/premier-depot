@@ -12,8 +12,8 @@ const EN_TETE = ['genre', 'cheveux', 'barbe'];       // ce qu'on vient changer d
 const COIFFURES = { homme: 'ebouriffes', femme: 'mi_longs' };        // la coiffure proposée avec chaque genre, tant qu'on n'en a pas choisi une
 const ARMES = { epee: 'Une épée', arc: 'Un arc', baton: 'Un bâton' };
 const NOMS = {
-  homme: ['Alaric', 'Aubert', 'Bastien', 'Colin', 'Edern', 'Gauvin', 'Hugon', 'Josselin', 'Lubin', 'Merlin', 'Odon', 'Perrin', 'Robin', 'Thibaut', 'Yvain'],
-  femme: ['Aélis', 'Brune', 'Clémence', 'Doette', 'Énora', 'Garance', 'Hersent', 'Isaut', 'Jehanne', 'Mahaut', 'Nolwenn', 'Oriane', 'Perrine', 'Sibylle', 'Ysolde'],
+  homme: ['Alaric', 'Aubert', 'Bastien', 'Corentin', 'Edern', 'Gauvin', 'Hugon', 'Josselin', 'Lubin', 'Merlin', 'Olivier', 'Perrin', 'Robin', 'Thibaut', 'Yvain'],
+  femme: ['Aélis', 'Blanche', 'Clémence', 'Doette', 'Énora', 'Garance', 'Hersent', 'Isaut', 'Jehanne', 'Margot', 'Nolwenn', 'Ondine', 'Perceline', 'Sibylle', 'Yseult'],
 };
 
 /**

@@ -22,7 +22,7 @@ let stage = null, M = null;
 /** Ouvre une partie : une zone, une classe. Une seule à la fois. */
 function ouvre(classe, zone, niveau) {
   if (M) { for (const f of [...M.mobs.values(), ...M.gens]) { stage.scene.remove(f.group); f.dispose(); } stage.scene.remove(M.hero.group); M.hero.dispose(); }
-  const state = createGame({ seed: 7, zone, niveau, classe }), decor = M?.state.zone === zone ? M.decor : null;
+  const state = createGame({ seed: 7, zone, niveau, classe, ouvert: true }), decor = M?.state.zone === zone ? M.decor : null;
   if (M && !decor) { stage.scene.remove(M.decor.group); M.decor.dispose?.(); }
   stage ||= createStage(document.getElementById('c'), { quality: 'belle', theme: zone, renderer: { preserveDrawingBuffer: true } });
   M = { state, hero: createHero(CLASSES[classe]), decor: decor || createDecor(state.map, { quality: 'belle', theme: zone, stage }), rig: createCameraRig(stage.camera, state.map, { reduced: true }), mobs: new Map(), gens: [], ms: 0, n: 0 };

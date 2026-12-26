@@ -91,6 +91,16 @@ async function ouvre(nav, nom, ecran, erreurs) {
   const milieu = async (sel) => { let c; for (let i = 0; i < 30 && !(c = await cherche(sel)); i++) await attends(100); assert.ok(c, `introuvable : ${sel}`); return c; };
   const voit = async (sel, mot = '') => !!(await cherche(sel, mot, true));
   const texte = (sel) => ev((s) => document.querySelector(s)?.textContent.trim() ?? null, sel);
+  /** Écoute une conversation jusqu'au bout. choix : les mots des boutons qui comptent, dans l'ordre où on les essaie. Une récompense au choix : la première. */
+  const converse = async (...choix) => {
+    for (let i = 0; i < 40 && await ev(() => __jeu.ui.screen) === 'dialogue'; i++) {
+      if (await voit('.dialogue .lot') && !(await voit('.dialogue .lot.choisi'))) { await appuie('.dialogue .lot'); await attends(150); }
+      const mots = [...choix, 'Prendre', 'Continuer'], la = await Promise.all(mots.map((m) => voit('.dialogue .papier-btn', m)));
+      await appuie('.dialogue .papier-btn', mots[la.indexOf(true)] || '');
+      await attends(260); await avance(0.1);
+    }
+    assert.notEqual(await ev(() => __jeu.ui.screen), 'dialogue', 'la conversation se termine');
+  };
 
   // ───── le temps ─────
   /** Arrête la boucle et note les événements du jeu : à appeler dès que la page est prête (ou relancée). */
@@ -123,7 +133,7 @@ async function ouvre(nav, nom, ecran, erreurs) {
   };
 
   return {
-    nom, page, context, ecran, debout: ecran.height > ecran.width, W: ecran.width, H: ecran.height, doigts, pose, glisse, leve, touche, appuie, cherche, milieu, voit, texte, ev, attends, avance, jusque, jusquEcran, prends, envoie,
+    nom, page, context, ecran, debout: ecran.height > ecran.width, W: ecran.width, H: ecran.height, doigts, pose, glisse, leve, touche, appuie, cherche, milieu, voit, texte, converse, ev, attends, avance, jusque, jusquEcran, prends, envoie,
     ouvre: async () => { await page.goto(ADRESSE); await prends(); },
     recharge: async () => { await page.reload(); await prends(); },
     /** Range des parties toutes prêtes avant d'ouvrir le jeu. */

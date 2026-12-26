@@ -26,6 +26,8 @@ export const PARTIES = {
   'vente-paysage': ['vente', PAYSAGE, {}],
   repas: ['repas', PORTRAIT, { classe: 'soldat' }],
   'repas-paysage': ['repas', PAYSAGE, { classe: 'mage' }],
+  camp: ['camp', PORTRAIT, {}],
+  'camp-paysage': ['camp', PAYSAGE, {}],
   solidite: ['solidite', { width: 360, height: 640 }, {}],        // un petit téléphone
 };
 

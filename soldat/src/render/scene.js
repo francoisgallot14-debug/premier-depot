@@ -14,6 +14,7 @@ export const QUALITES = {
     densite: 1,
     rayons: true,         // rais de lumière
     lucioles: 130,
+    nappes: 18,           // voiles de brume au bord de la Blême (transparents : chers)
   },
   economie: {
     pixels: 1.25,
@@ -23,6 +24,7 @@ export const QUALITES = {
     densite: 0.6,
     rayons: false,
     lucioles: 45,
+    nappes: 7,
   },
 };
 
@@ -71,6 +73,76 @@ export function poserRecul(m) { AIR[4 * L.versBas + 3] = shared.uRecul.value = m
 /** Vague de lumière au ras de tout, à `rayon` m de la Veilleuse. force 0 = aucune. */
 export function poserVague(rayon, force) { AIR[4 * L.veille + 3] = rayon; AIR[4 * L.teinte + 3] = force; }
 
+// ───────────────────────── La Blême qui ferme une zone (bleme.js la fait vivre) ─────────────────────────
+
+const COTE_BLEME = 111, MAILLE_BLEME = 2, COTE_NUEE = 128;         // la grille de core/brume.js ; les points du relief
+/** Une seule image pour toutes les matières, même celles qui recopient leurs réglages (three.js la dédoublerait). */
+const commune = (donnees, cote, sorte) => { const t = new THREE.DataTexture(donnees, cote, cote, THREE.RGFormat, sorte); t.magFilter = t.minFilter = THREE.LinearFilter; t.clone = () => t; t.needsUpdate = true; return t; };
+/**
+ * Ce que lisent toutes les matières du décor.
+ *   uBlemeD : à quelle distance du bord est chaque point du sol (mètres ; négative : ouvert). Rouge avant, vert après : elle recule de l'un à l'autre
+ *   uNuee : le relief de la brume, vu de dessus. Rouge : hauteur ; vert : lumière
+ *   uBl : [présence, où elle en est de son recul (0 à 1), déchirure, heure] [couleur au jour, hauteur du dessus] [couleur des creux, part du ciel]
+ */
+export const BLEME = {
+  uBlemeD: { value: commune(new Uint16Array(COTE_BLEME * COTE_BLEME * 2), COTE_BLEME, THREE.HalfFloatType) },
+  uNuee: { value: commune(new Uint8Array(COTE_NUEE * COTE_NUEE * 2), COTE_NUEE, THREE.UnsignedByteType) },
+  uBl: { value: new Float32Array(12) },
+};
+BLEME.uNuee.value.wrapS = BLEME.uNuee.value.wrapT = THREE.RepeatWrapping;
+
+/** avant, apres : les grilles de distances de core/brume.js (111 x 111, un point tous les 2 m). */
+export function poserBord(avant, apres) {
+  const t = BLEME.uBlemeD.value, d = t.image.data, demi = THREE.DataUtils.toHalfFloat;
+  for (let i = 0, j = 0; i < avant.length; i++) { d[j++] = demi(avant[i]); d[j++] = demi(apres[i]); }
+  t.needsUpdate = true;
+}
+/** presence 0 : plus de Blême, et plus rien à calculer. recul : 0 = le bord d'avant, 1 = celui d'après. dechire : 0 à 1, pendant qu'elle s'en va. */
+export function poserBleme(presence, recul = 1, dechire = 0, heure = 0) { const u = BLEME.uBl.value; u[0] = presence; u[1] = recul; u[2] = dechire; u[3] = heure; }
+/** jour, creux : ses deux couleurs, telles qu'à l'écran. haut : la hauteur de son dessus (m). */
+export function teindreBleme(jour, creux, haut, ciel) { BLEME.uBl.value.set([...jour, haut, ...creux, ciel], 4); }
+
+/** Où est le bord ? Pour ce qui flotte (sans brume ordinaire) : horsBleme vaut 1 à découvert, 0 dans la Blême. Marche aussi dans un vertexShader. */
+export const BORD_GLSL = /* glsl */`
+  #ifndef BORD_BLEME
+  #define BORD_BLEME
+  uniform vec4 uBl[3]; uniform sampler2D uBlemeD;
+  float bordBleme(vec2 p) { vec2 d = textureLod(uBlemeD, p / ${(COTE_BLEME * MAILLE_BLEME).toFixed(1)} + 0.5, 0.0).rg; return mix(d.r, d.g, uBl[0].y); }
+  float horsBleme(vec2 p) { return uBl[0].x > 0.0 ? 1.0 - uBl[0].x * smoothstep(-0.5, 3.5, bordBleme(p)) : 1.0; }
+  #endif
+`;
+
+/** La Blême elle-même. On la voit de dessus, comme une mer de nuages : son relief ne dépend que du regard, pas de ce qu'elle cache. */
+export const BLEME_GLSL = /* glsl */`
+  ${BORD_GLSL}
+  uniform sampler2D uNuee;
+  // x : hauteur du relief, y : lumière. dir : du regard
+  vec2 nuee(vec3 dir) {
+    vec2 p = cameraPosition.xz + dir.xz * max(cameraPosition.y - uBl[1].w, 3.0) / sqrt(dir.y * dir.y + 0.05);
+    float t = uBl[0].w, h = 1.3 * max(dir.y + 0.35, 0.0);      // h : de face, ses bancs s'étagent
+    return textureLod(uNuee, vec2(0.0, h) + p * 0.027 + t * vec2(0.0080, 0.0032), 0.0).rg * 0.62 + textureLod(uNuee, vec2(h, h) + p.yx * 0.068 + t * vec2(-0.0066, 0.0110), 0.0).rg * 0.38;
+  }
+  vec3 teinteBleme(vec2 n, vec3 dir, vec3 air) {
+    vec3 c = mix(uBl[2].rgb, uBl[1].rgb, clamp(n.x * 0.75 + (n.y - 0.5) * 1.5 + 0.12, 0.0, 1.0));
+    c = mix(c, vec3(0.42, 0.74, 0.86), 0.55 * smoothstep(0.42, 0.16, n.x) * (0.55 + 0.45 * sin(uBl[0].w * 0.8 + n.y * 14.0)));      // une lueur froide respire dans les creux
+    return mix(air, c, uBl[2].w * smoothstep(0.62, 0.14, dir.y));      // au-dessus, le ciel revient
+  }
+  // c : ce qu'on verrait sans elle ; w : ce point dans le monde
+  vec3 dansLaBleme(vec3 c, vec3 w, vec3 dir, vec3 air) {
+    float d = bordBleme(w.xz), dechire = uBl[0].z;
+    #ifdef TRONC_BLEME      // (part effacée de sa cime, hauteur sur le tronc) : si c'est elle qu'on voit derrière, il s'y fond ; ses pointillés feraient une souche sciée
+      if (TRONC_BLEME.x > 0.01) {
+        float fond = bordBleme(w.xz + dir.xz * min(TRONC_BLEME.y / max(-dir.y, 0.15), 9.0));
+        d = mix(d, max(d, fond + 3.0 * smoothstep(-0.5, 2.0, fond)), TRONC_BLEME.x * smoothstep(0.4, 2.4, TRONC_BLEME.y));
+      }
+    #endif
+    if (d < -2.0 - 4.0 * dechire) return c;
+    vec2 n = nuee(dir);
+    float e = d + (n.x - 0.5) * (3.0 + 9.0 * dechire) - 0.2 * max(w.y - 1.0, 0.0);      // les cimes en sortent un peu plus
+    vec3 b = teinteBleme(n, dir, air) + vec3(0.10, 0.09, 0.07) * dechire * exp(-0.12 * (e - 1.5) * (e - 1.5));
+    return mix(c, b, uBl[0].x * smoothstep(-0.9, 6.0, e));
+  }`;
+
 /** Couleur de l'air selon la direction du regard. Sert à la brume, au ciel et aux reflets sur l'eau. */
 export const BRUME_GLSL = /* glsl */`
   #ifndef AIR
@@ -116,6 +188,9 @@ function patchShaders() {
     uniform float fogFar;
   #endif
   ${BRUME_GLSL}
+  #ifndef HORS_BLEME
+    ${BLEME_GLSL}
+  #endif
   // uAir[3].w : l'œil est monté de tant de mètres, la brume commence d'autant plus loin
   // part de brume (0 à 1) : distance + nappe au ras du sol + bord du monde
   #ifndef PEU_DE_BRUME
@@ -150,18 +225,22 @@ function patchShaders() {
   vec3 mondeP = cameraPosition + vFogPos;
   gl_FragColor.rgb = lueurFeux(gl_FragColor.rgb, mondeP) * uAir[15].rgb;
   float brumeK = partBrume(vFogPos);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, teinteBrume(fogColor, vFogPos / max(vFogDepth, 0.001)), brumeK);
+  vec3 versP = vFogPos / max(vFogDepth, 0.001), airP = teinteBrume(fogColor, versP);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, airP, brumeK);
   // la Bleme : une brume blanche et froide au pied d'une Veilleuse eteinte
   vec2 bl = mondeP.xz - uAir[8].xy;
   float blK = uAir[8].w * smoothstep(uAir[8].z, uAir[8].z * 0.35, length(bl)) * smoothstep(9.0, -0.5, mondeP.y - uAir[6].z) * smoothstep(3.0, 16.0, vFogDepth - uAir[3].w);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.86, 0.92, 0.95), blK);
+  #ifndef HORS_BLEME                                  // les personnages et les bêtes ne sont jamais dedans
+    if (uBl[0].x > 0.0) gl_FragColor.rgb = dansLaBleme(gl_FragColor.rgb, mondeP, versP, airP);
+  #endif
   // la vague de lumiere qui part d'une Veilleuse quand on la rallume
   if (uAir[15].w > 0.001) { float o = length(bl) - uAir[6].w; gl_FragColor.rgb += vec3(1.0, 0.70, 0.30) * uAir[15].w * (o > 0.0 ? exp(-o * o * 0.12) : exp(o * 0.16)); }
 #endif`;
   // le tableau de l'air est partagé par référence : le changer une fois change toutes les matières
   const air = { value: AIR };
-  THREE.UniformsLib.fog.uAir = air;
-  for (const s of Object.values(THREE.ShaderLib)) if (s.uniforms?.fogColor) s.uniforms.uAir = air;
+  Object.assign(THREE.UniformsLib.fog, BLEME).uAir = air;
+  for (const s of Object.values(THREE.ShaderLib)) if (s.uniforms?.fogColor) Object.assign(s.uniforms, BLEME).uAir = air;
   // courbe douce (proche d'ACES) qui garde des couleurs franches ; ombres un peu bleutées, lumières un peu chaudes
   C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(
     'vec3 CustomToneMapping( vec3 color ) { return color; }', `
@@ -214,14 +293,13 @@ export const OMBRE_GLSL = 'vec3(0.075, 0.115, 0.135)';
 function creerCiel() {
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
-    uniforms: { uBase: { value: new THREE.Color() }, uToile: HORIZON, uSombre: { value: new THREE.Vector3() }, uClair: { value: new THREE.Vector3() }, uAir: { value: AIR } },
+    uniforms: { uBase: { value: new THREE.Color() }, uToile: HORIZON, uSombre: { value: new THREE.Vector3() }, uClair: { value: new THREE.Vector3() }, uAir: { value: AIR }, ...BLEME },
     vertexShader: `varying vec3 vDir;
       void main() { vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: `varying vec3 vDir; uniform vec3 uBase, uSombre, uClair; uniform sampler2D uToile;
-      ${BRUME_GLSL}
+      ${BRUME_GLSL}${BLEME_GLSL}
       void main() {
-        vec3 d = normalize(vDir);
-        vec3 c = teinteBrume(uBase, d);
+        vec3 d = normalize(vDir), air = teinteBrume(uBase, d), c = air;
         // toile de l'horizon : rouge = silhouettes sombres, vert = lumiere (neige, nuages)
         vec2 t = texture2D(uToile, vec2(atan(d.z, d.x) / 6.28318 * 3.0, clamp((d.y + 0.08) / 0.62, 0.0, 1.0)), -8.0).rg;
         t *= smoothstep(-0.09, 0.14, d.y) * smoothstep(0.62, 0.25, d.y);
@@ -230,6 +308,7 @@ function creerCiel() {
         // le disque du soleil, noye dans l'air
         float s = max(dot(d, uAir[0].xyz), 0.0);
         c += uAir[1].rgb * uAir[0].w * (0.35 * pow(s, 90.0) + 0.6 * smoothstep(0.9975, 0.9990, s));
+        if (uBl[0].x > 0.0) c = mix(c, teinteBleme(nuee(d), d, c), uBl[0].x);      // la Blême ferme aussi l'horizon
         gl_FragColor = vec4(c * uAir[15].rgb, 1.0);
       }`,
   });

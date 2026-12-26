@@ -8,7 +8,7 @@ import { hurtMob } from '../src/core/mobs.js';
 import { hurtHero } from '../src/core/heros.js';
 import { BUTIN, SAC } from '../src/core/data.js';
 import { joueZone, navDe } from './histoire.mjs';
-import { JOUEUR, MALADROIT, mesure } from './balance.mjs';
+import { JOUEUR, MALADROIT, mesure, vide } from './balance.mjs';
 
 const { ZONES, QUETES, ORDRE_QUETES } = R;
 const PAS = 1 / 60, ZONES_TOUTES = Object.keys(ZONES), histoire = ORDRE_QUETES.filter((id) => QUETES[id].histoire);
@@ -84,6 +84,7 @@ function unPas(s, id, i) {
 const butOuvert = (s, id) => R.butsDe(s, id).findIndex((b) => !b.fait && !b.ferme);
 /** Fait toute une quête. `entre(s, id)` est appelé après chaque pas, et peut rendre une autre partie (rechargée). */
 function accomplit(s, id, entre = null) {
+  attend(s, PAS);                                                     // le monde apprend qu'on a pris la quête : la Blême recule, les bêtes et les gens arrivent
   for (let garde = 0; !R.estPrete(s, id); garde++) {
     assert.ok(garde < 80, `${id} n’avance plus : ${JSON.stringify(s.quetes.encours[id])}`);
     const i = butOuvert(s, id);
@@ -102,12 +103,23 @@ function rends(s, id, choix = 0) {
   attend(s, PAS);
   return r;
 }
+/** Reçoit les grades mérités, de la bouche de Brune. */
+function monteEnGrade(s) {
+  while (R.promotionPrete(s)) {
+    const p = R.placePnj(s, 'brune');
+    range(s, p.zone); va(s, p, 3);
+    assert.equal(appuie(s, 'pnj', 'brune').dialogue.promotion.rang, s.camp.grade + 1);
+    assert.ok(R.promeut(s).ok);
+    attend(s, PAS);
+  }
+}
 /** Ferme le jeu et le rouvre. */
 const rouvre = (s) => { const t = R.reprend(R.sauvePartie(s, 1), { graineButin: 9 }); attend(t, PAS); return t; };
 /** Ce qui doit être pareil avant et après avoir rouvert. */
 const memoire = (s) => {
   const { hero: h } = s, m = R.exporteMonde(s), nu = (o) => ({ base: o.base, score: o.score, rarete: o.rarete });
-  return { ...m, coffres: null, caches: null, butins: Object.keys(m.butins), niveau: h.niveau, xp: h.xp, spe: h.spe, talents: h.talents, points: h.points, max: h.maxHp, sorts: h.sorts, sac: s.sac, porte: s.equipement,
+  return { ...m, coffres: null, caches: null, butins: Object.keys(m.butins),
+    camp: { ...m.camp, ouverts: [...m.camp.ouverts].sort() }, grade: R.promotionPrete(s), brume: s.map.brume?.cle, bati: s.map.evolutions.filter((id) => !ZONES[s.zone].evolutions.find((e) => e.id === id).traine), refuge: s.map.refuge.r, niveau: h.niveau, xp: h.xp, spe: h.spe, talents: h.talents, points: h.points, max: h.maxHp, sorts: h.sorts, sac: s.sac, porte: s.equipement,
     suivi: R.suivi(s).map(({ id, prete, buts }) => ({ id, prete, buts })), offres: ZONES_TOUTES.flatMap((z) => [...new Set(ZONES[z].pnj.map((p) => p.id)), ZONES[z].tableau.id]).map((p) => [p, R.marqueur(s, p), R.quetesDuPnj(s, p)]),
     gains: Object.keys(s.quetes.encours).map((id) => [id, R.recompenseDe(s, id).choix.map(nu), R.recompenseDe(s, id).objets.map(nu)]) };
 };
@@ -131,8 +143,10 @@ describe('fermer le jeu et le rouvrir', () => {
       assert.ok(R.rendQuete(s, id, 1).ok, id);
       chapitre += attend(s, PAS).filter((e) => e.type === 'chapitre').length;
       s = entre(s);
+      monteEnGrade(s);
     }
     assert.equal(chapitre, 1);
+    assert.equal(s.camp.grade, 5);
     assert.deepEqual(s.veilleuses, ZONES_TOUTES);
     assert.ok(fois > 200, `${fois}`);
   });
@@ -174,13 +188,69 @@ describe('fermer le jeu et le rouvrir', () => {
   });
 });
 
+describe('une partie commencée avant le camp', () => {
+  // en ce temps-là : f1, f2, f4, f5, f8, f9, puis le marais ; ni palissade, ni forge, ni grades
+  const AVANT_CAMP = ['f1', 'f2', 'f4', 'f5', 'f8', 'f9'], COTES = [['f3', 'f1'], ['f6', 'f1'], ['f7', 'f3'], ['f10', 'f3'], ['f14', 'f4'], ['f11', 'f6'], ['f13', 'f5']];
+  test('où qu’on en soit, elle s’ouvre, la quête en cours se finit, et l’histoire repart d’elle-même', () => {
+    AVANT_CAMP.forEach((id, k) => {
+      for (const cotes of [false, true]) {
+        const faites = AVANT_CAMP.slice(0, k);
+        if (cotes) for (const [c, r] of COTES) if (faites.includes(r)) faites.push(c);
+        const d = JSON.parse(R.sauvePartie(partie({ niveau: Math.max(1, k) }), 1));
+        delete d.camp;
+        Object.assign(d.quetes, { faites, encours: { [id]: { compte: [] } } });
+        d.decouvertes = cotes ? ['mare', 'pierres_sourdes'] : [];
+        let s = R.reprend(JSON.stringify(d), { graineButin: 9 });
+        attend(s, PAS);
+        const quoi = `${id}, ${cotes ? 'avec' : 'sans'} les à-côtés`;
+        assert.ok(s.quetes.encours[id] && faites.every((f) => s.quetes.faites.includes(f)), quoi);
+        // l'histoire ne garde pas de trou ; un à-côté, lui, demandait autre chose en ce temps-là, et ne fait rien sauter
+        for (const f of s.quetes.faites) if (QUETES[f].histoire) for (const r of QUETES[f].requiert) assert.ok(r === id || s.quetes.faites.includes(r), `${quoi} : ${f} sans ${r}`);
+        assert.equal(R.promotionPrete(s), 0, `${quoi} : ses grades l’attendaient déjà`);
+        assert.ok(s.map.ouvert(s.hero.x, s.hero.z), quoi);
+        if (cotes) for (const l of ['mare', 'pierres_sourdes']) { const o = ZONES.foret.lieux.find((x) => x.id === l); assert.ok(o && s.map.ouvert(o.x, o.z), `${quoi} : un endroit connu s’est refermé`); }
+        s = rouvre(s);                                                // et la deuxième fois, elle est comme les autres
+        accomplit(s, id); rends(s, id); monteEnGrade(s);
+        assert.ok(R.prochainPas(s), quoi);
+        for (let garde = 0; !s.quetes.faites.includes('f9'); garde++) {
+          assert.ok(garde < 15, quoi);
+          const suite = histoire.find((q) => R.disponible(s, q));
+          assert.ok(suite && R.prendQuete(s, suite).ok, `${quoi} : bloqué après ${s.quetes.faites}`);
+          accomplit(s, suite); rends(s, suite); monteEnGrade(s); s.sac.length = 0;
+        }
+        assert.ok(R.disponible(s, 'm1'), `${quoi} : la route du marais`);
+      }
+    });
+  });
+
+  test('sauvée dans un coin que la Blême a coupé du camp : elle ne se rouvre jamais sur une île', () => {
+    const coinces = [];
+    AVANT_CAMP.forEach((id, k) => {
+      for (const l of ZONES.foret.lieux) {
+        const d = JSON.parse(R.sauvePartie(partie({ niveau: Math.max(1, k) }), 1));
+        delete d.camp;
+        Object.assign(d.quetes, { faites: AVANT_CAMP.slice(0, k), encours: { [id]: { compte: [] } } });
+        d.decouvertes = [l.id]; d.lieu = { x: l.x, z: l.z + 3, yaw: 0 };
+        const s = R.reprend(JSON.stringify(d), {}), n = navDe(s.map), c = n.pres(s.hero.x, s.hero.z, 2.5);
+        if (!(c >= 0 && n.vers(s.map.refuge.x, s.map.refuge.z, 3)[c] < Infinity)) coinces.push(`${id}, ${l.id}`);
+      }
+    });
+    assert.deepEqual(coinces, [], 'il ne peut plus rentrer au camp');
+  });
+});
+
 describe('dans le désordre', () => {
   const chasses = ORDRE_QUETES.flatMap((id) => QUETES[id].buts.map((b, i) => [id, b, i])).filter(([, b]) => b.type === 'tuer' && b.n === 1);
 
   test('tuer la bête avant la quête : elle revient, même si on l’attend chez elle, et cette fois elle compte', () => {
+    const jamais = [];
     assert.ok(chasses.length >= 10);
     for (const [id, b, i] of chasses) {
-      const s = veille(id), w = enVie(s, b);
+      const s = veille(id);
+      // en forêt, la Blême cache la bête jusqu'à ce qu'on nous l'ait demandée : il faut avoir pris la quête, puis y avoir renoncé
+      if (!enVie(s, b)) { assert.equal(QUETES[id].zone, 'foret'); R.prendQuete(s, id); attend(s, PAS); assert.ok(enVie(s, b), id); R.abandonneQuete(s, id); attend(s, PAS); }
+      const w = enVie(s, b);
+      if (!w) { jamais.push(id); continue; }
       va(s, { x: w.homeX, z: w.homeZ }, 4);
       abat(s, w);
       assert.ok(R.prendQuete(s, id).ok, id);
@@ -193,11 +263,12 @@ describe('dans le désordre', () => {
       if (!R.butsDe(s, id)[i].ferme) { abat(s, enVie(s, b)); assert.equal(s.quetes.encours[id].compte[i], 1, id); }
       accomplit(s, id);
     }
+    assert.deepEqual(jamais, ['g1'], 'le cerf de Colin n’est là que pendant sa quête');
   });
 
   test('tuer le chef pendant que la quête attend autre chose d’abord', () => {
     const s = veille('f12'), b = QUETES.f12.buts[1];
-    R.prendQuete(s, 'f12');
+    R.prendQuete(s, 'f12'); attend(s, PAS);
     abat(s, enVie(s, b));
     assert.deepEqual(s.quetes.encours.f12.compte, [0, 0]);
     accomplit(s, 'f12');
@@ -205,7 +276,7 @@ describe('dans le désordre', () => {
 
   test('rien à ramasser ni à toucher avant qu’on nous l’ait demandé, sauf les pages, qui comptent ensuite', () => {
     for (const zone of ZONES_TOUTES) {
-      const s = partie({ zone, niveau: 15, veilleuses: ZONES_TOUTES });
+      const s = partie({ zone, niveau: 15, veilleuses: ZONES_TOUTES, ouvert: true });
       assert.ok(s.objetsSol.every((o) => o.page));
       assert.equal(s.monde.points.length, 0);
       for (const o of s.objetsSol.slice()) { va(s, o); appuie(s, 'objet', o.uid); }
@@ -240,14 +311,25 @@ describe('dans le désordre', () => {
   test('l’histoire seule, en refusant tout le reste : chacun est là quand il le faut, dans n’importe quel ordre', () => {
     // logique seulement : on rend des quêtes au hasard, et on vérifie que personne ne manque jamais
     const des = R.createRng(12), s = partie({ niveau: 15, veilleuses: ZONES_TOUTES });
-    s.mobs.length = 0;
     for (let tour = 0; tour < 60; tour++) {
       const seule = tour < 3, voulues = seule ? histoire : ORDRE_QUETES.filter((id) => QUETES[id].histoire || des.next() < 0.6);
-      s.quetes.faites = [];
+      s.quetes.faites = []; s.camp.grade = 0;
       for (;;) {
+        while (R.promotionPrete(s)) s.camp.grade++;
         const l = voulues.filter((id) => R.disponible(s, id));
         if (!l.length) break;
-        for (const id of l) for (const p of [QUETES[id].donneur, QUETES[id].rend, ...QUETES[id].buts.map((b) => b.pnj).filter((p) => p && p !== 'vaur')]) assert.ok(R.placePnj(s, p), `${id} : ${p} n’est nulle part après ${s.quetes.faites}`);
+        for (const id of l) {
+          const { donneur, rend, buts } = QUETES[id], la = (p, quand) => assert.ok(R.placePnj(s, p), `${id}, ${quand} : ${p} n’est nulle part après ${s.quetes.faites}`);
+          la(donneur, 'pour la proposer');
+          // chacun à son heure : celui qu'on cherche n'est là qu'une fois la quête prise, et bouge à mesure qu'elle avance
+          buts.forEach((b, i) => {
+            s.quetes.encours[id] = { compte: buts.map((o, k) => (k < i ? o.n || 1 : 0)) };
+            if (b.pnj && b.pnj !== 'vaur') la(b.pnj, `but ${i + 1}`);
+          });
+          s.quetes.encours[id] = { compte: buts.map((b) => b.n || 1) };
+          la(rend, 'pour la rendre');
+          delete s.quetes.encours[id];
+        }
         const suite = R.prochainPas(s);
         assert.ok(suite && Number.isFinite(suite.x), 'plus personne à aller voir');
         s.quetes.faites.push(des.pick(l));
@@ -334,14 +416,14 @@ describe('changer d’avis', () => {
       R.castSpell(s, sA);
       R.update(s, {}, PAS);
       Object.assign(s.hero, { x: 0, z: 0, inCombat: false });
-      s.mobs.length = 0;
+      vide(s);
       assert.ok(R.choisisSpe(s, b).ok, classe);
       const h = s.hero;
       assert.ok(h.sorts.includes(sB) && !h.sorts.includes(sA));
       assert.equal(h.points + R.pointsDepenses(h), 11, 'aucun point perdu');
       attend(s, 4);
       for (const id of h.sorts) {
-        s.mobs.length = 0;
+        vide(s);
         const o = R.poseMob(s, 'cerf', h.x + Math.sin(h.yaw) * 8, h.z + Math.cos(h.yaw) * 8, { niveau: 15 });
         R.selectTarget(s, o.id); R.basculeAttaque(s, true);
         h.cds[id] = 0; h.queued = h.incante = h.blow = h.whirl = h.charge = h.bond = null;
@@ -349,7 +431,7 @@ describe('changer d’avis', () => {
         attend(s, 2.5);
         assert.ok(Number.isFinite(h.hp) && Number.isFinite(h.x), id);
       }
-      s.mobs.length = 0; attend(s, 8);
+      vide(s); attend(s, 8);
       for (const t of Object.values(R.TALENTS)) while (R.prendTalent(s, t.id).ok);
       const t = rouvre(s);
       assert.deepEqual([t.hero.spe, t.hero.talents, t.hero.points], [b, h.talents, h.points]);
@@ -375,7 +457,7 @@ describe('mourir', () => {
   test('en plein duel : rien n’est perdu, le chef rentre chez lui, guéri, et l’on peut y retourner', () => {
     for (const [, m] of chefs) {
       const id = demande[m.espece], s = veille(id);
-      R.prendQuete(s, id);
+      R.prendQuete(s, id); attend(s, PAS);
       const w = enVie(s, m), h = s.hero, compte = JSON.stringify(s.quetes.encours[id].compte);
       va(s, { x: w.x + 4, z: w.z }, 4);
       for (let t = 0; t < 30 && w.mode !== 'chase'; t++) attend(s, 0.5);
@@ -401,7 +483,7 @@ describe('mourir', () => {
 
   test('en même temps que le chef : sa mort compte', () => {
     const s = veille('f8'), h = s.hero;
-    R.prendQuete(s, 'f8');
+    R.prendQuete(s, 'f8'); attend(s, PAS);
     const w = enVie(s, { espece: 'croc_gris' });
     va(s, { x: w.x + 3, z: w.z }, 4);
     w.effets.brule = { parSeconde: 1e7, intervalle: 0.5, nextTick: 0.1, t: 3, k: 1 };
@@ -433,7 +515,7 @@ describe('mourir', () => {
 
 describe('le sac plein', () => {
   /** Le temps qu'il faut au butin d'un monstre pour disparaître, au calme. */
-  const dixMinutes = (s) => { s.mobs.length = 0; for (let t = 0; t < BUTIN.duree + 60; t += 0.5) R.update(s, {}, 0.5); };
+  const dixMinutes = (s) => { vide(s); for (let t = 0; t < BUTIN.duree + 60; t += 0.5) R.update(s, {}, 0.5); };
   const remplit = (s) => { s.sac = Array.from({ length: SAC.places }, () => R.nouvelObjet(s, 'col_cuir', 3)); };
 
   test('une récompense attend à nos pieds : ni le temps, ni un voyage, ni fermer le jeu ne l’emportent', () => {
@@ -483,7 +565,7 @@ describe('le sac plein', () => {
   });
 
   test('un coffre rare aussi ; le butin d’un monstre, lui, finit par disparaître', () => {
-    let s = partie({ niveau: 4 });
+    let s = partie({ niveau: 4, ouvert: true });
     remplit(s);
     const c = s.coffres.find((o) => o.rare);
     va(s, c); appuie(s, 'coffre', c.id);
@@ -530,7 +612,7 @@ describe('aller trop loin, trop tôt', () => {
       assert.equal(R.quetesDuPnj(s, t.id).proposees.length, 2);
       // la porte du retour n'est jamais fermée
       const p = ZONES[zone].passages.find((x) => x.vers === (zone === 'cols' ? 'marais' : 'foret'));
-      s.mobs.length = 0; attend(s, 8);
+      vide(s); attend(s, 8);
       va(s, p, 3); appuie(s, 'passage', p.vers);
       assert.equal(s.zone, p.vers);
     }
@@ -612,6 +694,8 @@ describe('n’importe quoi', () => {
         () => { const t = Object.values(R.TALENTS); R.prendTalent(s, des.pick(t).id); if (des.next() < 0.1) R.rendTalents(s); if (des.next() < 0.2) R.choisisSpe(s, des.pick(R.CLASSES[classe].specialisations)); },
         () => { if (des.next() < 0.5) s = R.reprend(R.sauvePartie(s)); },
         () => { R.retirer(s, des.pick(R.EMPLACEMENTS)); },
+        () => R.promeut(s), () => R.choisitCamp(s, des.pick(['rempart', 'couleur', 'soupe']), des.pick([...R.REMPARTS, ...R.COULEURS]).id),
+        () => { const r = des.pick(ZONES.foret.relais).id, c = R.choixRelais(s, r); if (c?.choix.length) R.agitRelais(s, r, des.pick(c.choix).code); },
       ];
       for (let k = 0; k < 2500; k++) {
         des.pick(actions)();
@@ -620,6 +704,9 @@ describe('n’importe quoi', () => {
         assert.ok([h.x, h.z, h.yaw, h.hp, h.xp].every(Number.isFinite) && h.hp >= 0 && h.hp <= h.maxHp && h.alive === h.hp > 0, `coup ${k}`);
         assert.ok(s.sac.length <= SAC.places && new Set(s.veilleuses).size === s.veilleuses.length);
         for (const x of R.suivi(s)) assert.ok(x.ou && Number.isFinite(x.ou.x) && x.ou.nom, `coup ${k} : ${x.id} sans repère`);
+        const qui = Object.values(s.camp.relais).filter((q) => q !== 'lanterne');
+        assert.ok(Object.keys(s.camp.relais).length <= R.CAMP.lanternes && new Set(qui).size === qui.length, `coup ${k} : ${JSON.stringify(s.camp.relais)}`);
+        assert.equal(new Set(s.pnj.map((p) => p.id)).size, s.pnj.length, `coup ${k} : quelqu’un est à deux endroits`);
         for (const w of s.mobs) assert.ok(Number.isFinite(w.x) && Number.isFinite(w.hp), w.nom);
       }
       // et l'histoire va toujours au bout
@@ -629,7 +716,7 @@ describe('n’importe quoi', () => {
         const id = histoire.find((q) => s.quetes.encours[q] || R.disponible(s, q));
         assert.ok(id, `bloqué après ${s.quetes.faites}`);
         if (!s.quetes.encours[id]) R.prendQuete(s, id);
-        accomplit(s, id); rends(s, id); s.sac.length = 0;
+        accomplit(s, id); rends(s, id); monteEnGrade(s); s.sac.length = 0;
       }
     });
   });

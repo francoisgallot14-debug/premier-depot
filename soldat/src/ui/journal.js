@@ -1,14 +1,21 @@
-// Le journal : les quêtes en cours, celles qui sont faites, et l'histoire telle qu'on l'a vécue.
+// Le journal : les quêtes en cours, celles qui sont faites, l'histoire telle qu'on l'a vécue, et sa place au Guet (guet.js).
 // Tout est lu par les fonctions de core/quetes.js (suivi, butsDe, textesDe, recompenseDe, epingle, carnet).
 import * as icones from './icons.js';
 import { nb, propre, el, bouton, un, auToucher, resteABas } from './menu.js';
+import { pageGuet } from './guet.js';
 
 /** Ce que chaque quête de l'histoire laisse dans le journal, une fois rendue. */
 const RECIT = {
-  f1: 'Tancrède m’a appelé Bertrand, puis il m’a demandé du bois. Toute la patrouille dort. Moi, je suis debout, et je ne sais pas pourquoi.',
-  f2: 'On accuse les loups. Mais leurs yeux sont creux et luisent d’un bleu froid. La Blême les a vidés.',
+  f1: 'Tancrède m’a donné le nom de Bertrand, puis du bois à ramasser. Toute la patrouille dort. Moi, je suis debout, et je ne sais pas pourquoi.',
+  f2: 'On accuse les loups. Mais leurs yeux sont creux et luisent d’un bleu froid. La Blême les a vidés. Leurs peaux tiennent chaud à ceux qui dorment.',
+  f3: 'Perrine a perdu une roue et quarante-deux saucisses. J’en ai rapporté trois. Les renards n’y avaient pas touché. Ce soir, le camp sent la soupe.',
+  g1: 'Colin inspectait un chêne depuis la veille. En bas, un cerf l’attendait. J’ai planté ses pieux autour du camp. C’est penché. Il paraît que c’est parfait.',
   f4: 'La réserve d’huile a été ouverte à la hache. Les loups ne portent pas de bottes. Et seul le Guet savait où elle était.',
+  g2: 'Mahaut était en cage, derrière un cadenas qu’elle avait forgé elle-même. Un très beau cadenas. Maintenant, elle nous fait des louches. On l’entend de partout.',
+  g3: 'Trois recrues s’étaient perdues le premier jour. Odon arrêtait les arbres, Ysolde balayait une cabane vide, le petit Luc comptait les grenouilles. On est neuf autour du feu. J’ai recompté.',
+  g4: 'Colin voulait une tour. Il a le vertige. De là-haut, on voit tout le camp, toute la Blême, et une fumée à l’est qui n’est pas la nôtre.',
   f5: 'Renart Six-Doigts a été payé avec une bourse du Guet. L’homme n’a pas marchandé. Il pleurait.',
+  g5: 'Trois tentes et un feu froid : c’était nous. Il y a un rempart, maintenant, et des portes à fermer le soir. Brune en a fait le tour sur les épaules du petit Luc. Je n’ai rien dit.',
   f8: 'Croc-Gris gardait la tour mieux que nous. Il a mordu celui qui éteignait le feu. Sur l’insigne tordu, deux lettres : A. V. Aubin Vaur, notre capitaine.',
   f9: 'La lanterne d’Adèle a suffi. La Veilleuse de Chênebrume brûle. Tancrède se souvient de mon nom. C’est le sien qu’il cherche.',
   m1: 'Aubin est parti vers le sud avec nos braises dans une marmite. La passeuse l’a vu. Elle ne dira rien : il a payé pour ça.',
@@ -24,7 +31,7 @@ const RECIT = {
   c8: 'J’ai arrêté le capitaine dans la cour du fort. Ses yeux étaient bleus. Il respire encore.',
   c9: 'Aubin a donné sa mémoire au feu, parce qu’il le voulait bien. Il ne connaît plus Lise. Elle lui raconte qui il était, un souvenir par soir.',
 };
-const VUES = [['encours', 'En cours'], ['faites', 'Faites'], ['histoire', 'L’histoire']];
+const VUES = [['encours', 'En cours'], ['faites', 'Faites'], ['histoire', 'L’histoire'], ['guet', 'Le Guet']];
 
 /** Une parole entre guillemets : ceux qu'elle contient passent au deuxième rang, “ainsi”. Un papier du tableau a déjà les siens. */
 const cite = (t) => (/^\s*«/.test(t) ? t : `«${nb}${t.replace(/«\s*/g, '“').replace(/\s*»/g, '”')}${nb}»`);
@@ -128,9 +135,16 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
     e.dataset.vue = vue;
     const { encours, faites, epingles } = etat.quetes, n = { encours: Object.keys(encours).length, faites: faites.length };
     for (const [id, b] of boutons) { b.setAttribute('aria-checked', String(id === vue)); un(b, 'small').textContent = n[id] || ''; }
+    boutons[3][1].classList.toggle('prete', !!R.promotionPrete(etat));       // Brune a un grade à donner : un point sur l'onglet
     liste.replaceChildren(); detail.replaceChildren();
     if (vue === 'histoire') { histoire(); return; }
     const enCours = vue === 'encours', debout = !!e.closest('.debout');
+    if (vue === 'guet') {                                // debout, une seule colonne ; couché, les grades à côté
+      const [ici, grades] = pageGuet(R, etat, () => montre());
+      liste.append(ici); (debout ? liste : detail).append(grades);
+      if (!debout) detail.scrollTop += un(grades, '.actuel').getBoundingClientRect().top - detail.getBoundingClientRect().top - 44;     // couché, on tombe sur le sien
+      return;
+    }
     const rang = (id) => (epingles.includes(id) ? 0 : R.estPrete(etat, id) ? 1 : R.QUETES[id].histoire ? 2 : 3);
     // faites : région par région, la dernière rendue en premier
     const recentes = [...faites].reverse(), regions = [...new Set(recentes.map((id) => R.QUETES[id].zone))];
@@ -176,7 +190,7 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
 
   return {
     id: 'journal', nom: 'Journal', e,
-    /** `quoi` : l'id d'une quête à montrer. */
-    ouvre(state, quoi) { etat = state; if (quoi && state.quetes.encours[quoi]) { vue = 'encours'; choisie = quoi; } montre(quoi); },
+    /** `quoi` : l'id d'une quête à montrer, ou une vue (voir VUES). */
+    ouvre(state, quoi) { etat = state; if (VUES.some(([v]) => v === quoi)) vue = quoi; else if (quoi && state.quetes.encours[quoi]) { vue = 'encours'; choisie = quoi; } montre(quoi); },
   };
 }

@@ -1,7 +1,7 @@
 // Vendre : voir la bourse et le prix dans le sac, parler à Perrine, cocher, être prévenu pour un bel objet, encaisser, recharger la page.
 import assert from 'node:assert/strict';
 import { prixRepas } from '../../src/core/index.js';
-import { partie } from './parties.mjs';
+import { DEBUT, partie } from './parties.mjs';
 
 const BASES = ['gants_cuir', 'casque_cuir', 'bottes_cuir', 'cape_guet', 'epee_guet', 'bouclier_ferre', 'arc_affut', 'robe_encre', 'ceinture_mailles', 'cotte_mailles', 'gants_mailles', 'bottes_affut'];
 
@@ -9,7 +9,7 @@ export default async function vente(o) {
   const { appuie, texte, ev, attends, avance, jusquEcran, capture, dit } = o;
   const sac = Array.from({ length: 16 }, (_, i) => ({ uid: 100 + i, base: BASES[i % BASES.length], score: 20 + i, rarete: ['commun', 'commun', 'soigne'][i % 3] }));
   sac.push({ uid: 200, base: 'epee_guet', score: 120, rarete: 'rare' });               // mieux que la sienne
-  await o.range([partie({ niveau: 8, faites: ['f1'], sac, pieces: 1250 })]);
+  await o.range([partie({ niveau: 8, faites: DEBUT, sac, pieces: 1250 })]);
   await o.ouvre(); await avance(0.3);
   await appuie('.pe-titre .p-gros', 'Jouer'); await jusquEcran('jeu'); await avance(0.4);
   assert.equal(await ev(() => __jeu.cam.vue), 'ciel', 'la vue de départ');

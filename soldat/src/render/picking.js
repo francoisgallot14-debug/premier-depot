@@ -36,8 +36,9 @@ function vise(state, camera, inv, focal, x, z, haut, rayon, hauteur, marge, xPx,
  * @param {number} wPx @param {number} hPx taille du canvas dans la même unité
  * @param {number|string|null} [choisi] déjà choisi : le toucher ne sert à rien, un autre sous le doigt passe avant
  * @param {boolean} [gens] false : seulement les monstres
+ * @param {Map<string, {x: number, z: number}>} [ou] où l'on voit chacun (quelqu'un qui change de place y va à pied) ; sinon, sa place dans la partie
  */
-export function pickQui(state, camera, xPx, yPx, wPx, hPx, choisi = null, gens = true) {
+export function pickQui(state, camera, xPx, yPx, wPx, hPx, choisi = null, gens = true, ou = null) {
   const inv = camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
   // pixels par mètre à 1 m devant la caméra
   const focal = (hPx / 2) * camera.projectionMatrix.elements[5];
@@ -54,7 +55,7 @@ export function pickQui(state, camera, xPx, yPx, wPx, hPx, choisi = null, gens =
     if ((w.mode === 'chase' || w.mode === 'alert') && v.score < menaceScore) { menaceScore = v.score; menace = w.id; }
   }
   if (gens && state.pnj) for (const p of state.pnj) {
-    const v = vise(state, camera, inv, focal, p.x, p.z, 0, 0.42, 1.8, MARGE_GENS, xPx, yPx, wPx, hPx);
+    const l = ou?.get(p.id) || p, v = vise(state, camera, inv, focal, l.x, l.z, 0, 0.42, 1.8, MARGE_GENS, xPx, yPx, wPx, hPx);
     if (v) note(p.id, v);
   }
   const qui = best === choisi && autre != null ? autre : best;

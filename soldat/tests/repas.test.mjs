@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import { createGame, update, mange, empecheRepas, charge, sauve, reprend, sauvePartie, poseMob, castSpell, BESTIAIRE, REPAS, CLASSES } from '../src/core/index.js';
 
 const DT = 1 / 60;
-/** Une partie sans monstre, blessée. */
+/** Une partie sans monstre, blessée. Forêt ouverte : on y mange loin du camp, là où la Blême ferme encore tout au début. */
 function blesse(part = 0.3, opts = {}) {
-  const s = createGame({ seed: 3, ...opts });
+  const s = createGame({ seed: 3, ouvert: true, ...opts });
   s.mobs = []; s.hero.hp = s.hero.maxHp * part;
   return s;
 }

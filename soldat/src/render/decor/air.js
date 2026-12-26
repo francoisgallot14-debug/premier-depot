@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { createRng } from '../../core/rng.js';
 import { shared } from '../materials.js';
-import { AIR } from '../scene.js';
+import { AIR, BLEME, BORD_GLSL } from '../scene.js';
 import { vec3, sin, cos } from './outils.js';
 
 const S3 = 'uAir[0].xyz', uAir = { value: AIR };
@@ -23,15 +23,15 @@ export function creerRais(lieux, map, T) {
   g.setIndex(idx);
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false, toneMapped: false,
-    uniforms: { uTime: shared.uTime, uAir },
-    vertexShader: `attribute vec2 aCoin; attribute vec3 aRai; uniform float uTime; uniform vec4 uAir[16]; varying vec3 vC; varying float vF;
+    uniforms: { uTime: shared.uTime, uAir, ...BLEME },
+    vertexShader: `attribute vec2 aCoin; attribute vec3 aRai; uniform float uTime; uniform vec4 uAir[16]; varying vec3 vC; varying float vF; ${BORD_GLSL}
       void main() {
         vec3 axe = ${S3}, bas = position, vers = cameraPosition - (bas + axe * 4.0);
         vec3 cote = normalize(cross(axe, vers));
         float d = length(vers.xz);
         // plus fort quand on regarde vers le soleil ; effacé tout près et au loin
         float face = 0.45 + 0.55 * max(0.0, dot(normalize(-vers), axe) * 0.5 + 0.5);
-        vF = aRai.z * face * smoothstep(3.5, 9.0, d) * (1.0 - smoothstep(26.0, 40.0, d));
+        vF = aRai.z * face * smoothstep(3.5, 9.0, d) * (1.0 - smoothstep(26.0, 40.0, d)) * horsBleme(bas.xz) * horsBleme(bas.xz + 7.0 * axe.xz);      // pas de soleil à travers la Blême
         vec3 w = bas + axe * (aCoin.y * aRai.x) + cote * aCoin.x * aRai.y * (0.75 + 0.5 * aCoin.y);
         if (vF < 0.01) w = bas;
         vC = vec3(aCoin, bas.x + bas.z);
@@ -74,8 +74,8 @@ export function creerPoussieres(nb, T) {
   g.setAttribute('aV', new THREE.Float32BufferAttribute(v, 2));
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: S.normal ? THREE.NormalBlending : THREE.AdditiveBlending, fog: false, toneMapped: false,
-    uniforms: { uTime: shared.uTime, uHero: shared.uHero, uEye: shared.uEye, uPx: { value: 400 } },
-    vertexShader: `attribute vec2 aV; uniform float uTime, uPx; uniform vec3 uHero, uEye; varying float vA; varying float vL;
+    uniforms: { uTime: shared.uTime, uHero: shared.uHero, uEye: shared.uEye, uPx: { value: 400 }, ...BLEME },
+    vertexShader: `attribute vec2 aV; uniform float uTime, uPx; uniform vec3 uHero, uEye; varying float vA; varying float vL; ${BORD_GLSL}
       void main() {
         vec3 T = ${vec3(S.T)};
         vec2 av = normalize(uHero.xz - uEye.xz + 1e-3);
@@ -87,7 +87,7 @@ export function creerPoussieres(nb, T) {
         vec4 mv = viewMatrix * vec4(w, 1.0);
         float bat = 0.5 + 0.5 * sin(uTime * (1.2 + aV.x * 1.6) + aV.x * 50.0);
         vL = aV.y;
-        vA = (1.0 - smoothstep(0.75, 1.0, bord)) * (${S.a}) * smoothstep(1.5, 4.0, -mv.z) * (1.0 - smoothstep(0.7, 1.0, abs(r.y) / T.y * 2.0));
+        vA = (1.0 - smoothstep(0.75, 1.0, bord)) * (${S.a}) * smoothstep(1.5, 4.0, -mv.z) * (1.0 - smoothstep(0.7, 1.0, abs(r.y) / T.y * 2.0)) * horsBleme(w.xz);
         gl_PointSize = clamp(uPx * mix(${f(S.tailles[0])}, ${f(S.tailles[1])}, aV.y) * (0.6 + 0.8 * aV.x) / -mv.z, 1.5, 40.0);
         gl_Position = projectionMatrix * mv;
       }`,
@@ -117,8 +117,8 @@ export function creerNappes(lieux, errantes, T) {
   g.setAttribute('aA', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aB', new THREE.InstancedBufferAttribute(b, 4)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(c, 3));
   g.instanceCount = n;
   const m = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: false, toneMapped: false, uniforms: { uTime: shared.uTime, uHero: shared.uHero, uEye: shared.uEye, uForce: { value: 1 }, uAir },
-    vertexShader: `attribute vec4 aA, aB; attribute vec3 aC; uniform float uTime, uForce; uniform vec3 uHero, uEye; varying vec2 vP; varying vec4 vC; varying float vT, vSol;
+    transparent: true, depthWrite: false, fog: false, toneMapped: false, uniforms: { uTime: shared.uTime, uHero: shared.uHero, uEye: shared.uEye, uForce: { value: 1 }, uAir, ...BLEME },
+    vertexShader: `attribute vec4 aA, aB; attribute vec3 aC; uniform float uTime, uForce; uniform vec3 uHero, uEye; varying vec2 vP; varying vec4 vC; varying float vT, vSol; ${BORD_GLSL}
       void main() {
         vec3 w = aA.xyz; float t = uTime * 0.12 + aB.w * 40.0, f = aB.z;
         if (aA.w > 0.5) {
@@ -129,7 +129,7 @@ export function creerNappes(lieux, errantes, T) {
         } else w.xz += vec2(sin(t), cos(t * 0.8)) * 0.9;
         vec2 e = position.xy * aB.xy * (1.0 + 0.12 * sin(t * 1.7));
         vec3 cote = normalize(vec3(uEye.z - w.z, 0.0, w.x - uEye.x));
-        float d = distance(w, uEye);
+        float d = distance(w, uEye); f *= horsBleme(w.xz);
         vSol = e.y + (aA.w > 0.5 ? 0.35 + aA.y * 0.5 : aB.y * 0.55);        // hauteur au-dessus du sol : le voile s'efface avant de le couper
         w += cote * e.x + vec3(0.0, e.y, 0.0);
         vP = position.xy; vT = t; vC = vec4(aC, f * uForce * smoothstep(3.0, 9.0, d) * (1.0 - smoothstep(34.0, 58.0, d)));
@@ -150,7 +150,7 @@ export function creerNappes(lieux, errantes, T) {
 
 /** Feuilles qui tombent (losanges tournoyants) et papillons (deux ailes) : un appel de dessin chacun. */
 export function creerVolants(map, T) {
-  const rng = createRng(21), vert = `attribute vec4 aG; attribute vec3 aT; varying vec3 vCol; varying float vLoin; uniform float uTime; uniform vec3 uHero, uEye;`;
+  const rng = createRng(21), vert = `attribute vec4 aG; attribute vec3 aT; varying vec3 vCol; varying float vLoin; uniform float uTime; uniform vec3 uHero, uEye; ${BORD_GLSL}`;
   const frag = `varying vec3 vCol; varying float vLoin;
     void main() { gl_FragColor = vec4(mix(vCol, ${vec3(ecran(T.lumiere.brume))}, vLoin), 1.0); }`;
   const faire = (nom, base, idx, inst, corps) => {
@@ -160,7 +160,7 @@ export function creerVolants(map, T) {
     g.setAttribute('aT', new THREE.InstancedBufferAttribute(new Float32Array(inst.flatMap((q) => q.slice(4))), 3));
     g.instanceCount = inst.length;
     const m = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, fog: false, toneMapped: false, uniforms: { uTime: shared.uTime, uHero: shared.uHero, uEye: shared.uEye },
+      side: THREE.DoubleSide, fog: false, toneMapped: false, uniforms: { uTime: shared.uTime, uHero: shared.uHero, uEye: shared.uEye, ...BLEME },
       vertexShader: `${vert} void main() { vec3 w; ${corps} vLoin = 1.0 - exp(-pow(distance(w, cameraPosition) * 0.028, 2.5)); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }`, fragmentShader: frag,
     });
     const mesh = new THREE.Mesh(g, m);
@@ -174,7 +174,7 @@ export function creerVolants(map, T) {
       vec3 c = uHero + vec3(av.x, 0.0, av.y) * 6.0; float t = uTime + aG.w * 100.0;
       vec3 q = aG.xyz * T + vec3(sin(t * 0.9) * 0.9 + t * 0.12, -t * (0.42 + aG.w * 0.25), cos(t * 0.7) * 0.7);
       vec3 r = mod(q - c + T * 0.5, T) - T * 0.5;
-      float a = t * 1.3, b = sin(t * 1.9) * 0.9; vec3 p = position * (0.8 + aG.w * 0.5) * (1.0 - smoothstep(0.8, 1.0, max(abs(r.x), abs(r.z)) / 12.0)) * smoothstep(2.5, 5.0, distance(c + r, uEye));
+      float a = t * 1.3, b = sin(t * 1.9) * 0.9; vec3 p = position * horsBleme((c + r).xz) * (0.8 + aG.w * 0.5) * (1.0 - smoothstep(0.8, 1.0, max(abs(r.x), abs(r.z)) / 12.0)) * smoothstep(2.5, 5.0, distance(c + r, uEye));
       p = vec3(p.x, p.y * cos(b) - p.z * sin(b), p.y * sin(b) + p.z * cos(b)); p = vec3(p.x * cos(a) + p.z * sin(a), p.y, p.z * cos(a) - p.x * sin(a));
       w = c + r + vec3(0.0, 2.6, 0.0) + p; vCol = aT * (0.75 + 0.35 * abs(cos(b)));`));
   if (!T.volants.includes('papillons')) return out;
@@ -185,7 +185,7 @@ export function creerVolants(map, T) {
       vec3 c = aG.xyz + vec3(sin(t) * 1.7 + sin(t * 2.3) * 0.5, 0.35 * sin(t * 1.7) + 0.12 * sin(t * 6.0), cos(t * 0.8) * 1.6 + cos(t * 2.7) * 0.4);
       float a = atan(cos(t) * 1.7 + cos(t * 2.3) * 1.15, -sin(t * 0.8) * 1.28 - sin(t * 2.7) * 1.08);
       vec3 p = position; float s = abs(p.x); p = vec3(p.x * cos(bat), s * sin(bat), p.z);
-      p *= (1.0 - smoothstep(18.0, 26.0, distance(aG.xyz, cameraPosition))) * smoothstep(2.5, 4.5, distance(c, cameraPosition)) * smoothstep(2.5, 4.5, distance(c, uHero)); // jamais sur le soldat
+      p *= (1.0 - smoothstep(18.0, 26.0, distance(aG.xyz, cameraPosition))) * smoothstep(2.5, 4.5, distance(c, cameraPosition)) * smoothstep(2.5, 4.5, distance(c, uHero)) * horsBleme(c.xz); // jamais sur le soldat
       w = c + vec3(p.x * cos(a) + p.z * sin(a), p.y, p.z * cos(a) - p.x * sin(a)); vCol = aT * (0.72 + 0.28 * smoothstep(0.0, 0.06, s));`));
   return out;
 }

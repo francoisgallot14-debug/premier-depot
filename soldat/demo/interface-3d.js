@@ -10,7 +10,7 @@ import { createFx } from '../src/render/fx.js';
 import { createUi } from '../src/ui/ui.js';
 
 const canvas = document.getElementById('c');
-let state = createGame({ seed: 7, niveau: 12, spe: 'rempart' });
+let state = createGame({ seed: 7, niveau: 12, spe: 'rempart', ouvert: true });
 { const l = state.mobs.filter((m) => m.espece === 'loup'); state.mobs.splice(0, Infinity, ...l); }      // ici, seulement des loups : le bestiaire a sa démonstration
 const ui = createUi(document.getElementById('ui'), { onSpell: (id) => castSpell(state, id), onAttaque: () => basculeAttaque(state) });
 const stage = createStage(canvas, { quality: 'belle', renderer: { preserveDrawingBuffer: true } });
@@ -28,6 +28,8 @@ function creeLoups() {
 }
 creeLoups();
 const move = { x: 0, y: 0 }, look = { x: 0, y: 0 }, ordres = {};
+/** Amène ce loup à d mètres devant le héros : autour du refuge, il n'y en a plus. */
+const devant = (w, d) => { const h = state.hero, x = h.x + Math.sin(h.yaw) * d, z = h.z + Math.cos(h.yaw) * d; Object.assign(w, { x, z, homeX: x, homeZ: z }); };
 function avance(s, rendu = true) {
   for (let t = 0; t < s; t += 1 / 30) {
     const ev = update(state, commandes(move, look, ordres), 1 / 30);
@@ -45,7 +47,7 @@ stage.resize();
 window.__shots = [
   { name: '30-titre', run: async () => { ui.showTitle(); cam.orbit(true); avance(2); await fige(); } },
   { name: '31-depart', run: async () => { cam.orbit(false); cam.snap(state); ui.play(); avance(0.4); await fige(); } },
-  { name: '32-cible-loin', run: async () => { move.y = 1; avance(1.6); move.y = 0; selectTarget(state, state.mobs[0].id); avance(0.6); await fige(); } },
+  { name: '32-cible-loin', run: async () => { move.y = 1; avance(1.6); move.y = 0; devant(state.mobs[0], 12); selectTarget(state, state.mobs[0].id); avance(0.6); await fige(); } },
   { name: '33-combat', run: async () => { ui.pressAttack(); ui.pressSpell('charge'); avance(1.4); ui.pressSpell('bouclier'); avance(0.6); ui.pressSpell('entaille'); avance(1.6); await fige(); } },
   { name: '34-tourbillon', run: async () => { ui.pressSpell('tourbillon'); avance(1.2); await fige(150); } },
   { name: '35-pv-bas', run: async () => { state.hero.hp = 40; avance(0.3); await fige(700); } },

@@ -8,7 +8,7 @@ import { createStage } from '../src/render/scene.js';
 import { createForest } from '../src/render/forest.js';
 import { shared } from '../src/render/materials.js';
 
-const DT = 1 / 60, state = createGame({ seed: 7 }), map = state.map;
+const DT = 1 / 60, state = createGame({ seed: 7, ouvert: true }), map = state.map;
 const stage = createStage(document.getElementById('c'), { quality: 'belle', renderer: { preserveDrawingBuffer: true } });
 const foret = createForest(map, { quality: 'belle' });
 stage.scene.add(foret.group);

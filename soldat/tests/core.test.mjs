@@ -5,6 +5,7 @@ import {
   createGame, createMap, update, selectTarget, basculeAttaque, cycleTarget, faitFace, commandes, castSpell, spellStatus, revive, getTarget, poseMob, creeMobs,
   SOLDAT, SORTS, LOUP, ZONES, CLASSES, collide, steer, createRng, ORDRE_SORTS,
 } from '../src/core/index.js';
+import { pre, vide } from './balance.mjs';
 
 const MAP = createMap(7);
 /** La vie d'un soldat neuf : celle de sa classe, et son petit élan des premiers niveaux. */
@@ -20,9 +21,8 @@ const DT = 1 / 60;
 
 /** Un soldat au milieu d'un pré sans arbre ni refuge, qui connaît déjà ses cinq sorts, et des loups posés à la main. */
 function arena(wolves = [], { passive = true } = {}) {
-  const map = { ...MAP, forNear: () => {}, estRefuge: () => false, profondeur: () => 0 };
-  const s = createGame({ seed: 3, map });
-  s.mobs = []; s.pnj = []; s.prochainMob = 1;
+  const s = createGame({ seed: 3, map: pre(MAP) });
+  vide(s); s.pnj = []; s.prochainMob = 1;
   Object.assign(s.hero, { x: 0, z: 0, yaw: 0, sorts: [...ORDRE_SORTS] });
   for (const l of wolves) {
     const w = poseMob(s, 'loup', l.x, l.z, { camp: 0 });
@@ -50,8 +50,9 @@ describe('forêt', () => {
     assert.notDeepEqual(createMap(8).trees, MAP.trees);
   });
   test('les clairières et les sentiers sont dégagés', () => {
+    const poses = ZONES.foret.arbresPoses;                                  // le chêne où Colin s'est réfugié : posé exprès au milieu des Coupes
     for (const o of [...MAP.trees, ...MAP.stumps]) {
-      assert.ok(MAP.gladeDistance(o.x, o.z) >= 0, 'arbre dans une clairière');
+      if (!poses.some((p) => p.x === o.x && p.z === o.z)) assert.ok(MAP.gladeDistance(o.x, o.z) >= 0, 'arbre dans une clairière');
       assert.ok(MAP.trailDistance(o.x, o.z) >= ZONES.foret.largeurSentier, 'arbre sur un sentier');
     }
   });
@@ -61,8 +62,8 @@ describe('forêt', () => {
       const p = collide(MAP, { x: r.range(-60, 60), z: r.range(-60, 60) }, SOLDAT.rayon);
       assert.ok(Math.hypot(p.x, p.z) <= MAP.radius);
     }
-    const s = createGame({ seed: 7 });
-    s.wolves = [];
+    const s = createGame({ seed: 7, ouvert: true });
+    vide(s);
     const rng = createRng(2);
     let a = 0;
     for (let i = 0; i < 60 * 120; i++) {
@@ -444,11 +445,11 @@ describe('Charge', () => {
     const rng = createRng(11);
     let n = 0, ok = 0;
     while (n < 300) {
-      const s = createGame({ seed: 7, niveau: 3 });
+      const s = createGame({ seed: 7, niveau: 3, ouvert: true });
       const a = rng.range(0, 6.28), r = rng.range(0, 45), b = rng.range(0, 6.28), d = rng.range(6.5, 19);
       const p = collide(s.map, { x: Math.cos(a) * r, z: Math.sin(a) * r }, 0.5);
       const q = collide(s.map, { x: p.x + Math.cos(b) * d, z: p.z + Math.sin(b) * d }, 0.5);
-      s.mobs = [];
+      vide(s);
       const w = poseMob(s, 'loup', q.x, q.z);
       Object.assign(w, { x: q.x, z: q.z, homeX: q.x, homeZ: q.z, modeT: 1e9 });
       Object.assign(s.hero, p);

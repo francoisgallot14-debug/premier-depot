@@ -1,9 +1,9 @@
-// Toute première partie : créer son personnage, la première quête prise, faite et rendue, un combat, le butin porté,
+// Toute première partie : créer son personnage, la première quête prise, faite et rendue, la deuxième qui ouvre le sous-bois, un combat, le butin porté,
 // tous les écrans ouverts et fermés, puis la page rechargée : tout est là.
 import assert from 'node:assert/strict';
 
 export default async function aventure(o, { classe, genre, nom }) {
-  const { appuie, voit, texte, ev, attends, avance, jusque, jusquEcran, capture, dit, devant } = o;
+  const { appuie, voit, texte, ev, attends, avance, jusque, jusquEcran, capture, dit, devant, converse } = o;
   await o.ouvre();
 
   // ───── titre, classe, apparence ─────
@@ -42,6 +42,7 @@ export default async function aventure(o, { classe, genre, nom }) {
   const debut = await ev(() => { const s = __jeu.state; return { classe: s.hero.classe, nom: s.perso.nom, genre: s.perso.genre, zone: s.zone, niveau: s.hero.niveau }; });
   assert.deepEqual(debut, { classe, nom, genre: genre.toLowerCase(), zone: 'foret', niveau: 1 });
   assert.equal(await o.compte('hit'), 0, 'aucun coup parti tout seul');
+  assert.deepEqual(await ev(() => { const s = __jeu.state; return [s.mobs.length, !!s.map.brume, s.camp.ouverts]; }), [0, true, ['clairiere']], 'rien à combattre, et la Blême autour de la clairière');
   await attends(500);
   await capture('depart');
   dit(`création (${classe}, ${genre.toLowerCase()}) : ok`);
@@ -53,15 +54,6 @@ export default async function aventure(o, { classe, genre, nom }) {
   await jusque((s) => { const p = s.pnj.find((q) => q.id === 'tancrede'); return Math.hypot(p.x - s.hero.x, p.z - s.hero.z) < 2.2; }, 3, 'il marche jusqu’à Tancrède');
   await o.leve(1);
   await avance(0.4); await attends(300);
-  /** Écoute jusqu'au bout. choix : les mots des boutons qui comptent, dans l'ordre où on les essaie. */
-  const converse = async (...choix) => {
-    for (let i = 0; i < 14 && await ev(() => __jeu.ui.screen) === 'dialogue'; i++) {
-      const mot = (await Promise.all(choix.map(async (m) => (await voit('.dialogue .papier-btn', m)) && m))).find(Boolean);
-      await appuie('.dialogue .papier-btn', mot || 'Continuer');
-      await attends(260); await avance(0.1);
-    }
-    assert.notEqual(await ev(() => __jeu.ui.screen), 'dialogue', 'la conversation se termine');
-  };
   await appuie('.action', 'Parler');
   await attends(500); await avance(1); await attends(300);
   assert.equal(await ev(() => __jeu.ui.screen), 'dialogue');
@@ -90,6 +82,18 @@ export default async function aventure(o, { classe, genre, nom }) {
   assert.deepEqual([rendue.faites, rendue.xp > 0, rendue.sac], [['f1'], true, 1], 'quête rendue : expérience et objet');
   await converse('Plus tard', 'Au revoir');
   dit('première quête prise, faite, rendue : ok');
+
+  // ───── la deuxième, chez Brune : le sous-bois s'ouvre, et ses loups avec ─────
+  assert.equal(await ev(() => __jeu.state.mobs.length), 0, 'toujours aucun monstre');
+  await o.videVus();
+  await devant(await ev(() => { const p = __jeu.state.pnj.find((q) => q.id === 'brune'); return { x: p.x, z: p.z, yaw: p.yaw }; }), 1.8); await attends(300);
+  await appuie('.action', 'Parler'); await attends(500); await avance(1); await attends(300);
+  await converse('J’accepte');
+  await avance(1);
+  assert.deepEqual(await ev(() => { const s = __jeu.state; return [!!s.quetes.encours.f2, s.camp.ouverts, s.mobs.filter((m) => m.espece === 'loup').length, s.mobs.every((m) => s.map.brume.dist(m.x, m.z) < 0)]; }), [true, ['clairiere', 'sous_bois'], 3, true], 'trois loups, un par peau, dans le coin qui vient de s’ouvrir');
+  assert.equal(await o.compte('territoire'), 1);
+  await avance(2); await attends(400); await capture('sous-bois');
+  dit('deuxième quête, le sous-bois ouvert, trois loups : ok');
 
   // ───── un combat ─────
   await ev(() => {

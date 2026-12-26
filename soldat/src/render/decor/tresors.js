@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { createRng } from '../../core/rng.js';
 import { shared } from '../materials.js';
-import { Pate, teinte, sin, cos, PI, min, hypot, doux, mel, fois } from './outils.js';
+import { Pate, teinte, sin, cos, PI, min, max, hypot, doux, mel, fois } from './outils.js';
 import { plan, bloc, rondin, disque, tour, surface, caillou } from './menuiserie.js';
 import { petiteLanterne, embleme } from './accessoires.js';
 import { OMBRE_SIMPLE } from './ombres.js';
@@ -40,6 +40,26 @@ const PARCHEMIN = teinte(0xf0dfb4), ENCRE = teinte(0x6a4a38);
 /** Les objets à ramasser. flotte : hauteur (m) à laquelle ils planent en tournant doucement ; sinon ils sont posés. */
 const OBJETS = {
   buche: { fab(m, C) { for (const [x, y, z, a] of [[0, 0.09, 0.1, 0.1], [0, 0.09, -0.1, -0.06], [0.02, 0.25, 0.0, 0.25]]) rondin(m, [-0.36 * cos(a) + x, y, -0.36 * sin(a) + z], [0.36 * cos(a) + x, y, 0.36 * sin(a) + z], 0.095, C.ecorce, { cotes: 8, bouts: C.bois }); } },
+  // une peau de loup roulée, la tête et la queue qui dépassent
+  peau: { fab(m, C) {
+    const dos = teinte(0x4d4b4d), poil = teinte(0x959290), clair = teinte(0xd6d0c6), noir = [0.012, 0.010, 0.012];
+    m.tube([[-0.33, 0.13, 0, 0.10], [-0.29, 0.135, 0, 0.135], [0, 0.14, 0, 0.14], [0.29, 0.135, 0, 0.135], [0.33, 0.13, 0, 0.10]], 10, { couleur: (t, an, y) => (t < 0.05 || t > 0.95 ? clair : mel(poil, dos, doux(0.14, 0.24, y))), relief: (t, an) => 1 + 0.05 * sin(an * 5 + t * 9), nature: 4 });
+    for (const g of [1, -1]) { disque(m, [g * 0.332, 0.13, 0], [g, 0, 0], 0.1, 9, clair); disque(m, [g * 0.336, 0.13, 0], [g, 0, 0], 0.055, 8, fois(poil, 0.6)); m.tube([[g * 0.15, 0.02, 0.12, 0.012], [g * 0.15, 0.20, 0.13, 0.014], [g * 0.15, 0.288, 0, 0.014], [g * 0.15, 0.20, -0.13, 0.014], [g * 0.15, 0.02, -0.12, 0.012]], 4, { couleur: () => C.toile, nature: 4 }); }
+    m.masse({ c: [0.02, 0.09, 0.19], r: [0.085, 0.07, 0.12], detail: 1, bosses: 2, relief: 0.05, graine: 8, couleur: (x, y, z, nx, ny) => mel(poil, dos, max(0, ny)), nature: 4, sway: 0 });
+    bloc(m, [0.02, 0.065, 0.30], [0.075, 0.06, 0.12], clair, { b: 0.012, nature: 4 }); bloc(m, [0.02, 0.09, 0.365], [0.036, 0.03, 0.03], noir, { b: 0, nature: 6 }); for (const g of [1, -1]) tour(m, 0.02 + g * 0.06, 0.15, [[0.036, 0.12, poil], [0.026, 0.17, dos], [0, 0.225, dos]], 5);
+    m.tube([[-0.14, 0.12, -0.12, 0.05], [-0.18, 0.06, -0.24, 0.06], [-0.26, 0.05, -0.36, 0.045], [-0.32, 0.04, -0.42, 0.008]], 6, { couleur: (t) => mel(poil, dos, 0.3 + 0.7 * t), nature: 4 });
+  } },
+  // deux pieux taillés, l'un sur l'autre
+  pieu: { fab(m, C) { for (const [x, y, z, a, k] of [[0, 0.085, 0.09, 0.12, 1], [0.03, 0.09, -0.12, -0.10, 0], [-0.02, 0.24, 0, 0.35, 1]]) { const c = cos(a), s = sin(a), g = k ? 1 : -1, q = (t) => [x + g * c * t, y, z + g * s * t]; rondin(m, q(-0.62), q(0.42), 0.085, (t, an) => fois(mel(C.ecorceClaire, C.planche, 0.5), 0.9 + 0.2 * sin(an * 3)), { cotes: 7, bouts: C.bois }); rondin(m, q(0.42), q(0.74), 0.086, C.bois, { cotes: 7, r2: 0.004 }); } } },
+  // deux poutres équarries, un tenon au bout
+  madrier: { fab(m, C) { for (const [y, z, a, l] of [[0.09, 0.0, 0.06, 1.5], [0.255, 0.02, 0.42, 1.3]]) { const r = [0, -a, 0], c = cos(a), s = sin(a); bloc(m, [0, y, z], [l, 0.16, 0.2], mel(C.planche, C.bois, y > 0.2 ? 0.45 : 0.1), { b: 0.02, r }); for (const g of [1, -1]) bloc(m, [g * c * (l / 2 + 0.05), y, z + g * s * (l / 2 + 0.05)], [0.12, 0.09, 0.11], C.bois, { b: 0, r }); for (const g of [0.3, -0.34]) bloc(m, [c * g * l, y, z + s * g * l], [0.06, 0.175, 0.215], C.fer, { b: 0, nature: 4, r }); } } },
+  // des ferrures : une penture en forme de flamme, un anneau, des clous
+  ferrure: { fab(m, C) {
+    const f = teinte(0x8d97a3), somb = teinte(0x4b535d), t = 0.2;
+    rondin(m, [-0.42, 0.07, 0.17], [0.42, 0.07, 0.17], 0.07, C.plancheSombre, { cotes: 6, bouts: C.bois });
+    for (const g of [1, -1]) { const q = (u, v) => [g * u, 0.05 + t * (0.55 - v) * 0.9 + 0.03, v]; bloc(m, q(0.17, 0.0), [0.10, 0.03, 0.62], g > 0 ? f : somb, { b: 0.008, nature: 4, r: [0.18, g * 0.16, 0] }); for (const e of [1, -1]) bloc(m, q(0.17 + e * 0.07 - 0.03, -0.24), [0.06, 0.028, 0.2], g > 0 ? f : somb, { b: 0, nature: 4, r: [0.18, e * 0.7, 0] }); for (const v of [-0.12, 0.05, 0.2]) caillou(m, [q(0.17, v)[0], q(0.17, v)[1] + 0.025, v], [0.024, 0.02, 0.024], C.lueur, createRng(4), { detail: 0, nature: 4 }); }
+    m.tube(Array.from({ length: 11 }, (_, k) => { const a = k * PI / 5; return [0.02 + 0.13 * cos(a), 0.17 + 0.02 * sin(a), 0.24 + 0.13 * sin(a), 0.024]; }), 5, { couleur: (u, an) => fois(f, 0.85 + 0.3 * max(0, sin(an))), nature: 4 });
+  } },
   page: { flotte: 0.42, fab(m) {
     const f = (u, v) => { const x = (u - 0.5) * 0.34, y = (v - 0.5) * 0.44; return [x, y, 0.05 * sin(u * PI) + 0.035 * sin(v * 5)]; };
     for (const g of [0, 1]) surface(m, 5, 6, (u, v) => f(g ? 1 - u : u, v), (u, v) => fois(PARCHEMIN, 0.9 + 0.15 * sin(u * 5 + v * 3)), { nature: 4 });     // recto, verso
@@ -63,7 +83,7 @@ const OBJETS = {
   bourse: { flotte: 0.12, fab(m, C) { m.masse({ c: [0, 0.17, 0], r: [0.2, 0.18, 0.18], detail: 1, bosses: 5, relief: 0.12, graine: 6, couleur: (x, y, z, nx, ny) => mel(teinte(0x7a4a2e), teinte(0xb97f4c), 0.5 + 0.5 * ny), nature: 4, sway: 0 }); tour(m, 0, 0, [[0.07, 0.31, C.lueur], [0.075, 0.345, C.lueur], [0.11, 0.42, teinte(0xb97f4c)], [0.03, 0.40, teinte(0x4a2c1c)]], 9); } },
 };
 /** Quel dessin pour quel nom d'objet : le premier morceau de nom reconnu l'emporte. */
-const DESSINS = [['buche', 'buche'], ['page', 'page'], ['lettre', 'page'], ['parchemin', 'page'], ['lanterne', 'lanterne'], ['clochette', 'clochette'], ['meule', 'meule'], ['brais', 'braise'], ['huile', 'jarre'], ['jarre', 'jarre'], ['suif', 'jarre'], ['herbe', 'herbe'], ['fleur', 'herbe'], ['champignon', 'herbe']];
+const DESSINS = [['buche', 'buche'], ['chapeau', 'bourse'], ['peau', 'peau'], ['pieu', 'pieu'], ['madrier', 'madrier'], ['ferrure', 'ferrure'], ['page', 'page'], ['lettre', 'page'], ['parchemin', 'page'], ['lanterne', 'lanterne'], ['clochette', 'clochette'], ['meule', 'meule'], ['brais', 'braise'], ['huile', 'jarre'], ['jarre', 'jarre'], ['suif', 'jarre'], ['herbe', 'herbe'], ['fleur', 'herbe'], ['champignon', 'herbe']];
 export const dessinDe = (objet) => DESSINS.find(([n]) => String(objet).includes(n))?.[1] || 'bourse';
 
 const contient = (l, cle, v) => { for (let i = 0; i < l.length; i++) if (l[i][cle] === v) return true; return false; };

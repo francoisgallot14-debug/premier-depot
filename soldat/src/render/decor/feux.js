@@ -1,7 +1,7 @@
 // Tout ce qui éclaire : flammes, halos, et la lumière chaude posée sur ce qui entoure les trois feux les plus proches.
 import * as THREE from 'three';
 import { shared } from '../materials.js';
-import { AIR, NB_FEUX, poserFeu } from '../scene.js';
+import { AIR, BLEME, BORD_GLSL, NB_FEUX, poserFeu } from '../scene.js';
 import { sin, exp, min } from './outils.js';
 
 /**
@@ -14,6 +14,12 @@ export const GENRES = {
   fenetre: { halo: 1.7, c: [1.0, 0.60, 0.26], rayon: 5, force: 0.6, vacille: 0.03 },
   veilleur: { flamme: [0.34, 0.46], halo: 1.5, c: [1.0, 0.62, 0.26], rayon: 5, force: 0.6, vacille: 0.12, h: 0.12 },
   glace: { halo: 2.6, c: [0.42, 0.74, 1.0], rayon: 4.5, force: 0.42, vacille: 0.02 },
+  forge: { flamme: [0.7, 0.62], halo: 3.0, c: [1.0, 0.42, 0.12], rayon: 6.5, force: 0.8, vacille: 0.14, h: 0.2, eclat: 0.8 },
+  guet: { flamme: [0.9, 1.15], halo: 4.4, c: [1.0, 0.56, 0.20], rayon: 11, force: 0.7, vacille: 0.14, h: 0.4, eclat: 0.85 },        // en haut de la tour : on la voit de loin
+  relais: { halo: 3.8, c: [1.0, 0.64, 0.26], rayon: 7.5, force: 0.85, vacille: 0.05, eclat: 1.1 },
+  flaque: { halo: 5.5, c: [1.0, 0.60, 0.24], rayon: 1, force: 0, vacille: 0.05, eclat: 0.38 },                                     // la lueur qu'une lanterne de relais laisse par terre
+  chandelle: { halo: 1.5, c: [1.0, 0.62, 0.24], rayon: 3.6, force: 0.4, vacille: 0.10, eclat: 0.55 },
+  bouteilles: { halo: 1.9, c: [0.50, 0.82, 1.0], rayon: 3.5, force: 0.4, vacille: 0.03, eclat: 0.7 },
   spores: { halo: 3.4, c: [0.32, 0.95, 0.80], rayon: 5.5, force: 0.55, vacille: 0.04 },
   coffre: { halo: 1.8, c: [1.0, 0.78, 0.34], rayon: 2.8, force: 0.3, vacille: 0.06, eclat: 0.55 },
   coffre_rare: { halo: 2.6, c: [0.62, 0.70, 1.0], rayon: 4, force: 0.6, vacille: 0.05, pres: 15, eclat: 0.8 },   // on ne la voit qu'à moins de 15 m
@@ -23,13 +29,13 @@ export const GENRES = {
 };
 
 /** Images tournées vers la caméra, une seule fois dessinées. `extra` : colonnes de plus pour chaque image. */
-function panneaux(nom, cap, attrs, vertexShader, fragmentShader, options) {
+export function panneaux(nom, cap, attrs, vertexShader, fragmentShader, options) {
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
   const a = {};
   for (const [n, k] of Object.entries(attrs)) { a[n] = new THREE.InstancedBufferAttribute(new Float32Array(cap * k), k).setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a[n]); }
   g.instanceCount = 0;
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false, uniforms: { uTime: shared.uTime, uEye: shared.uEye, uHero: shared.uHero, uAir: { value: AIR } }, vertexShader, fragmentShader, ...options });
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false, uniforms: { uTime: shared.uTime, uEye: shared.uEye, uHero: shared.uHero, uAir: { value: AIR }, ...BLEME }, vertexShader: `${BORD_GLSL}${vertexShader}`, fragmentShader, ...options });
   const mesh = new THREE.Mesh(g, m);
   mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.name = nom;
   return { mesh, a, g };
@@ -42,7 +48,7 @@ export function creerFeux(cap) {
       vec3 w = aP.xyz; vec3 c = normalize(vec3(uEye.z - w.z, 0.0, w.x - uEye.x));
       w += c * position.x * aT.x * 0.5 * (0.55 + 0.45 * aT.z) + vec3(0.0, position.y * aT.y * aT.z, 0.0);
       vP = position.xy; vT = uTime * (1.15 - 0.05 * min(aT.y, 8.0)) + aP.w * 31.0; vK = aT.z;
-      gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); if (aT.z < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); if (aT.z < 0.01 || horsBleme(aP.xz) < 0.4) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     }`, `varying vec2 vP; varying float vT, vK;
     // une langue de feu : 1 au cœur, 0 au bord
     float langue(vec2 p, float cx, float l, float h, float v) {
@@ -72,7 +78,7 @@ export function creerFeux(cap) {
       w += (c * e.x + h * e.y) * aP.w * 0.5 + v * min(aP.w * 0.25, d * 0.4);       // un peu devant l'objet, pour ne pas être coupé
       float t = 1.0 + aB.y * (sin(uTime * 9.0 + aP.x) + 0.6 * sin(uTime * 15.7 + aP.z * 2.0));
       float pres = aB.x > 0.0 ? smoothstep(aB.x, aB.x * 0.6, distance(aP.xz, uHero.xz)) : 1.0;
-      vC = aC.rgb * aC.a * t * pres * smoothstep(1.5, 6.5, d) * mix(1.0, 1.0 - smoothstep(38.0, 72.0, d), step(aP.w, 20.0));
+      vC = aC.rgb * aC.a * t * pres * horsBleme(aP.xz) * smoothstep(1.5, 6.5, d) * mix(1.0, 1.0 - smoothstep(38.0, 72.0, d), step(aP.w, 20.0));
       gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); if (aC.a < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     }`, `varying vec2 vP; varying vec3 vC;
     void main() { float d = length(vP), k = max(0.0, 1.0 - d); gl_FragColor = vec4(vC * (k * k * 0.55 + 0.45 * exp(-d * d * 26.0) * step(d, 1.0)), 1.0); }`, { blending: THREE.AdditiveBlending });
@@ -101,7 +107,9 @@ export function creerFeux(cap) {
     ajouter(genre, x, y, z, taille = 1, force = 1) { const o = { genre, x, y, z, taille, force, k: force }; if (liste.length < cap) liste.push(o); sale = true; return o; },
     /** Allume (1) ou éteint (0) une lumière ; sans `anime`, d'un coup. */
     regler(o, force, anime = true) { o.force = force; if (!anime) { o.k = force; sale = true; } },
-    retirer(o) { const i = liste.indexOf(o); if (i < 0) return; liste.splice(i, 1); for (const s of slots) { s.i = -1; s.k = 0; } sale = true; },
+    /** Un feu plus petit ou plus grand. */
+    tailler(o, taille) { o.taille = taille; sale = true; },
+    retirer(o) { const i = liste.indexOf(o); if (i < 0) return; liste.splice(i, 1); for (const s of slots) if (s.i === i) { s.i = -1; s.k = 0; } else if (s.i > i) s.i--; sale = true; },      // les autres gardent leur lumière, sans clignoter
     update(dt, hx, hz) {
       for (let i = 0; i < liste.length; i++) {
         const o = liste[i];
@@ -114,7 +122,7 @@ export function creerFeux(cap) {
       voulu.fill(-1); score.fill(1e9);
       for (let i = 0; i < liste.length; i++) {
         const o = liste[i], G = GENRES[o.genre];
-        if (o.k < 0.05) continue;
+        if (o.k < 0.05 || !G.force) continue;
         const s = Math.sqrt((o.x - hx) * (o.x - hx) + (o.z - hz) * (o.z - hz)) / (G.rayon + 5) / G.force;
         if (s > 6) continue;
         let q = NB_FEUX - 1;

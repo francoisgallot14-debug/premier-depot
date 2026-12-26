@@ -13,6 +13,9 @@ export const shared = {
   uWind: { value: 1 },
 };
 
+/** Personnages et bêtes : la Blême ne les teinte jamais, même au ras du bord (voir BLEME_GLSL dans scene.js). */
+const HORS_BLEME = '#define HORS_BLEME\n#include <common>';
+
 let ramp = null;
 /** Dégradé d'ombre en paliers doux (ombre franche, puis transition courte). */
 export function toonRamp() {
@@ -39,7 +42,7 @@ export function characterMaterial({ rim = 0.35, rimColor = 0xffe2b0, flashColor 
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>
+      .replace('#include <common>', `${HORS_BLEME}
         uniform float uRim, uFlash, uDissolve; uniform vec3 uRimColor, uFlashColor;`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         ${DITHER}
@@ -90,7 +93,7 @@ export function outlineMaterial({ color = 0x1c1a22, width = 0.02 } = {}) {
         vec4 recul = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - 0.25 * loin, 1.0);   // et passe derrière le corps
         gl_Position.z = recul.z / recul.w * gl_Position.w;`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uDissolve;')
+      .replace('#include <common>', `${HORS_BLEME}\nuniform float uDissolve;`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         ${DITHER}
         if (uDissolve > dither4(gl_FragCoord.xy)) discard;`);

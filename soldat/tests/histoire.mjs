@@ -34,7 +34,7 @@ export function creeNav(map, marge = 0.52) {
   const num = (x, z) => Math.max(0, Math.min(N - 1, Math.round((z + DEMI) / PAS))) * N + Math.max(0, Math.min(N - 1, Math.round((x + DEMI) / PAS)));
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = monde(i), z = monde(j);
-    if (Math.hypot(x, z) > map.radius - 0.5) continue;
+    if (Math.hypot(x, z) > map.radius - 0.5 || (map.brume && map.brume.dist(x, z) > -0.45)) continue;
     let ok = true, serre = 0;
     map.forNear(x, z, 2.2, (o) => { const d = Math.hypot(o.x - x, o.z - z) - o.r; if (d < marge) ok = false; else if (d < 1) serre = 0.5; });
     libre[j * N + i] = ok ? 1 : 0;
@@ -72,8 +72,9 @@ export function creeNav(map, marge = 0.52) {
   };
   return { libre, vers, pres, num, x: (c) => monde(c % N), z: (c) => monde((c / N) | 0) };
 }
-const navs = new Map();
-export const navDe = (map) => { if (!navs.has(map)) navs.set(map, creeNav(map)); return navs.get(map); };
+const navs = new WeakMap();
+/** Les chemins d'une carte. Elle change avec l'histoire (la Blême recule, le camp se construit) : on refait alors ses chemins. */
+export const navDe = (map) => { let n = navs.get(map); if (!n || n.version !== map.version) navs.set(map, n = { version: map.version, nav: creeNav(map) }); return n.nav; };
 
 // ───────────────────────── Le robot ─────────────────────────
 
@@ -115,7 +116,7 @@ export function programme(annexes = 'toutes') {
 }
 
 export function creeJoueur(s, { bavard = false, spe, annexes, presse = false, joueur = 'habitue', ancienne = false, sansMarchand = false } = {}) {
-  const robot = { t: 0, lecture: 0, morts: 0, vivres: {}, niveaux: { [s.hero.niveau]: 0 }, quetes: {}, auNiveau: {}, xp: {}, tues: {}, coffres: 0, refaits: 0, journal: [] };
+  const robot = { t: 0, lecture: 0, morts: 0, vivres: {}, niveaux: { [s.hero.niveau]: 0 }, quetes: {}, grades: {}, auNiveau: {}, xp: {}, tues: {}, coffres: 0, refaits: 0, journal: [] };
   const input = { avance: 0, cote: 0, tourne: 0 };
   let champ = null, cle = '', bloque = 0, bx = 0, bz = 0, detour = 0;
   let coince = 0, butte = 0, ox = 0, oz = 0, prudent = 0;
@@ -157,11 +158,11 @@ export function creeJoueur(s, { bavard = false, spe, annexes, presse = false, jo
     if (!s.quetes.faites.includes(DERNIERE[s.zone])) { v.restantes = s.pieces; v.repas = s.repas; }      // ce qui reste quand l'histoire de la zone est finie
     const faim = h.alive && h.hp < h.maxHp * seuil && s.repas === 0 && !h.repas;
     if (!faim || ancienne) { sec = -1; return; }
-    if (sec < 0) { if (h.inCombat) return; sec = 0; v.secs++; if (bourse() < R.prixRepas(s.zone)) v.pauvre++; }
+    if (sec < 0) { if (h.inCombat) return; sec = 0; v.secs++; if (bourse() < R.prixRepas(s.zone, s)) v.pauvre++; }
     sec += dt; v.secT += dt; v.secMax = Math.max(v.secMax, sec);
   }
   /** Ce qu'il peut dépenser : ses pièces, et ce que vaut le contenu de son sac (rien n'y est mieux que ce qu'il porte : voir habille). */
-  const bourse = () => s.pieces + s.sac.reduce((t, o) => t + R.prixDe(o), 0);
+  const bourse = () => s.pieces + s.sac.reduce((t, o) => t + R.prixDe(o, s), 0);
 
   function grandit() {
     const h = s.hero, spes = CLASSES[h.classe].specialisations;
@@ -229,7 +230,7 @@ export function creeJoueur(s, { bavard = false, spe, annexes, presse = false, jo
   function va(x, z, assez = 1.4) {
     const h = s.hero, nav = navDe(s.map);
     if (Math.hypot(x - h.x, z - h.z) < assez) { input.avance = input.cote = input.tourne = 0; return true; }
-    const c = `${s.zone}:${Math.round(x)}:${Math.round(z)}`;
+    const c = `${s.zone}:${s.map.version}:${Math.round(x)}:${Math.round(z)}`;
     if (c !== cle) { cle = c; champ = nav.vers(x, z, 5); bloque = 0; }
     if (sortie) {
       const e = tourneVers(sortie.x, sortie.z);
@@ -274,7 +275,7 @@ export function creeJoueur(s, { bavard = false, spe, annexes, presse = false, jo
     if (h.inCombat || courses) return false;
     // plus rien à manger : le feu s'il brûle déjà, sinon le marchand s'il a de quoi payer deux repas ; sinon il continue, et fait attention
     if (s.veilleuses.includes(s.zone) && !s.monde.feu) return auFeu();
-    return !sansMarchand && bourse() >= 2 * R.prixRepas(s.zone) && marchand();
+    return !sansMarchand && !!R.marchandDe(s.zone, s) && bourse() >= 2 * R.prixRepas(s.zone, s) && marchand();
   }
   /** Le feu d'une Veilleuse rallumée soigne gratuitement. */
   function auFeu() {
@@ -296,15 +297,15 @@ export function creeJoueur(s, { bavard = false, spe, annexes, presse = false, jo
     habille();
     passage = robot.t; compte().visites++; robot.lecture += HUMAIN.marche;
     if (s.sac.length && !R.vendre(s, qui, s.sac.map((o) => o.uid)).ok) throw new Error(`${qui} refuse d'acheter`);
-    const n = Math.min(FAIM.stock - s.repas, Math.floor(s.pieces / R.prixRepas(s.zone)));
+    const n = Math.min(FAIM.stock - s.repas, Math.floor(s.pieces / R.prixRepas(s.zone, s)));
     if (n > 0 && !R.acheteRepas(s, qui, n).ok) throw new Error(`${qui} refuse de vendre`);
     pas();
     return true;
   }
   /** Au refuge pour une quête : il en profite, si le sac est lourd ou s'il n'a presque plus rien à manger. */
   function auMarche() {
-    if (ancienne || sansMarchand || s.hero.inCombat || robot.t - passage < 60 || !s.map.estRefuge(s.hero.x, s.hero.z)) return;
-    if (s.sac.length >= FAIM.sac || (s.repas <= FAIM.stock / 2 && bourse() >= 2 * R.prixRepas(s.zone))) marchand();
+    if (ancienne || sansMarchand || !R.marchandDe(s.zone, s) || s.hero.inCombat || robot.t - passage < 60 || !s.map.estRefuge(s.hero.x, s.hero.z)) return;
+    if (s.sac.length >= FAIM.sac || (s.repas <= FAIM.stock / 2 && bourse() >= 2 * R.prixRepas(s.zone, s))) marchand();
   }
 
   /** Une seconde de vie : se défendre, se soigner, ou avancer vers le but. But : { x, z, assez, chef, butin }. Renvoie 'la' quand on y est. */
@@ -318,7 +319,7 @@ export function creeJoueur(s, { bavard = false, spe, annexes, presse = false, jo
       const avant = robot.t;
       if (!but.butin && seSoigne(but)) { fin += robot.t - avant; continue; }       // le temps d'un repas ou d'un détour ne compte pas
       const la = va(but.x, but.z, but.assez);
-      if (la === null) return 'bloque';
+      if (la === null) { arrete(); for (let k = 0; k < 15; k++) pas(); return 'bloque'; }       // téléporté derrière une falaise : le jeu l'en ramène, encore faut-il lui en laisser le temps
       pas();
       if (la) return 'la';
     }
@@ -332,11 +333,13 @@ export function creeJoueur(s, { bavard = false, spe, annexes, presse = false, jo
     if (vers({ x: p.x, z: p.z, assez: 1.9 }) !== 'la') return false;
     M.dialogue(s, pnj);
     let fait = false;
+    const promotion = () => { const d = pnj === 'brune' && R.promotionPrete(s) && M.dialogue(s, pnj).promotion; if (!d) return; robot.lecture += lit(d.dit, d.charge, d.avantage); fait = R.promeut(s).ok || fait; robot.grades[d.rang] = horloge(); dit('── grade', d.nom); };
     for (const id of Q.quetesDuPnj(s, pnj).pretes) {
       const c = Q.recompenseDe(s, id).choix, rang = c.map((o) => R.comparer(s, o.uid) ?? o.score - (s.equipement[R.baseDe(o).emplacement]?.score || 0));
       robot.lecture += HUMAIN.quete + lit(Q.textesDe(s, id, 'rendu'));
       fait = Q.rendQuete(s, id, rang.indexOf(Math.max(...rang))).ok || fait;
     }
+    promotion();
     for (const id of Q.quetesDuPnj(s, pnj).proposees) {
       if (Q.QUETES[id].contrat ? !robot.contrats : !aSaPortee(id) || !voulues.includes(id)) continue;
       robot.lecture += HUMAIN.quete + lit(Q.textesDe(s, id, 'propose'));
@@ -458,6 +461,7 @@ export function creeJoueur(s, { bavard = false, spe, annexes, presse = false, jo
       const cours = Object.keys(s.quetes.encours), iciDabord = (a, b) => (zoneDe(b) === s.zone) - (zoneDe(a) === s.zone);
       const pretes = cours.filter((id) => Q.estPrete(s, id) && zoneDe(id) === s.zone);
       if (pretes.length) { avance(pretes[0]); continue; }
+      if (R.promotionPrete(s) && Q.placePnj(s, 'brune').zone === s.zone) { parle('brune'); continue; }
       // d'abord prendre ce qu'on propose ici et qui est à notre portée
       const offre = (id) => Q.disponible(s, id) && aSaPortee(id), ouest = (id) => Q.placePnj(s, Q.QUETES[id].donneur)?.zone;
       const prend = reste.find((id) => offre(id) && ouest(id) === s.zone);

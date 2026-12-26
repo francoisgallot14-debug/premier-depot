@@ -34,7 +34,7 @@ export function matiereDecor(detail, { wind = 0, fade = true, neige = 0, pose = 
           vColor *= mix(instanceColor, vec3(1.0), 0.8 * step(0.5, aUvk.z));
         #endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\n${voile < 1 ? `#define PEU_DE_BRUME ${voile.toFixed(3)}\n` : ''}uniform sampler2D uDetail; varying vec3 vUvk; varying float vCache; varying vec2 vCime;`)
+      .replace('#include <common>', `#include <common>\n${voile < 1 ? `#define PEU_DE_BRUME ${voile.toFixed(3)}\n` : ''}${fade ? '#define TRONC_BLEME vCime   // voir BLEME_GLSL dans scene.js\n' : ''}uniform sampler2D uDetail; varying vec3 vUvk; varying float vCache; varying vec2 vCime;`)
       .replace('#include <map_fragment>', `
         ${creux ? 'if (!gl_FrontFacing && (abs(vUvk.z - 3.0) < 0.5 || vUvk.z > 4.5)) discard;   // la pierre, le mortier, les fenêtres' : ''}
         ${fade ? `if (vUvk.z < 0.5) {   // le feuillage tout près de l'œil s'efface largement

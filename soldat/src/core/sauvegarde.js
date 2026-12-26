@@ -12,7 +12,7 @@ import { XP_NIVEAUX } from './niveaux.js';
 import { ZONES } from './zones.js';
 import { exporteMonde, lieuSur } from './monde.js';
 import { SOLDAT } from './data.js';
-import { collide } from './map.js';
+import { collide, degage } from './map.js';
 import { createGame } from './game.js';
 
 /** À augmenter seulement si la forme du texte change. Version 1 : un soldat sans niveau, dans la forêt. */
@@ -24,7 +24,7 @@ const partDeVie = (h) => (h.alive && h.maxHp ? Math.round(Math.min(1, h.hp / h.m
 /** Partie → texte à garder. */
 export function sauve(state) {
   const { perso, equipement, sac, pieces, repas, prochainUid, zone, hero, gestes } = state, { classe, spe, niveau, xp, talents } = hero;
-  // exporteMonde : quetes, coffres, caches, decouvertes, veilleuses, butins (voir monde.js)
+  // exporteMonde : quetes, coffres, caches, decouvertes, veilleuses, butins, camp (voir monde.js)
   return JSON.stringify({ jeu: 'petit-soldat', version: VERSION_SAUVEGARDE, perso, classe, spe, niveau, xp, talents, zone, equipement, sac, pieces, repas, vie: partDeVie(hero), prochainUid, gestes, ...exporteMonde(state) });
 }
 
@@ -42,7 +42,7 @@ export function charge(texte) {
   const v1 = lu.version === 1, classe = v1 ? 'soldat' : classeValide(lu.classe);
   const niveau = !v1 && Number.isFinite(lu.niveau) ? Math.max(1, Math.min(PROGRESSION.niveauMax, Math.floor(lu.niveau))) : 1;
   const spe = niveau >= PROGRESSION.niveauSpe ? speValide(lu.spe, classe) : null;
-  const { quetes, coffres, caches, decouvertes, veilleuses, butins } = v1 ? {} : lu;   // vérifiés par initMonde, qui sait ce qui existe
+  const { quetes, coffres, caches, decouvertes, veilleuses, butins, camp } = v1 ? {} : lu;   // vérifiés par initMonde, qui sait ce qui existe
   return {
     perso: valide(lu.perso), classe, spe, niveau,
     xp: !v1 && Number.isFinite(lu.xp) ? Math.max(0, Math.min(Math.max(0, XP_NIVEAUX[niveau] - 1), Math.floor(lu.xp))) : 0,
@@ -53,7 +53,7 @@ export function charge(texte) {
     repas: rangeRepas(lu.repas),
     vie: Number.isFinite(lu.vie) && lu.vie > 0 ? Math.min(1, lu.vie) : 1,       // la part de vie qui lui restait : elle ne remonte pas en rouvrant le jeu
     gestes: rangeGestes(lu.gestes),
-    quetes, coffres, caches, decouvertes, veilleuses, butins,
+    quetes, coffres, caches, decouvertes, veilleuses, butins, camp,
   };
 }
 
@@ -70,10 +70,10 @@ export function sauvePartie(state, date = 0) {
 export function reprend(texte, opts = {}) {
   const lu = charge(texte);
   if (!lu) return null;
-  const state = createGame({ seed: 7, ...opts, ...lu }), { lieu } = JSON.parse(texte), { refuge, depart } = ZONES[state.zone], h = state.hero;
+  const state = createGame({ seed: 7, ...opts, ...lu }), { lieu } = JSON.parse(texte), { depart } = ZONES[state.zone], { refuge } = state.map, h = state.hero;
   const bon = estObjet(lieu) && Number.isFinite(lieu.x) && Number.isFinite(lieu.z) && state.map.ouvert(lieu.x, lieu.z)
     && (lieuSur(state, lieu.x, lieu.z) || state.mobs.every((m) => Math.hypot(m.x - lieu.x, m.z - lieu.z) > CALME));
-  const p = collide(state.map, bon ? { x: lieu.x, z: lieu.z } : { x: refuge.x, z: refuge.z }, SOLDAT.rayon);
+  const p = degage(state.map, collide(state.map, bon ? { x: lieu.x, z: lieu.z } : { x: refuge.x, z: refuge.z }, SOLDAT.rayon), SOLDAT.rayon);     // on a pu bâtir ici depuis
   h.x = p.x; h.z = p.z; h.yaw = bon && Number.isFinite(lieu.yaw) ? lieu.yaw : depart.yaw;
   state.monde.sur.x = h.x; state.monde.sur.z = h.z;
   return state;

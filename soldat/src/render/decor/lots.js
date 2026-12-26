@@ -40,7 +40,7 @@ export function sansCime(geo, haut) {
 export class Lot {
   constructor(groupe, nom, objets, niveaux, { haut, rayon, ordre = 1, portee = Infinity, arbre = false, nu = null }) {
     const n = objets.length;
-    Object.assign(this, { n, nb: 0, haut, rayon, portee, niveaux, arbre, fins: niveaux.length });
+    Object.assign(this, { nom, n, nb: 0, haut, rayon, portee, niveaux, arbre, fins: niveaux.length });
     this.pos = new Float32Array(n * 4); this.mats = new Float32Array(n * 16); this.cols = new Float32Array(n * 3);
     objets.forEach((o, k) => {
       this.pos.set([o.x, o.y, o.z, o.sx], k * 4);
@@ -59,6 +59,15 @@ export class Lot {
     this.ordre = new Uint16Array(n); this.dist = new Float32Array(n); 
     this.nus = nu && new Uint8Array(n); this.cimes = nu && new Float32Array(n).fill(-1);      // nus : 1 = sa cime doit s'effacer ; cimes : où elle en est (1 = effacée, -1 = hors de vue)
     this.vus = nu && new Uint8Array(n);
+  }
+
+  /** Efface les objets à moins de r mètres de (x, z) : on a bâti là. */
+  raser(x, z, r) {
+    const { pos, mats, n } = this;
+    for (let k = 0, i = 0; k < n; k++, i += 4) {
+      const dx = pos[i] - x, dz = pos[i + 2] - z, R = r + pos[i + 3] * 0.4;
+      if (dx * dx + dz * dz < R * R) mats.fill(0, i * 4, i * 4 + 11);
+    }
   }
 
   /** Garde ce que la caméra voit, du plus proche au plus loin. */
@@ -152,6 +161,15 @@ export class Semis {
       l.forEach((o, r) => { this.data.set([o.x, o.y, o.z, o.s, o.rot, (r + 0.5) / l.length, o.v], q * 7); q++; });
     });
     this.debut[cases.length] = q;
+  }
+
+  /** Coupe tout ce qui pousse à moins de r mètres de (x, z). */
+  raser(x, z, r) {
+    const c = (v) => max(0, min(N_CASES - 1, floor((v + BORD) / CASE))), d = this.data;
+    for (let j = c(z - r); j <= c(z + r); j++) for (let i = c(x - r); i <= c(x + r); i++) {
+      const k = j * N_CASES + i;
+      for (let q = this.debut[k] * 7; q < this.debut[k + 1] * 7; q += 7) if ((d[q] - x) * (d[q] - x) + (d[q + 2] - z) * (d[q + 2] - z) < r * r) d[q + 3] = 0;
+    }
   }
 
   /** Ajoute les plantes d'une case dont le bord le plus proche est à `d` mètres (portée R). */

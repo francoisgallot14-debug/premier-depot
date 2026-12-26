@@ -385,11 +385,11 @@ export function donneObjet(state, objet) {
   return { ok: true, objet, auSol: true };
 }
 
-/** Une place libre à côté du corps : ni dans un arbre, ni dans un rocher, ni sur un autre butin, ni aux pieds de quelqu'un. */
+/** Une place libre à côté du corps : ni dans un arbre, ni dans un rocher, ni dans la Blême, ni sur un autre butin, ni aux pieds de quelqu'un. */
 function placeLibre(state, corps) {
   const { map, butins } = state, r = BUTIN.marge, tour = state.rngButin.range(0, Math.PI * 2);
   const libre = (x, z) => {
-    let ok = Math.hypot(x, z) <= map.radius - r && butins.every((b) => Math.hypot(b.x - x, b.z - z) > 2 * r) && !state.pnj?.some((p) => Math.hypot(p.x - x, p.z - z) < BUTIN.gens);
+    let ok = Math.hypot(x, z) <= map.radius - r && !(map.brume?.dist(x, z) > -r) && butins.every((b) => Math.hypot(b.x - x, b.z - z) > 2 * r) && !state.pnj?.some((p) => Math.hypot(p.x - x, p.z - z) < BUTIN.gens);
     map.forNear(x, z, r + 1.5, (o) => { if (Math.hypot(o.x - x, o.z - z) < o.r + r) ok = false; });
     return ok;
   };

@@ -8,7 +8,7 @@ import { prixDe } from '../core/argent.js';
 import { PNJS } from '../core/dialogues.js';
 import { effetsDits } from './effet.js';
 import { icone } from './icons.js';
-import { ecusson, creeEcran, creeVitrine, rectangle, el, bouton, dessin, nomme, dis, nb } from './titre.js';
+import { ecusson, creeEcran, creeVitrine, rectangle, el, bouton, dessin, nomme, dis, nb, quiEst } from './titre.js';
 
 // l'arme et le bouclier ferment les colonnes, du côté de la main qui les tient
 const GAUCHE = ['tete', 'epaules', 'torse', 'mains', 'arme'];
@@ -23,7 +23,7 @@ const TRIS = [['recent', 'Récents'], ['score', 'Score'], ['type', 'Type']];
 /**
  * @param {HTMLElement} root
  * @param {{
- *   lis: () => { perso, classe, niveau, xp?, xpMax?, equipement, sac, score?, pieces?, marchand? },   score : la puissance affichée ; marchand : qui achète dans cette zone
+ *   lis: () => { perso, classe, niveau, xp?, xpMax?, equipement, sac, score?, pieces?, marchand?, grade?, prix? },   score : la puissance affichée ; marchand : qui achète dans cette zone ; grade : son rang au Guet ; prix(objet) : ce qu'on lui en donne
  *   image: (objet) => Promise<string>,
  *   surEquipe: (uid) => {ok, reason?}, surRetire: (emplacement) => {ok, reason?}, surJette: (uid) => {ok, reason?},
  *   surTourne?: (dx) => void, surZoom?: (f) => void, surZone?: ({x,y,w,h}) => void, surFerme: () => void, surApparence?: () => void,
@@ -100,7 +100,7 @@ export function createFiche(root, on) {
 
   function rafraichis() {
     lu = on.lis();
-    const { perso, classe, niveau, xp, xpMax, equipement } = lu;
+    const { perso, classe, xp, xpMax, equipement } = lu;
     if (vuPar !== perso.nom + classe) vu = null;                                  // un autre personnage : rien n'est « nouveau »
     if (blason.dataset.id !== classe) {
       blason.dataset.id = classe;
@@ -108,7 +108,7 @@ export function createFiche(root, on) {
       cases.arme.b.firstChild.innerHTML = SILHOUETTES[`arme_${classe}`] || SILHOUETTES.arme;
     }
     nom.textContent = perso.nom;
-    etat.textContent = `${CLASSES[classe]?.nom || classe}, niveau${nb}${niveau}`;
+    etat.textContent = quiEst(lu);
     jauge.hidden = !(xpMax > 0);
     if (xpMax > 0) { plein.style.transform = `scaleX(${Math.min(1, xp / xpMax)})`; jauge.title = `${xp} / ${xpMax}`; }
     puissance.textContent = lu.score ?? scoreGlobal(equipement);
@@ -165,7 +165,7 @@ export function createFiche(root, on) {
 
   function montreObjet(o) {
     choisi = o.uid;
-    const { emplacement } = baseDe(o), porte = lu.equipement[emplacement], d = ecart(o), non = interdit(o);
+    const { emplacement } = baseDe(o), porte = lu.equipement[emplacement], d = ecart(o), non = interdit(o), prix = (lu.prix || prixDe)(o);
     const porter = bouton('p-gros', () => {
       if (!fait(on.surEquipe(o.uid))) return;
       cases[emplacement].b.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.16)' }, { transform: 'scale(1)' }], { duration: 360, easing: 'ease-out' });
@@ -183,7 +183,7 @@ export function createFiche(root, on) {
           el('span', 'p-contre', el('small', '', porte ? 'Tu portes' : 'Tu ne portes rien ici'), porte ? el('span', '', nomObjet(porte)) : null),
           porte ? el('b', 'p-porte', porte.score) : null),
       el('div', 'p-suite', non ? null : effets(effetObjet(lu, o)),
-        el('p', 'p-prix', dessin('', icone('pieces')), el('span', '', el('span', 'p-chez', 'Vaut '), nombre(prixDe(o)), el('span', 'p-unite', `${nb}pièce${prixDe(o) > 1 ? 's' : ''}`), lu.marchand ? el('span', 'p-chez', ` chez ${PNJS[lu.marchand].nom}`) : null))),
+        el('p', 'p-prix', dessin('', icone('pieces')), el('span', '', el('span', 'p-chez', 'Vaut '), nombre(prix), el('span', 'p-unite', `${nb}pièce${prix > 1 ? 's' : ''}`), lu.marchand ? el('span', 'p-chez', ` chez ${PNJS[lu.marchand].nom}`) : null))),
       f);
   }
 

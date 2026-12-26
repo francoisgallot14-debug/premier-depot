@@ -9,7 +9,7 @@
 //                                            ensuite, au choix : une spécialisation (ou « toutes »), et le nombre d'essais (4)
 import {
   createGame, createMap, update, selectTarget, basculeAttaque, castSpell, spellStatus, getTarget, targetDistance, poseMob, creeMobs, recalcule, prendTalent,
-  BESTIAIRE, CLASSES, SPECIALISATIONS, SORTS, ZONES, scoreAttendu, EMPLACEMENTS, equiper, createRng,
+  BESTIAIRE, CLASSES, SPECIALISATIONS, SORTS, ZONES, QUETES, ORDRE_QUETES, existe, scoreAttendu, EMPLACEMENTS, equiper, createRng,
 } from '../src/core/index.js';
 import { dansForme } from '../src/core/techniques.js';
 
@@ -31,12 +31,19 @@ export const TALENTS_ROBOT = {
 };
 for (const k in TALENTS_ROBOT) TALENTS_ROBOT[k] = TALENTS_ROBOT[k].split(' ');
 
-const PRE = { ...createMap('foret', 7), forNear: () => {}, estRefuge: () => false, profondeur: () => 0, radius: 200 };
+/** Un pré : cette carte sans un arbre, sans eau, et le refuge à dix kilomètres (la partie le range d'après zone.refuge : voir vivante, map.js). */
+export const pre = (map) => ({ ...map, zone: { ...map.zone, refuge: { ...map.zone.refuge, x: 1e4, z: 1e4 } }, forNear: () => {}, estRefuge: () => false, profondeur: () => 0 });
+const PRE = { ...pre(createMap('foret', 7)), radius: 200 };
+
+/** Plus un monstre, et aucun ne revient s'installer (tant qu'aucune quête ne bouge : voir accordeMobs). Pour poser les siens avec poseMob. */
+export function vide(s) { s.mobs = []; s.monde.attend = false; return s; }
+/** Un monde où aucun monstre ne vit, quoi qu'il arrive à l'histoire : pour jouer les quêtes sans se faire mordre. */
+export const desert = (s) => Object.defineProperty(s, 'mobs', { get: () => [], set() {} });
 
 /** Un personnage de ce niveau, avec un équipement normal pour ce niveau (au niveau 1 : la tenue de départ), au milieu d'un pré. */
 export function personnage({ classe, spe = null, niveau, seed = 1, score = scoreAttendu(niveau) }) {
   const s = createGame({ seed, map: PRE, classe, spe: niveau >= 5 ? spe : null, niveau });
-  s.mobs = []; s.pnj = []; s.coffres = [];
+  vide(s); s.pnj = []; s.coffres = [];
   if (niveau > 1) for (const e of EMPLACEMENTS) s.equipement[e] = e === 'bouclier' && !CLASSES[classe].bouclier ? null : { ...(s.equipement[e] || { base: 'cape_nuit', rarete: 'commun' }), score };
   const suite = TALENTS_ROBOT[spe || CLASSES[classe].specialisations[0]];
   for (let encore = true; encore;) { encore = false; for (const id of suite) if ((s.hero.talents[id] || 0) < suite.filter((k) => k === id).length && prendTalent(s, id).ok) encore = true; }
@@ -232,19 +239,35 @@ function tout() {
   console.table(chefs);
   console.log(`${((performance.now() - debut) / 1000).toFixed(0)} s de calcul`);
 }
+/** Le premier moment de l'histoire où ce groupe vit là : de quoi le donner à createGame. En forêt, la Blême en cache beaucoup, et certains ne viennent que pour une quête. */
+const MOMENTS = new Map();
+export function moment(zone, m) {
+  if (!MOMENTS.has(m)) {
+    const avant = (id) => [...new Set(QUETES[id].requiert.flatMap((k) => [...avant(k), k]))];
+    const ids = ORDRE_QUETES.filter((id) => QUETES[id].zone === zone);
+    let quetes = null;
+    for (let i = 0; i < ids.length && !quetes; i++) for (const encours of [{}, { [ids[i]]: { compte: [] } }]) {
+      const o = { faites: avant(ids[i]), encours };
+      if (!quetes && existe(createGame({ seed: 1, zone, quetes: o }), zone, m)) quetes = o;
+    }
+    if (!quetes) throw new Error(`${zone} : ${m.n} ${m.espece} en ${m.x}, ${m.z} ne vit là à aucun moment de l’histoire`);
+    MOMENTS.set(m, quetes);
+  }
+  return MOMENTS.get(m);
+}
 /**
- * Sur le vrai terrain, avec ses arbres, son eau et ses voisins : le robot arrive par le chemin, à 17 m du groupe, et se bat.
+ * Sur le vrai terrain, au moment de l'histoire où le groupe y vit, avec ses arbres, son eau et ses voisins : le robot arrive par le chemin, à 17 m du groupe, et se bat.
  * Les groupes qu'il aurait dû vaincre avant d'arriver là sont déjà couchés. Un combat qui n'en finit pas (il recule jusqu'au refuge) ne compte pas comme perdu.
  */
 export function surPlace({ zone, k, spe, seed, joueur = MALADROIT, nav }) {
   const z = ZONES[zone], m = z.meutes[k], classe = SPECIALISATIONS[spe].classe, niveau = m.niveaux[0], modele = personnage({ classe, spe, niveau, seed });
-  const s = createGame({ seed, zone, classe, niveau, spe: niveau >= 5 ? spe : null }), h = s.hero, n = nav(s.map), champ = n.vers(z.refuge.x, z.refuge.z, 5);
+  const s = createGame({ seed, zone, classe, niveau, spe: niveau >= 5 ? spe : null, quetes: moment(zone, m) }), h = s.hero, n = nav(s.map), R = s.map.refuge, champ = n.vers(R.x, R.z, 5);      // le refuge du moment : il a pu grandir, et ses murs avec lui
   h.talents = { ...modele.hero.talents }; s.equipement = modele.equipement;
   recalcule(s);
   h.hp = h.maxHp;
   const largeur = Math.sqrt(champ.length), loin = (c, o) => Math.hypot(n.x(c) - o.x, n.z(c) - o.z);
   let c = n.pres(m.x, m.z, 6);
-  for (let i = 0; i < 400 && loin(c, m) < 17 && loin(c, z.refuge) > z.refuge.r + 2; i++) {
+  for (let i = 0; i < 400 && loin(c, m) < 17 && loin(c, R) > R.r + 2; i++) {
     let b = c;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) if (champ[c + dj * largeur + di] < champ[b]) b = c + dj * largeur + di;
     if (b === c) break;
@@ -275,7 +298,7 @@ export function surPlace({ zone, k, spe, seed, joueur = MALADROIT, nav }) {
 }
 /** Tous les groupes d'une zone : { groupe, taille, chef, [spé]: [combats] }. */
 export async function mesureTerrain(zone, spes, essais = 4, joueur = MALADROIT) {
-  const { navDe } = await import('./histoire.mjs'), vus = new Set(), lignes = [];
+  const histoire = './histoire.mjs', { navDe } = await import(histoire), vus = new Set(), lignes = [];      // une variable : demo/effets-jeu.js embarque ce robot dans une page, sans Node
   ZONES[zone].meutes.forEach((m, k) => {
     const cle = m.groupe || k;
     if (vus.has(cle)) return;

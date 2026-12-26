@@ -88,7 +88,7 @@ test('le geste de Croc-Gris le soulève quand il bondit', () => {
 
 test('de vrais combats dans les trois zones, sans un nombre cassé', () => {
   for (const [zone, niveau] of [['foret', 5], ['marais', 9], ['cols', 14]]) {
-    const s = createGame({ seed: 7, zone, niveau }), h = s.hero, vues = new Map(), vus = new Set();
+    const s = createGame({ seed: 7, zone, niveau, ouvert: true }), h = s.hero, vues = new Map(), vus = new Set();
     for (const cible of s.mobs.filter((m, i, l) => estBete(m.espece) && l.findIndex((n) => n.espece === m.espece) === i)) {
       h.x = cible.x + 3; h.z = cible.z; vus.add(cible.espece);
       for (let i = 0; i < 240; i++) {

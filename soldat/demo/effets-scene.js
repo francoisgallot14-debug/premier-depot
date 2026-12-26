@@ -44,7 +44,7 @@ function degage(map) {
 }
 /** Ouvre une partie dans une zone, au milieu d'une clairière dégagée. w, h : la taille de la case en pixels ; grand : 2 = chiffres deux fois plus petits (petites cases). */
 export function ouvre({ zone = 'foret', classe = 'soldat', spe = null, niveau = 10, w = innerWidth, h = innerHeight, lieu = null, graine = 5, grand = 1, avance = 0 }) {
-  const state = createGame({ seed: graine, zone, classe, spe, niveau }), map = state.map, H = state.hero;
+  const state = createGame({ seed: graine, zone, classe, spe, niveau, ouvert: true }), map = state.map, H = state.hero;
   stage ||= createStage(document.getElementById('c'), { quality: Q, theme: zone, renderer: { preserveDrawingBuffer: true } });
   stage.setTheme?.(zone);
   for (const k in decors) stage.scene.remove(decors[k].group);

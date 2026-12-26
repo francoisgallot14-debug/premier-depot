@@ -1,20 +1,16 @@
 // Les accessoires posés par les règles (map.props) : tentes, feux, palissades, ruines, tombes, huttes, cristaux…
 // Chaque modèle est bâti une fois, à la taille 1, avec les dimensions de ACCESSOIRES (core/zones.js) ; l'avant regarde vers +z.
+// Ce que les camps gagnent avec l'histoire est dessiné dans ouvrages.js, et mis en place par camp.js.
+import * as THREE from 'three';
 import { createRng } from '../../core/rng.js';
 import { champignon } from './pierres.js';
 import { Pate, teinte, sin, cos, abs, min, max, hypot, PI, sqrt, exp, borne, doux, mel, fois } from './outils.js';
 import { bloc, rondin, disque, surface, tour, caillou, roue, plan } from './menuiserie.js';
+import { OUVRAGES, embleme, petiteLanterne } from './ouvrages.js';
+
+export { embleme, petiteLanterne };
 
 const NOIR = [0.012, 0.010, 0.012];
-
-/** Petite flamme du Guet (embleme), à plat dans le plan xy, vue des deux côtés. */
-export function embleme(m, x, y, z, h, col, sway = 0) {
-  const p = [[0, 0.5], [0.13, 0.28], [0.30, 0.02], [0.24, -0.30], [0, -0.45], [-0.24, -0.30], [-0.27, 0.0], [-0.10, 0.12]];
-  for (const g of [1, -1]) {
-    const c = m.sommet(x, y - h * 0.1, z + g * 0.012, 0, 0, g, col, sway, 0, 0, 4), e = p.map(([u, v]) => m.sommet(x + u * h, y + v * h, z + g * 0.012, 0, 0, g, col, sway, 0, 0, 4));
-    for (let k = 0; k < e.length; k++) { const j = (k + 1) % e.length; if (g > 0) m.tri(c, e[j], e[k]); else m.tri(c, e[k], e[j]); }
-  }
-}
 
 /** Rangs de pierres taillées, avec un haut cassé. hauteur(u) : 0 à 1 le long du mur. */
 function mur(m, C, rng, l, p, h, haut, rangs = 6) {
@@ -70,15 +66,6 @@ function fenetre(m, C, c, l, h, face) {
   bloc(m, at(0, 0, 0.05), [0.045, h, 0.06], C.plancheSombre, { b: 0, r: [0, ry, 0] }); bloc(m, at(0, 0, 0.05), [l, 0.045, 0.06], C.plancheSombre, { b: 0, r: [0, ry, 0] });
 }
 
-/** Lanterne suspendue : cage de fer et verre chaud. y : hauteur de l'anneau. */
-export function petiteLanterne(m, C, x, y, z, k = 1) {
-  rondin(m, [x, y - 0.10 * k, z], [x, y, z], 0.012 * k, C.fer, { cotes: 4, nature: 4 });
-  tour(m, x, z, [[0.13 * k, y - 0.17 * k, C.fer], [0.02 * k, y - 0.07 * k, fois(C.fer, 1.3)]], 6, { plat: true });
-  tour(m, x, z, [[0.075 * k, y - 0.40 * k, C.feu], [0.09 * k, y - 0.30 * k, C.lueur], [0.075 * k, y - 0.17 * k, C.lueur]], 6, { plat: true, nature: 5 });
-  tour(m, x, z, [[0.06 * k, y - 0.46 * k, C.fer], [0.11 * k, y - 0.44 * k, C.fer], [0.09 * k, y - 0.39 * k, C.fer]], 6, { plat: true });
-  for (let q = 0; q < 3; q++) { const a = q * 2.094; rondin(m, [x + cos(a) * 0.095 * k, y - 0.41 * k, z + sin(a) * 0.095 * k], [x + cos(a) * 0.095 * k, y - 0.17 * k, z + sin(a) * 0.095 * k], 0.010 * k, C.fer, { cotes: 3, nature: 4 }); }
-}
-
 /**
  * Table des modèles. variantes : nombre de versions. petit : on ne le dessine plus au loin. ombre : [rayon, hauteur] de l'ombre peinte au sol.
  * lumieres : [genre, x, y, z, taille] à la taille 1 (voir GENRES dans feux.js).
@@ -123,7 +110,7 @@ export const MODELES = {
       const a0 = (j / N) * PI * 2, a1 = ((j + 1) / N) * PI * 2, p = (a, y) => [cos(a) * R(y), y, sin(a) * R(y)];
       plan(m, [p(a0, ys[k]), p(a1, ys[k]), p(a1, ys[k + 1]), p(a0, ys[k + 1])], [0, 0.5, 0], fois(c(j), k === 0 ? 0.75 : 1), 1, (q) => [j * 0.37 + (q[0] + q[2]) * 0.3, q[1] * 0.35]);
     }
-    for (const y of [0.13, 0.36, 0.67, 0.88]) tour(m, 0, 0, [[R(y) + 0.004, y - 0.032, C.fer], [R(y) + 0.022, y - 0.02, C.fer], [R(y) + 0.022, y + 0.02, fois(C.fer, 1.35)], [R(y) + 0.004, y + 0.032, C.fer]], N, { plat: true });
+    for (const y of [0.13, 0.36, 0.67, 0.88]) tour(m, 0, 0, [[R(y) + 0.02, y - 0.03, C.fer], [R(y) + 0.022, y + 0.02, fois(C.fer, 1.35)], [R(y) + 0.004, y + 0.032, C.fer]], N, { plat: true });
     if (v) { disque(m, [0, 0.82, 0], [0, 1, 0], 0.32, N, [0.015, 0.017, 0.02]); } else { disque(m, [0, 0.95, 0], [0, 1, 0], 0.31, N, C.bois, 0, 1); bloc(m, [0, 0.965, 0], [0.56, 0.03, 0.12], C.planche, { b: 0.01, r: [0, 0.6, 0] }); }
     tour(m, 0, 0, [[0.315, 0.99, C.bois], [0.275, 0.99, C.bois], [0.275, v ? 0.82 : 0.95, C.plancheSombre]], N, { plat: true, nature: 1 });
   } },
@@ -381,14 +368,16 @@ export const MODELES = {
 
 /** Lieux de quête (zone.points) qui n'ont pas d'accessoire dans la carte : on leur en dessine un. */
 export const POINTS = { cloche: 'cloche', grotte_cerise: 'abri' };
-Object.assign(MODELES, {
-  cloche: { variantes: 1, ombre: [0.3, 1.6], fab(m, C) {
-    for (const g of [1, -1]) rondin(m, [g * 0.62, -0.2, 0], [g * 0.5, 2.1, 0], 0.075, C.planche, { cotes: 6, bouts: C.bois });
-    rondin(m, [-0.78, 2.02, 0], [0.78, 2.02, 0], 0.07, C.plancheSombre, { cotes: 6, bouts: C.bois });
-    for (const g of [1, -1]) bloc(m, [0, 2.24, g * 0.2], [1.7, 0.05, 0.5], C.planche, { b: 0.012, r: [g * 0.5, 0, 0] });
+/** Celle du cimetière est plus grande que celle du bac. */
+const TAILLE_POINT = { cloche: 1.22 };
+Object.assign(MODELES, OUVRAGES, {
+  cloche: { variantes: 1, ombre: [0.24, 1.3], etire: 0.4, fab(m, C) {
+    for (const g of [1, -1]) rondin(m, [g * 0.51, -0.2, 0], [g * 0.41, 1.72, 0], 0.062, C.planche, { cotes: 6, bouts: C.bois });
+    rondin(m, [-0.64, 1.65, 0], [0.64, 1.65, 0], 0.058, C.plancheSombre, { cotes: 6, bouts: C.bois });
+    for (const g of [1, -1]) bloc(m, [0, 1.83, g * 0.165], [1.4, 0.04, 0.41], C.planche, { b: 0.01, r: [g * 0.5, 0, 0] });
     const c = mel(C.fer, C.lueur, 0.45);
-    tour(m, 0, 0, [[0.27, 1.2, fois(c, 1.2)], [0.29, 1.25, c], [0.2, 1.42, c], [0.17, 1.66, fois(c, 1.1)], [0.1, 1.79, fois(c, 1.2)], [0, 1.82, c]], 12); tour(m, 0, 0, [[0, 1.7, NOIR], [0.15, 1.6, NOIR], [0.25, 1.21, NOIR]], 12);
-    rondin(m, [0, 1.8, 0], [0, 1.96, 0], 0.05, C.fer, { cotes: 5, nature: 4 }); caillou(m, [0, 1.17, 0], [0.06, 0.07, 0.06], C.fer, createRng(2), { detail: 0, nature: 4 }); rondin(m, [0, 1.15, 0], [0.05, 0.62, 0.02], 0.016, C.toile, { cotes: 4, nature: 4 });
+    tour(m, 0, 0, [[0.22, 0.98, fois(c, 1.2)], [0.24, 1.02, c], [0.165, 1.16, c], [0.14, 1.36, fois(c, 1.1)], [0.08, 1.47, fois(c, 1.2)], [0, 1.49, c]], 12); tour(m, 0, 0, [[0, 1.39, NOIR], [0.12, 1.31, NOIR], [0.205, 0.99, NOIR]], 12);
+    rondin(m, [0, 1.48, 0], [0, 1.61, 0], 0.04, C.fer, { cotes: 5, nature: 4 }); caillou(m, [0, 0.96, 0], [0.05, 0.057, 0.05], C.fer, createRng(2), { detail: 0, nature: 4 }); rondin(m, [0, 0.94, 0], [0.04, 0.51, 0.02], 0.013, C.toile, { cotes: 4, nature: 4 });
   } },
   abri: { variantes: 1, ombre: [1.6, 2.4], fab(m, C, v, rng) {            // trois grands rochers appuyés : on peut se glisser dessous
     const c = mel(C.pierreSombre, C.pierre, 0.7);
@@ -425,53 +414,90 @@ export function ponton(C, l, p, graine) {
 /** Ceux qui restent assis toute la journée (voir HABITUDES dans figurant.js) : il leur faut un siège. */
 const ASSIS = new Set(['brune', 'vaur']);
 /** Ces accessoires suivent la pente du sol ; les autres restent droits, posés sur leur point le plus bas. */
-const SUIT = new Set(['tente', 'feu_camp', 'palissade', 'mur_ruine', 'tombe', 'tronc_mort', 'os', 'etal', 'charrette', 'caisse', 'tonneau', 'pierre_levee']);
-const PAQUET = 24;                // un paquet de décor = tout ce qui tient dans un carré de 24 m = un appel de dessin
+const SUIT = new Set(['tente', 'feu_camp', 'palissade', 'mur_ruine', 'tombe', 'tronc_mort', 'os', 'etal', 'charrette', 'caisse', 'tonneau', 'pierre_levee',
+  'tas_buches', 'tas_peaux', 'sechoir', 'marmite', 'chevalet', 'tas_rondins', 'mannequin', 'ratelier', 'rempart', 'rempart_pierre', 'piquet', 'chandelles', 'chapelet', 'gamelle', 'bouteilles']);
+const LARGE = { tour_guet: 1.2, porte_rempart: 2.2, forge: 1.2 };      // m : là où les droits touchent le sol, s'ils sont plus larges que 60 cm
+export const PAQUET = 24;                // un paquet de décor = tout ce qui tient dans un carré de 24 m = un appel de dessin
+/** Le carré où tombe cet endroit. */
+export const caseDe = (x, z) => `${Math.floor(x / PAQUET)},${Math.floor(z / PAQUET)}`;
 
 /**
- * Fond tous les accessoires de la carte en paquets. sol(x, z) : hauteur où l'on pose ; nu(x, z) : le terrain, pour la pente ; eau(x, z) : niveau ou -Infinity.
- * eteint(p) : vrai si ce feu ou cette lanterne est éteint au départ.
- * Rend { paquets: [{ geo, x, y, z, r, gros }], lumieres: [{ genre, x, y, z, taille, type, px, pz, geo, de, a, allume }], ombres }.
+ * De quoi poser des accessoires dans ce monde. sol(x, z) : hauteur où l'on pose ; nu(x, z) : le terrain, pour la pente ; eau(x, z) : niveau ou -Infinity.
+ * Rend pose(p, v, clair, ton) → une pièce : ses sommets à leur place dans le monde, sa hauteur, ses lumières, ses ombres peintes.
+ *   p : { type, x, z, rot, s } ; v : la version du modèle ; clair : plus ou moins de lumière ; ton : une couleur à la place du rouge du Guet.
  */
-export function batir(map, T, C, { sol, nu, eau, eteint }) {
-  const modeles = {}, cases = {}, lumieres = [], ombres = [], rng = createRng(map.seed * 7 + 9);
+/** Les triangles qu'on ne verra jamais, retirés : sous la terre, à ras de terre et tournés vers elle, ou sans surface. */
+function elague(p, i) {
+  const l = [];
+  for (let k = 0; k < i.length; k += 3) {
+    const [a, b, c] = [i[k] * 3, i[k + 1] * 3, i[k + 2] * 3], ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.sqrt(nx * nx + ny * ny + nz * nz), haut = max(p[a + 1], p[b + 1], p[c + 1]);
+    if (L > 1e-9 && haut > -0.02 && (haut > 0.35 || ny > -0.95 * L)) l.push(i[k], i[k + 1], i[k + 2]);
+  }
+  return Uint32Array.from(l);
+}
+
+export function creerPoseur(T, C, { sol, nu, eau }) {
+  const modeles = {};
+  const modele = (p, v, ton) => (modeles[p.ponton ? `pont${Math.round(p.x * 9)}${Math.round(p.z * 9)}` : p.type + v + ton] ||= (() => {
+    let m = new Pate();
+    if (p.ponton) m = ponton(C, p.ponton.l, p.ponton.p, Math.round(p.x * 7 + p.z * 3 + 500)); else MODELES[p.type].fab(m, ton ? { ...C, guet: teinte(ton) } : C, v, createRng(900 + v * 17 + p.type.length), T);
+    return { nb: m.nb, haut: m.p.reduce((a, y, k) => (k % 3 === 1 ? max(a, y) : a), 0), p: m.p, n: m.n, c: m.c, s: Float32Array.from(m.s), u: Float32Array.from(m.u), i: p.ponton ? Uint32Array.from(m.i) : elague(m.p, m.i) };
+  })());
+  return function pose(p, v = 0, clair = 1, ton = '') {
+    const M = MODELES[p.type], mo = modele(p, v, ton), c = cos(p.rot), s = sin(p.rot), S = p.s || 1, G = p.large || 1, e = (LARGE[p.type] || 0.6) * S;      // large : un pan de mur s'élargit pour toucher son voisin
+    let { x, z } = p; if (p.recule) { x -= s * p.recule; z -= c * p.recule; }
+    let y = sol(x, z), gx = 0, gz = 0;
+    if (p.ponton) y = p.ponton.y;
+    else if (SUIT.has(p.type) && y - nu(x, z) < 0.05) { gx = (nu(x + e, z) - nu(x - e, z)) / (2 * e); gz = (nu(x, z + e) - nu(x, z - e)) / (2 * e); } else if (y - nu(x, z) < 0.05) for (const [a, b] of [[e, 0], [-e, 0], [0, e], [0, -e]]) y = min(y, nu(x + a, z + b) + 0.05);
+    const ne = eau(x, z); if (p.type === 'barque' && ne > y) y = ne - 0.13;
+    const P = new Float32Array(mo.nb * 3), N = new Float32Array(mo.nb * 3), K = new Float32Array(mo.nb * 3);
+    for (let k = 0; k < mo.nb * 3; k += 3) {
+      const a = mo.p[k] * S * G, b = mo.p[k + 2] * S, X = a * c + b * s, Z = b * c - a * s, nx = mo.n[k], ny = mo.n[k + 1], nz = mo.n[k + 2];
+      P[k] = x + X; P[k + 1] = y + mo.p[k + 1] * S + gx * X + gz * Z; P[k + 2] = z + Z;
+      N[k] = nx * c + nz * s - gx * ny * 0.7; N[k + 1] = ny; N[k + 2] = nz * c - nx * s - gz * ny * 0.7;
+      K[k] = mo.c[k] * clair; K[k + 1] = mo.c[k + 1] * clair; K[k + 2] = mo.c[k + 2] * clair;
+    }
+    const la = (lx, ly, lz) => [x + (lx * G * c + lz * s) * S, y + ly * S, z + (lz * c - lx * G * s) * S], ombres = [], h = p.type === 'hutte' ? (T.id === 'marais' ? 0.09 : -0.37) : 0;
+    if (M?.ombre) { const [r, haut] = M.ombre; for (const d of M.etire ? [-M.etire, -M.etire / 2, 0, M.etire / 2, M.etire] : [0]) { const [ox, , oz] = p.type === 'barque' ? la(0, 0, d) : la(d, 0, 0); ombres.push({ x: ox, z: oz, r: r * S, h: haut * S }); } }
+    const lumieres = (M?.lumieres || []).map(([genre, lx, ly, lz, taille]) => { const [X, Y, Z] = la(lx, ly + h, lz); return { genre, type: p.type, x: X, y: Y, z: Z, px: x, pz: z, taille: taille * S }; });
+    return { type: p.type, x, y, z, haut: mo.haut * S, petit: !!M?.petit, nb: mo.nb, p: P, n: N, c: K, s: mo.s, u: mo.u, i: mo.i, v0: 0, i0: 0, lumieres, ombres };
+  };
+}
+
+/** Fond des pièces en une seule géométrie, les petites à la fin (on ne les dessine plus au loin). Chaque pièce apprend où sont ses sommets (v0) et ses triangles (i0). */
+export function fondre(pieces) {
+  const l = [...pieces.filter((q) => !q.petit), ...pieces.filter((q) => q.petit)]; let nv = 0, ni = 0, gros = 0;
+  for (const q of l) { q.v0 = nv; q.i0 = ni; nv += q.nb; ni += q.i.length; if (!q.petit) gros = ni; }
+  const geo = new THREE.BufferGeometry(), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  for (const [nom, cle, k] of [['position', 'p', 3], ['normal', 'n', 3], ['color', 'c', 3], ['aSway', 's', 1], ['aUvk', 'u', 3]]) {
+    const t = new Float32Array(nv * k); for (const q of l) t.set(q[cle], q.v0 * k);
+    geo.setAttribute(nom, new THREE.BufferAttribute(t, k));
+  }
+  for (const q of l) for (let j = 0; j < q.i.length; j++) idx[q.i0 + j] = q.i[j] + q.v0;
+  geo.setIndex(new THREE.BufferAttribute(idx, 1)); geo.computeBoundingSphere();
+  const b = geo.boundingSphere;
+  return { geo, x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius, gros, total: ni };
+}
+
+/**
+ * Fond tous les accessoires fixes de la carte en paquets. pose : voir creerPoseur (fait avec sol, nu, eau s'il n'est pas donné).
+ * eteint(p) : vrai si ce feu ou cette lanterne est éteint au départ.
+ * Rend { paquets: [{ geo, x, y, z, r, gros, total }], lumieres: [{ genre, x, y, z, taille, type, px, pz, geo, de, a, allume }], ombres }.
+ */
+export function batir(map, T, C, { sol, nu, eau, eteint, pose = creerPoseur(T, C, { sol, nu, eau }) }) {
+  const cases = {}, lumieres = [], ombres = [], rng = createRng(map.seed * 7 + 9);
   const props = map.props.filter((p) => MODELES[p.type]).map((p, k) => ({ ...p, k }));
-  for (const q of map.zone?.points || []) if (POINTS[q.id]) props.push({ type: POINTS[q.id], x: q.x, z: q.z, rot: Math.atan2(-q.x, -q.z), s: 1, k: 3, recule: 1.1 });
+  for (const q of map.zone?.points || []) if (POINTS[q.id]) props.push({ type: POINTS[q.id], x: q.x, z: q.z, rot: Math.atan2(-q.x, -q.z), s: TAILLE_POINT[q.id] || 1, k: 3, recule: 1.1 });
   for (const p of map.zone?.pnj || []) if (ASSIS.has(p.id)) props.push({ type: 'billot', x: p.x, z: p.z, rot: p.yaw, s: 1, k: 0 });
   for (const p of map.pontons || []) props.push({ type: 'pont_bois', ponton: p, x: p.x, z: p.z, rot: p.rot, s: 1, k: 0 });
   for (const p of props) {
-    const M = MODELES[p.type], v = M ? p.k % M.variantes : 0, cle = p.ponton ? `pont${Math.round(p.x * 9)}${Math.round(p.z * 9)}` : p.type + v;
-    const mo = (modeles[cle] ||= (() => { if (p.ponton) return ponton(C, p.ponton.l, p.ponton.p, Math.round(p.x * 7 + p.z * 3 + 500)); const m = new Pate(); M.fab(m, C, v, createRng(900 + v * 17 + p.type.length), T); return m; })());
-    const c = cos(p.rot), s = sin(p.rot), S = p.s || 1, e = 0.6 * S;
-    if (p.recule) { p.x -= s * p.recule; p.z -= c * p.recule; }
-    let y = sol(p.x, p.z), gx = 0, gz = 0;
-    if (p.ponton) y = p.ponton.y;
-    else if (SUIT.has(p.type) && y - nu(p.x, p.z) < 0.05) { gx = (nu(p.x + e, p.z) - nu(p.x - e, p.z)) / (2 * e); gz = (nu(p.x, p.z + e) - nu(p.x, p.z - e)) / (2 * e); } else if (y - nu(p.x, p.z) < 0.05) for (const [a, b] of [[e, 0], [-e, 0], [0, e], [0, -e]]) y = min(y, nu(p.x + a, p.z + b) + 0.05);
-    const ne = eau(p.x, p.z); if (p.type === 'barque' && ne > y) y = ne - 0.13;
-    const cx = Math.floor(p.x / PAQUET), cz = Math.floor(p.z / PAQUET), P = (cases[`${cx},${cz}`] ||= { m: [new Pate(), new Pate()] }), m = P.m[M?.petit ? 1 : 0], v0 = m.nb, clair = p.ponton ? 1 : rng.range(0.92, 1.08);
-    for (let k = 0; k < mo.nb; k++) {
-      const x = mo.p[k * 3] * S, z = mo.p[k * 3 + 2] * S, X = x * c + z * s, Z = z * c - x * s, nx = mo.n[k * 3], nz = mo.n[k * 3 + 2];
-      const Nx = nx * c + nz * s, Nz = nz * c - nx * s, Ny = mo.n[k * 3 + 1];
-      m.p.push(p.x + X, y + mo.p[k * 3 + 1] * S + gx * X + gz * Z, p.z + Z); m.n.push(Nx - gx * Ny * 0.7, Ny, Nz - gz * Ny * 0.7);
-      m.c.push(mo.c[k * 3] * clair, mo.c[k * 3 + 1] * clair, mo.c[k * 3 + 2] * clair); m.s.push(mo.s[k]);
-    }
-    for (const q of mo.u) m.u.push(q);
-    for (const q of mo.i) m.i.push(q + v0);
-    if (M?.ombre) { const [r, h] = M.ombre; for (const d of M.etire ? [-M.etire, -M.etire / 2, 0, M.etire / 2, M.etire] : [0]) { const lx = p.type === 'barque' ? 0 : d * S, lz = p.type === 'barque' ? d * S : 0; ombres.push({ x: p.x + lx * c + lz * s, z: p.z + lz * c - lx * s, r: r * S, h: h * S }); } }
-    for (const [genre, lx, ly, lz, taille] of M?.lumieres || []) {
-      const h = p.type === 'hutte' ? (T.id === 'marais' ? 0.09 : -0.37) : 0;
-      lumieres.push({ genre, type: p.type, x: p.x + (lx * c + lz * s) * S, y: y + (ly + h) * S, z: p.z + (lz * c - lx * s) * S, px: p.x, pz: p.z, taille: taille * S, P, petit: M.petit ? 1 : 0, de: v0, a: m.nb, allume: !eteint(p) });
-    }
+    const M = MODELES[p.type], q = pose(p, M ? p.k % M.variantes : 0, p.ponton ? 1 : rng.range(0.92, 1.08)), P = (cases[caseDe(q.x, q.z)] ||= { pieces: [] });
+    P.pieces.push(q); ombres.push(...q.ombres);
+    for (const l of q.lumieres) lumieres.push(Object.assign(l, { q, P, allume: !eteint(p) }));
   }
-  const paquets = Object.values(cases).map((P) => {
-    const [g, p] = P.m, m = g, v0 = g.nb, gros = g.i.length;
-    for (const cle of ['p', 'n', 'c', 's', 'u']) for (const q of p[cle]) g[cle].push(q);
-    for (const q of p.i) g.i.push(q + v0);
-    const geo = m.finir(); geo.computeBoundingSphere(); P.geo = geo; P.v0 = v0;
-    const b = geo.boundingSphere;
-    return { geo, x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius, gros, total: m.i.length };
-  });
-  for (const l of lumieres) { l.geo = l.P.geo; if (l.petit) { l.de += l.P.v0; l.a += l.P.v0; } delete l.P; }
+  const paquets = Object.values(cases).map((P) => (P.fait = fondre(P.pieces)));
+  for (const l of lumieres) { l.geo = l.P.fait.geo; l.de = l.q.v0; l.a = l.q.v0 + l.q.nb; delete l.P; delete l.q; }
   return { paquets, lumieres, ombres };
 }
 

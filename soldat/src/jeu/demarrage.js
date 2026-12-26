@@ -22,7 +22,7 @@ import { createMonde } from './zone.js';
 const TOUTES_LES = 20;            // la partie se garde toute seule, au moins toutes les tant de secondes de jeu
 /** Ce qu'on ne veut pas perdre : la partie est gardée dans la seconde. */
 const IMPORTANTS = new Set(['niveau', 'quete_prise', 'quete_rendue', 'quete_prete', 'quete_avance', 'quete_abandonnee', 'coffre_ouvert', 'loot_take', 'ramasse', 'butin_quete', 'vente', 'achat', 'repas_fin',
-  'decouverte', 'veilleuse', 'chapitre', 'talent', 'specialisation', 'equip_change', 'hero_revive', 'zone_entree']);
+  'decouverte', 'veilleuse', 'chapitre', 'promotion', 'relais', 'camp_choix', 'territoire', 'talent', 'specialisation', 'equip_change', 'hero_revive', 'zone_entree']);
 
 /** Les phrases d'aide de la toute première partie (voir ui.helpDone). Pas celle du bouton Attaque : même un joueur avancé doit la lire une fois. */
 const AIDES = ['marcher', 'tourner', 'loup', 'approche', 'sort'];
@@ -64,6 +64,7 @@ export async function demarre() {
     onNextTarget: () => cibleSuivante(),
     onParle: (id) => jeu.monde.onEvent({ type: 'dialogue', pnj: id }, jeu.state),
     vues: VUES, vue: () => jeu.monde?.cam?.vue, onVue: choisitVue,
+    braises: jeu.options.braises, onBraises(oui) { jeu.options.braises = oui; parties.gardeOptions(jeu.options); },
     onZone: () => change(jeu.state),
     onSac: () => jeu.ecrans.ouvreFiche(),
     onTitre() { sauve(); jeu.monde.cam.orbit(true); jeu.ecrans.ouvreTitre(); },
@@ -235,7 +236,7 @@ export async function demarre() {
   jeu.id = derniere?.id || null;
   jeu.heros = createHero({ perso: jeu.state.perso, equipement: jeu.state.equipement });
   jeu.stage.scene.add(jeu.heros.group);
-  jeu.monde = createMonde(jeu.stage, { heros: jeu.heros, overlay: ui.overlay, qualite: niveau.qualite, souffle, camera: jeu.options.camera });
+  jeu.monde = createMonde(jeu.stage, { heros: jeu.heros, overlay: ui.overlay, qualite: niveau.qualite, souffle, camera: jeu.options.camera, guidage: () => jeu.options.braises });
   await etape('heros', 0.45);
   temps.zone = await jeu.monde.ouvre(jeu.state);
   habille();

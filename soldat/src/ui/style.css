@@ -282,7 +282,7 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .aide svg { width: 24px; height: 24px; flex: none; margin: -3px 0 -3px -4px; }
 .aide, .mort p { text-wrap: balance; }
 .aide span { flex: 1; text-align: center; }
-.jeu:has(> .annonce.la, > .tiroir.ouvert) > .aide { opacity: 0; }            /* une seule chose à lire à la fois */
+.jeu:has(> .annonce.la, > .tiroir.ouvert) > .aide { opacity: 0; transition: opacity .12s; }            /* une seule chose à lire à la fois : elle laisse la place tout de suite */
 .aide::before, .aide::after { content: ''; position: absolute; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--cire); }
 .aide::before { left: 5px; } .aide::after { right: 5px; }
 
@@ -397,6 +397,8 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
   right: calc(var(--sd) + 12px); bottom: calc(var(--ab) + var(--a) + 67px); }
 .ui.debout .jeu > .aide.aide-butin { right: auto; left: calc(var(--sg) + 12px); bottom: calc(var(--ab) + 14px); max-width: calc(100vw - var(--sg) - var(--sd) - var(--a) - 36px); }
 .ui .barre .aide { left: 50%; top: auto; bottom: calc(100% + 2px); transform: translateX(-50%); max-width: calc(100vw - 40px); pointer-events: none; }
+.ui.debout .barre .aide-fiche { width: max-content; max-width: calc(100vw - 16px); padding: 7px 16px 8px; font-size: 13px; }      /* debout, sur une ligne : elle passe entre les joysticks et la barre */
+.ui.debout .barre .aide-fiche br { display: none; }
 .parle .aide-sort { opacity: 0; transition: none; }
 .barre.invite .sort[data-etat='pret'] .medaillon, .echange.invite .medaillon, .attaque.invite .medaillon, .tiroir[data-montre='talents'] [data-id='talents'] .jeton { animation: vit .6s ease-in-out infinite alternate; }
 .btn-menu.invite::before { background: var(--cire); animation: appelle .7s ease-in-out infinite alternate; }
@@ -1049,3 +1051,152 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .ui:not(.debout) .avis-choix { flex-flow: row wrap; justify-content: center; margin-top: 14px; }
 .planche .alerte { margin: 0; padding: 8px 12px 9px; border-radius: 8px; background: #7e2219; box-shadow: inset 0 0 0 1.5px #e9a07c; color: #fff3e0; font-size: 14px; font-weight: 600; line-height: 1.3; text-align: center; text-wrap: balance; }
 .avis[hidden], .avis textarea[hidden], .planche .alerte[hidden] { display: none; }
+
+/* ═══ Le Guet ═══ */
+/* quatre vues dans le journal : on serre un peu, aucun mot n'est coupé */
+.ui .journal .bascule button { flex: 1 1 auto; padding: 0 5px; }
+.ui .journal .bascule .prete::after { content: ''; display: inline-block; width: 8px; height: 8px; margin-left: 5px; border-radius: 50%; background: #3a83b5; box-shadow: 0 0 0 1.4px #17110c; vertical-align: 1px; }
+.ui:not(.debout) .journal .bascule button { padding: 0 9px; }
+@media (max-width: 379px) { .ui.debout .journal .bascule button { font-size: 13px; padding: 0 3px; } .ui.debout .journal .bascule small { margin-left: 3px; } }
+
+/* l'insigne, cousu sur un fanion à la couleur du camp (--c) */
+.ui .fanion { position: relative; flex: none; display: block; width: 86px; height: 108px; padding: 14px 11px 0; background: linear-gradient(90deg, rgba(255, 255, 255, .1), rgba(0, 0, 0, .1) 22%, rgba(255, 255, 255, .12) 46%, rgba(0, 0, 0, .16) 78%, rgba(255, 255, 255, .05)), linear-gradient(rgba(0, 0, 0, .28), transparent 16%), var(--c); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 84%, 0 100%); transition: background-color .3s; }
+.fanion::before { content: ''; position: absolute; inset: 5px 5px 0; border: solid rgba(255, 240, 205, .38); border-width: 1.5px 1.5px 0; }
+.fanion svg { position: relative; }
+.guet-tete .fanion { grid-row: 1; }
+
+/* la page du journal */
+.guet h4 { display: flex; align-items: baseline; gap: 9px; margin: 20px 0 8px !important; font: 700 21px/1.1 var(--titre); color: #8a3a22; }
+.guet h4 small { font: 600 13px/1 var(--corps); color: var(--plume2); }
+.guet-tete { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 14px; padding: 2px 2px 0; }
+.guet-tete > div > small { font-size: 13px; font-weight: 600; color: var(--plume2); }
+.ui .guet-tete h3 { font: 700 35px/1 var(--titre); color: #4a2411; }
+.guet-tete .renom, .guet-suite { grid-column: 1 / -1; }
+.renom { margin-top: 7px; }
+.renom p { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 10px; font-size: 13.5px; font-weight: 600; color: #5d3f20; }
+.renom b { font: 700 21px/1 var(--titre); color: #4a2411; }
+.renom-barre { height: 14px; margin-top: 5px; padding: 2.5px; border-radius: 99px; background: #4a2c17; box-shadow: 0 0 0 1.5px #a8743f, inset 0 1px 3px rgba(0, 0, 0, .5); }
+.renom-barre i { display: block; min-width: 9px; height: 100%; border-radius: 99px; background: linear-gradient(#ffe39a, #e0a033 60%, #b9761c); }
+.ui .guet-suite { display: flex; align-items: center; gap: 8px; margin-top: 11px; font-size: 14.5px; font-weight: 550; line-height: 1.38; color: #46301b; text-wrap: pretty; }
+.guet-suite i { flex: none; width: 26px; height: 26px; }
+.ui .guet-suite.prete { padding: 9px 13px 10px 10px; border-radius: 9px; background: #dfeaf0; box-shadow: inset 0 0 0 1.5px #3a83b5; font-weight: 650; color: #17405c; }
+
+/* les six grades : une échelle, du bouton cousu à l'étoile */
+.ui .echelle { margin: 0; padding: 0; list-style: none; }
+.echelle li { position: relative; display: flex; gap: 12px; padding: 9px 9px 12px 6px; }
+.echelle li > i { position: relative; flex: none; width: 46px; height: 46px; }
+.echelle li:not(:last-child)::before { content: ''; position: absolute; left: 28px; top: 54px; bottom: -8px; width: 0; border-left: 2.5px dotted rgba(122, 82, 38, .45); }
+.echelle li > div { flex: 1; min-width: 0; padding-top: 3px; }
+.echelle li > div > b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; font: 700 21px/1.1 var(--titre); color: #4a2411; }
+.echelle em { padding: 2px 8px 3px; border-radius: 8px; background: #a5321f; color: #fff4dc; font: 700 12px/1.1 var(--corps); }
+.ui .echelle p { margin-top: 4px; font-size: 13.8px; font-weight: 500; line-height: 1.38; color: #46301b; text-wrap: pretty; }
+.echelle strong { font-weight: 700; color: #7a5226; }
+.echelle .avantage strong { color: #3c6f22; }
+.echelle .actuel { border-radius: 9px; background: rgba(255, 252, 240, .78); box-shadow: inset 0 0 0 1.5px rgba(163, 122, 75, .7); }
+.echelle .prochain em { background: none; box-shadow: inset 0 0 0 1.4px #a37a4b; color: #7a5226; }
+.echelle .prochain > i { opacity: .55; }
+.echelle .cache { align-items: center; padding-block: 4px 6px; }
+.echelle .cache > i { width: 38px; height: 38px; margin: 0 4px; }
+.echelle .cache:not(:last-child)::before { top: 44px; bottom: -4px; }
+.echelle .cache > div > b { color: #85694a; font-size: 18.5px; }
+
+/* le Bras droit choisit */
+.couleurs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; max-width: 400px; }
+.ui .couleurs button { position: relative; min-width: 44px; height: 54px; border-radius: 9px; }
+.couleurs i { position: absolute; left: 50%; top: 5px; width: 32px; height: 43px; margin-left: -16px; background: linear-gradient(90deg, rgba(255, 255, 255, .14), rgba(0, 0, 0, .12) 30%, rgba(255, 255, 255, .1) 60%, rgba(0, 0, 0, .16)), var(--c); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); }
+.couleurs u { position: absolute; right: 1px; top: 0; width: 22px; height: 22px; padding: 4px; border-radius: 50%; background: #4a2c17; box-shadow: 0 0 0 1.5px #ffe08a; opacity: 0; }
+.ui .couleurs button[aria-checked='true'] { background: rgba(255, 252, 240, .85); box-shadow: inset 0 0 0 2px #a8712a; }
+.couleurs button[aria-checked='true'] u { opacity: 1; }
+.remparts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 400px; }
+.ui .remparts button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 8px 10px; border-radius: 9px; text-align: center; background: rgba(255, 252, 240, .5); box-shadow: inset 0 0 0 1.5px rgba(163, 122, 75, .6); }
+.remparts i { width: 46px; height: 46px; }
+.remparts b { display: block; font: 700 18.5px/1.1 var(--titre); color: #4a2411; }
+.remparts small { display: block; margin-top: 3px; font-size: 12.8px; font-weight: 500; line-height: 1.3; color: #5b3d20; text-wrap: balance; }
+.ui .remparts button[aria-checked='true'] { background: #fdf0c8; box-shadow: inset 0 0 0 2.5px #c98a24, 0 3px 8px rgba(80, 45, 15, .22); }
+.ui .guet-note, .ui .guet-relais p { margin-top: 9px; font-size: 13.8px; font-weight: 500; line-height: 1.4; color: #5b3d20; text-wrap: pretty; }
+.guet-relais ul { display: flex; flex-direction: column; gap: 7px; }
+.guet-relais li { display: flex; align-items: center; gap: 10px; }
+.guet-relais li i { flex: none; width: 32px; height: 32px; }
+.guet-relais li b { display: block; font: 700 17.5px/1.1 var(--titre); color: #4a2411; }
+.guet-relais li small { font-size: 13px; font-weight: 550; color: var(--plume2); }
+
+/* le nouveau grade, chez Brune */
+.brevet { display: grid; justify-items: center; text-align: center; }
+.ui .brevet .fanion { margin-top: 3px; width: 104px; height: 130px; padding: 17px 13px 0; }
+.ui .brevet-sur { margin-top: 7px; font-size: 15px; font-weight: 600; color: var(--plume2); }
+.ui .brevet h3 { justify-content: center; margin-top: 2px; font: 700 34px/1 var(--titre) !important; color: #4a2411; text-wrap: balance; }
+.brevet dl { width: 100%; max-width: 420px; margin: 13px 0 4px; padding: 11px 14px 13px; border-radius: 9px; background: rgba(255, 252, 240, .7); box-shadow: inset 0 0 0 1.5px rgba(163, 122, 75, .6); text-align: left; }
+.brevet dt { font: 700 17px/1.1 var(--titre); color: #8a3a22; }
+.brevet dd { margin: 3px 0 0; font-size: 15px; font-weight: 500; line-height: 1.4; color: #3d2815; text-wrap: pretty; }
+.brevet dd + dt { margin-top: 11px; color: #3c6f22; }
+.brevet .fanion { animation: fanion-tombe .5s cubic-bezier(.2, .9, .3, 1.15) both; transform-origin: 50% 0; }
+@keyframes fanion-tombe { from { transform: scaleY(.1); opacity: 0; } }
+
+/* un prix baissé par le grade : l'ancien reste, barré */
+.ui s { color: #6b4827; text-decoration: line-through rgba(165, 50, 31, .8) 1.3px; }
+.ui .du-guet { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-size: 14px; font-weight: 600; color: #46301b; }
+.du-guet i { flex: none; width: 28px; height: 28px; }
+
+/* la feuille d'un relais : la même que pour parler */
+.relais { align-items: flex-end; justify-content: center; padding: 0 calc(var(--sd) + 8px) calc(var(--sb) + 8px) calc(var(--sg) + 8px); transition-duration: .2s; background: linear-gradient(rgba(8, 18, 14, 0) 55%, rgba(8, 18, 14, .5)); }
+.relais.ouvert { opacity: 1; visibility: visible; transition-delay: 0s; pointer-events: auto; }
+.relais.ouvert .parole { transform: none; }
+[data-ecran='relais'] .jeu > :not(.soldat, .annonce, .lueur) { opacity: 0 !important; transition: opacity .2s; }      /* si ui.js en fait un de ses écrans : va('relais') */
+.relais .parole-portrait span { padding: 13px; background: radial-gradient(circle at 50% 62%, #ffe9a8, #c98a3c 62%, #7a4a26); }
+.relais[data-etat='eteint'] .parole-portrait span { background: radial-gradient(circle at 50% 30%, #cfc6b4, #7d7362); }
+.relais[data-etat='eteint'] .parole-portrait svg { filter: grayscale(.9) brightness(.86); }
+.ui .relais-mot { font-size: 15px; font-weight: 550; line-height: 1.4; color: #3d2815; }
+.relais-mot:empty { display: none; }
+.relais .choix-quetes:empty { display: none; }
+.relais .choix-quete span { min-width: 0; }
+.relais .choix-quete small { display: block; margin-top: 2px; line-height: 1.3; }
+
+/* couché : les grades à droite, le reste à gauche ; le brevet s'étale */
+.ui:not(.debout) .guet > h4:first-child { margin-top: 0 !important; }
+.ui:not(.debout) .guet-tete .fanion { width: 74px; height: 93px; padding: 12px 9px 0; }
+.ui:not(.debout) .guet-tete h3 { font-size: 30px; }
+.ui:not(.debout) .brevet { grid-template-columns: auto 1fr; justify-items: start; text-align: left; column-gap: 18px; align-items: start; }
+.ui:not(.debout) .brevet .fanion { grid-row: 1 / 4; width: 92px; height: 115px; padding: 15px 11px 0; }
+.ui:not(.debout) .brevet-sur { margin-top: 0; font-size: 14px; }
+.ui:not(.debout) .brevet h3 { justify-content: flex-start; font-size: 29px !important; }
+.ui:not(.debout) .brevet dl { max-width: none; margin: 7px 0 0; padding: 8px 13px 9px; }
+.ui:not(.debout) .brevet dd { font-size: 14px; line-height: 1.32; }
+.ui:not(.debout) .brevet dd + dt { margin-top: 6px; }
+.ui:not(.debout) .remise + footer { margin-top: 8px; }
+.ui:not(.debout) .du-guet { margin-top: 6px; }
+.ui:not(.debout) .etal-tete .bourse { margin-top: 7px; }      /* rien sous la croix */
+.ui:not(.debout) .relais-mot:empty + .choix-quetes { margin-top: 15px; }
+/* ═══ fin du Guet ═══ */
+
+/* ═══ La forêt qui s’ouvre ═══ */
+/* la carte : elle se dessine juste après l'ouverture de la page, et arrive en douceur */
+.carte canvas { transition: opacity .28s; }
+.carte canvas.neuve { opacity: 0; transition: none; }
+
+/* une petite annonce peut porter une ligne de plus : ce que la quête rapporte au Guet, ce que le grade change au camp */
+.annonce.petite .plus { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 3px; font-style: normal; font-size: 12.5px; font-weight: 600; line-height: 1.25; color: #6b4a26; }
+.annonce.petite .apport { display: inline-flex; align-items: center; gap: 3px; font-weight: 750; color: #4a2c17; white-space: nowrap; }
+.annonce.petite .apport u { width: 17px; height: 17px; margin: 0; border-radius: 0; background: none; box-shadow: none; }
+.annonce.petite .apport s { text-decoration: none; font-weight: 600; color: var(--plume2); }
+.annonce.petite.camp b { font-size: 16.5px; line-height: 1.12; text-wrap: balance; }
+.annonce.petite.promotion > i { width: 44px; height: 44px; margin: -3px 0 -3px -2px; }
+.annonce.petite.promotion b { font-size: 21px; }
+/* un coin de forêt s'ouvre : la Blême se retire autour du nom */
+.annonce.grande.ouvre strong { color: #eef7f6; text-shadow: 0 2px 0 #1d3a46, 0 0 16px rgba(140, 205, 220, .75); }
+.annonce.grande.ouvre small { color: #cfe6e8; }
+
+/* la pause : le chemin de braises, sur une seule ligne */
+.reglage.braises { flex-direction: row; align-items: center; gap: 12px; }
+.reglage.braises label { flex: 1; display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.reglage.braises label svg { width: 20px; height: 20px; flex: none; }
+.braises .choix { grid-template-columns: 1fr 1fr; width: 132px; flex: none; }
+/* couché, chaque réglage tient sur sa ligne : les boutons du bas restent à l'écran */
+.ui:not(.debout) .reglage { flex-direction: row; align-items: center; gap: 9px; }
+.ui:not(.debout) .reglage:not(.braises) label { flex: none; }
+.ui:not(.debout) .reglage:not(.braises) .choix { flex: 1; min-width: 0; }
+.ui:not(.debout) .colonne { gap: 10px; }
+.ui:not(.debout) .choix button { padding: 0; font-size: 13.5px; }
+.ui:not(.debout) .vues button { font-size: 12.4px; letter-spacing: -.01em; }
+/* la Blême dit pourquoi on ne passe pas : deux courtes lignes plutôt qu'une phrase coupée par les bords */
+.raison.longue { width: max-content; max-width: min(290px, calc(100% - 32px)); box-sizing: border-box; padding: 7px 15px 9px; white-space: normal; text-align: center; text-wrap: balance; font-size: 15.5px; line-height: 1.22; }
+/* ═══ fin de la forêt ═══ */

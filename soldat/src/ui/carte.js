@@ -1,6 +1,7 @@
 // La boussole du haut de l'écran, la carte de la zone (dessinée à l'encre à partir de la vraie carte du jeu)
 // et la carte du royaume avec ses cinq Veilleuses.
-// Lit : state.map, state.zone, state.decouvertes, state.veilleuses, ZONES, suivi, marqueur et present (core/quetes.js).
+// Lit : state.map (avec ce que la Blême ferme : map.brume), state.zone, state.decouvertes, state.veilleuses, ZONES, suivi, marqueur et present (core/quetes.js), lanternes (core/camp.js).
+// Ce que la Blême cache n'est ni nommé, ni montré du doigt : ni sur la carte, ni par la boussole.
 import * as icones from './icons.js';
 import { nb, propre, el, bouton, un, memo, texte, classe, auToucher } from './menu.js';
 import { butOuvert, reperes } from './journal.js';
@@ -8,6 +9,8 @@ import { butOuvert, reperes } from './journal.js';
 const TOUR = Math.PI * 2;
 /** Le nord est vers les z négatifs (voir core/zones.js), l'est vers les x positifs. */
 const CAPS = [['S', 0], ['E', Math.PI / 2], ['N', Math.PI], ['O', -Math.PI / 2]];
+/** Ce point du monde est-il noyé dans la Blême ? (au bord, sur deux mètres, on le devine encore) */
+export const noye = (state, p) => p?.x != null && !!state.map?.brume && state.map.brume.dist(p.x, p.z) > 2;
 
 // ───────────────────────── Boussole ─────────────────────────
 const PX_RADIAN = 44;          // largeur d'un radian sur le ruban
@@ -133,6 +136,84 @@ function dessineLieu(g, genre, x, y, t, allumee) {
   g.restore();
 }
 
+const doux = (v) => { const t = Math.max(0, Math.min(1, v)); return t * t * (3 - 2 * t); };
+const PAYS = 115;                                // m : la moitié du carré où l'on peint le voile, un point par mètre
+let peint = { brume: null, toile: null };
+/** La Blême, peinte une fois pour toutes les tailles de carte : un lavis froid qui sèche en gardant un bord plus foncé, et déborde un peu du pays. */
+function peintBrume(brume, rayon) {
+  if (peint.brume === brume) return peint.toile;
+  const N = PAYS * 2, toile = peint.brume ? peint.toile : document.createElement('canvas');
+  toile.width = toile.height = N;
+  const g = toile.getContext('2d'), image = g.createImageData(N, N), p = image.data;
+  for (let j = 0, q = 0; j < N; j++) for (let i = 0; i < N; i++, q += 4) {
+    const x = i + 0.5 - PAYS, z = j + 0.5 - PAYS, loin = Math.hypot(x, z) - rayon;
+    if (loin > 11) continue;
+    // le bord ondule, comme au bout d'un pinceau trop mouillé
+    const d = brume.dist(x, z) + Math.sin(x * 0.43 + z * 0.17) * 0.8 + Math.sin(z * 0.51 - x * 0.23 + 2) * 0.8;
+    if (d < -2.2) continue;
+    const seche = Math.exp(-(((d - 0.9) / 1.5) ** 2)), tache = 0.5 + 0.25 * Math.sin(x * 0.11 + z * 0.07 + 1) + 0.25 * Math.sin(z * 0.13 - x * 0.05), f = 0.62 * tache + 0.3 * Math.min(1, d / 34);
+    p[q] = 238 - 40 * f - 78 * seche; p[q + 1] = 241 - 31 * f - 62 * seche; p[q + 2] = 238 - 23 * f - 52 * seche;
+    p[q + 3] = 249 * doux((d + 2.2) / 5.4) * (1 - doux((loin - 2) / 9));
+  }
+  g.putImageData(image, 0, 0);
+  peint = { brume, toile };
+  return toile;
+}
+/** Trois nuages de brume, à la plume et au lavis, dans un carré de 64 : des ronds [x, y, r], et les boucles tracées dedans [x, y, r, de, à]. Le pied s'efface : le nuage de devant le recouvre. */
+const NUAGES = [
+  { ronds: [[14, 34, 8], [25, 25, 11], [40, 23, 12.5], [52, 33, 8.5], [33, 35, 12]], boucles: [[25, 26, 5.6, 2.6, 6], [41, 25, 7, 3.1, 7.4], [41.4, 26.4, 3.2, 4.4, 8.4]] },
+  { ronds: [[12, 36, 6.5], [21, 29, 9], [33, 21, 11], [44, 30, 9.5], [54, 37, 6], [32, 36, 12]], boucles: [[33, 23, 6.4, 2.4, 6.8], [32.6, 24.2, 2.9, 3.8, 8], [21, 31, 4.6, 2.8, 5.9]] },
+  { ronds: [[18, 32, 9.5], [33, 28, 11], [47, 34, 8], [31, 37, 10]], boucles: [[19, 33.4, 5, 2.4, 6.6], [34, 29.4, 6, 3.2, 7.6], [34.4, 30.6, 2.7, 4.6, 8.6]] },
+];
+function peintNuage({ ronds, boucles }, l) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  c.width = c.height = Math.ceil(l);
+  g.scale(l / 64, l / 64);
+  g.lineCap = 'round';
+  const tour = () => { g.beginPath(); for (const [x, y, r] of ronds) { g.moveTo(x + r, y); g.arc(x, y, r, 0, 7); } };
+  tour(); g.lineWidth = 2.6; g.strokeStyle = 'rgba(86,104,118,.6)'; g.stroke();
+  const f = g.createLinearGradient(0, 11, 0, 48);
+  f.addColorStop(0, '#fdfdf9'); f.addColorStop(0.45, '#eef1ee'); f.addColorStop(1, '#c3cfd4');
+  g.fillStyle = f; tour(); g.fill();
+  g.strokeStyle = 'rgba(82,100,114,.5)'; g.lineWidth = 1.15;
+  for (const [x, y, r, de, a] of boucles) { g.beginPath(); g.arc(x, y, r, de, a); g.stroke(); }
+  const pied = g.createLinearGradient(0, 28, 0, 47);
+  pied.addColorStop(0, '#000'); pied.addColorStop(1, 'rgba(0,0,0,0)');
+  g.globalCompositeOperation = 'destination-in'; g.fillStyle = pied; g.fillRect(0, 0, 64, 64);
+  return c;
+}
+/** Pose le voile sur la carte : la peinture, une mer de nuages plus serrée au fond qu'au bord, et son nom là où elle est la plus large. */
+function dessineBrume(g, brume, { X, Y, k, t, rayon }) {
+  const h = des(907), l = 2 * PAYS * k, poses = [], plus = g.getTransform().a;
+  g.save();
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(peintBrume(brume, rayon), X(-PAYS), Y(-PAYS), l, l);
+  let large = 0, ou = null;                      // où écrire son nom : il faut de la place à gauche et à droite aussi
+  const cote = (50 * t) / k, vide = (x, z) => Math.min(brume.dist(x, z), rayon + 9 - Math.hypot(x, z));
+  for (let z = -rayon - 4, rang = 0; z <= rayon + 4; z += 7.4, rang++) for (let x = -rayon - 6 + (rang % 2) * 6; x <= rayon + 6; x += 12) {
+    const px = x + (h() - 0.5) * 6, pz = z + (h() - 0.5) * 4, a = h(), b = h(), d = brume.dist(px, pz), bord = rayon - Math.hypot(px, pz);
+    if (bord > -2 && d > 1.6) poses.push([px, pz, Math.min(1, 0.45 + d / 16), d < 5 ? 14 + a * 6 : 16 + a * a * 15, b]);
+    const v = Math.min(vide(x, z), vide(x - cote, z) + 5, vide(x + cote, z) + 5);
+    if (v > large) { large = v; ou = [x, z]; }
+  }
+  const nuages = NUAGES.map((n) => peintNuage(n, 27 * k * plus));
+  poses.sort((a, b) => a[1] - b[1]);
+  for (const [x, z, fort, large, b] of poses) {
+    const w = large * k;
+    g.save(); g.translate(X(x), Y(z)); if (b > 0.5) g.scale(-1, 1);
+    g.globalAlpha = fort; g.drawImage(nuages[Math.floor(b * 6) % 3], -w / 2, -w * 0.54, w, w);
+    g.restore();
+  }
+  if (large * k > 15 * t) {
+    const x = X(ou[0]), y = Y(ou[1]), fond = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+    fond.addColorStop(0, 'rgba(247,249,246,.95)'); fond.addColorStop(0.55, 'rgba(247,249,246,.8)'); fond.addColorStop(1, 'rgba(247,249,246,0)');
+    g.save(); g.translate(x, y); g.scale(66 * t, 25 * t); g.fillStyle = fond; g.beginPath(); g.arc(0, 0, 1, 0, 7); g.fill(); g.restore();
+    g.font = `italic 700 ${(25 * t).toFixed(1)}px Grenze, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = `${(1.6 * t).toFixed(1)}px`;
+    g.fillStyle = '#4a6170'; g.fillText('La Blême', x, y);
+  }
+  g.restore();
+}
+
 /** Coupe un nom trop long en deux lignes, au milieu. */
 function coupe(nom) {
   if (nom.length < 17) return [nom];
@@ -172,10 +253,14 @@ export function lieuxDits(R, state, zone) {
   return dits;
 }
 
-/** Dessine toute la zone. `dits` : voir lieuxDits. `reperes` : [{x, z}], les épingles posées par-dessus (les noms les évitent). Renvoie de quoi placer un point du monde sur l'image. */
-function dessineZone(g, W, H, state, zone, dits, reperes) {
-  const map = state.map, rayon = zone.rayon, k = Math.min(W, H) / 2 / (rayon + 11), cx = W / 2, cy = H / 2;
-  const X = (x) => cx + x * k, Y = (z) => cy + z * k, h = des(4242), c = LAVIS[zone.theme] || LAVIS.foret, t = Math.min(W, H) / 346;
+/** De quoi placer un point du monde sur l'image. k : pixels par mètre ; t : l'échelle des dessins. */
+function placeDe(W, H, zone) {
+  const k = Math.min(W, H) / 2 / (zone.rayon + 11);
+  return { X: (x) => W / 2 + x * k, Y: (z) => H / 2 + z * k, k, t: Math.min(W, H) / 346, rayon: zone.rayon };
+}
+/** Dessine toute la zone, telle que placeDe la pose. `dits` : voir lieuxDits. `reperes` : [{x, z}], les épingles posées par-dessus (les noms les évitent). `veilleurs` : [{x, z, nom}], les lanternes plantées et qui veille à côté. */
+function dessineZone(g, W, H, state, zone, place, dits, reperes, veilleurs) {
+  const map = state.map, { X, Y, k, t, rayon } = place, cx = W / 2, cy = H / 2, h = des(4242), c = LAVIS[zone.theme] || LAVIS.foret;
   const decouverts = new Set(state.decouvertes || []);
   g.clearRect(0, 0, W, H);
   g.lineJoin = g.lineCap = 'round';
@@ -236,9 +321,10 @@ function dessineZone(g, W, H, state, zone, dits, reperes) {
   }
 
   // ce qui prend de la place : les lieux connus, le refuge, les passages
-  const lieux = zone.lieux.filter((l) => decouverts.has(l.id) || l.genre === 'veilleuse');
-  const inconnus = zone.lieux.filter((l) => !lieux.includes(l) && (l.genre !== 'cache' || dits.has(l.id)));      // une cachette ne se montre pas toute seule
-  const prises = [...lieux.map((l) => ({ x: X(l.x), y: Y(l.z), r: 17 * t })), ...inconnus.map((l) => ({ x: X(l.x), y: Y(l.z), r: 12 * t })), { x: X(zone.refuge.x), y: Y(zone.refuge.z), r: 17 * t }, ...zone.passages.map((p) => ({ x: X(p.x), y: Y(p.z), r: 11 * t }))];
+  const refuge = map.refuge || zone.refuge, camp = refuge.r * k, montres = zone.lieux.filter((l) => !noye(state, l)), passages = zone.passages.filter((p) => !noye(state, p));
+  const lieux = montres.filter((l) => decouverts.has(l.id) || l.genre === 'veilleuse');
+  const inconnus = montres.filter((l) => !lieux.includes(l) && (l.genre !== 'cache' || dits.has(l.id)));      // une cachette ne se montre pas toute seule
+  const prises = [...lieux.map((l) => ({ x: X(l.x), y: Y(l.z), r: 17 * t })), ...inconnus.map((l) => ({ x: X(l.x), y: Y(l.z), r: 12 * t })), { x: X(refuge.x), y: Y(refuge.z), r: Math.max(17 * t, camp) }, ...passages.map((p) => ({ x: X(p.x), y: Y(p.z), r: 11 * t })), ...veilleurs.map((l) => ({ x: X(l.x), y: Y(l.z), r: 9 * t }))];
 
   // arbres et sommets, du plus loin au plus près
   const signes = [], pas = 8.4 * t, grille = new Set();
@@ -247,11 +333,11 @@ function dessineZone(g, W, H, state, zone, dits, reperes) {
     const x = X(a.x), y = Y(a.z);
     if (a.edge && Math.hypot(a.x, a.z) > rayon + 9) continue;
     const cle = Math.floor(x / pas) * 1000 + Math.floor(y / pas);
-    if (grille.has(cle) || map.trailDistance(a.x, a.z) < 2.9) continue;
+    if (grille.has(cle) || map.sentier(a.x, a.z) < 2.9 || map.brume?.dist(a.x, a.z) > 4) continue;
     grille.add(cle);
     signes.push([a.type, a.x, a.z, (4.3 + (a.scale || 1) * 1.7) * (a.scale > 1.45 ? 1.25 : 1)]);
   }
-  for (const r of map.rocks) if (r.r > 0.85 && h() > 0.5) signes.push(['rocher', r.x, r.z, 2 + r.r * 1.4]);
+  for (const r of map.rocks) if (r.r > 0.85 && h() > 0.5 && !noye(state, r)) signes.push(['rocher', r.x, r.z, 2 + r.r * 1.4]);
   signes.sort((a, b) => a[2] - b[2]);
   g.strokeStyle = '#4a321d'; g.lineWidth = 0.95 * Math.max(1, t * 0.9);
   for (const [type, x, z, s] of signes) {
@@ -260,6 +346,8 @@ function dessineZone(g, W, H, state, zone, dits, reperes) {
     g.fillStyle = type === 'mont' ? '#eef0ea' : type === 'rocher' ? '#ded3b6' : `rgb(${zone.theme === 'cols' ? '214,220,206' : zone.theme === 'marais' ? '204,206,160' : '207,206,142'})`;
     if (type === 'rocher') { g.beginPath(); g.moveTo(px - T, py); g.lineTo(px - T * 0.5, py - T * 0.9); g.lineTo(px + T * 0.4, py - T * 0.8); g.lineTo(px + T, py); g.closePath(); g.fill(); g.stroke(); } else (SIGNES[type] || SIGNES.chene)(g, px, py, T);
   }
+
+  if (map.brume) dessineBrume(g, map.brume, place);
 
   // les lieux
   const allumee = (state.veilleuses || []).includes(zone.id);
@@ -287,12 +375,15 @@ function dessineZone(g, W, H, state, zone, dits, reperes) {
   }
   const autour = (r) => [[0, r + 11, 'center'], [0, -r - 11, 'center'], [r + 4, 0, 'left'], [-r - 4, 0, 'right'], [r, r + 4, 'left'], [-r, r + 4, 'right']];
   const T1 = Math.max(12, 12.6 * Math.min(1.25, t));
-  const maison = [X(zone.refuge.x), Y(zone.refuge.z)];
-  dessineRefuge(g, maison[0], maison[1], 30 * t);
-  nomme(zone.refuge.nom, maison[0], maison[1], T1 + 0.6, '#9c2a20', autour(13));
+  const maison = [X(refuge.x), Y(refuge.z)], bati = (nom) => (map.evolutions || []).some((id) => id.startsWith(nom));
+  dessineEnceinte(g, maison[0], maison[1], camp, bati('rempart_') ? 2 : bati('palissade_') ? 1 : 0, t);
+  dessineRefuge(g, maison[0], maison[1], 30 * t * Math.sqrt(refuge.r / 12.5));
+  nomme(zone.refuge.nom, maison[0], maison[1], T1 + 0.6, '#9c2a20', autour(camp / t + 2));
+  for (const l of veilleurs) dessineLanterne(g, X(l.x), Y(l.z), 21 * t);
+  for (const l of veilleurs) if (l.nom) nomme(l.nom, X(l.x), Y(l.z), T1 - 0.4, '#7a4a12', autour(8));
   for (const l of lieux) nomme(l.nom, X(l.x), Y(l.z), T1, ENCRE, autour(l.genre === 'veilleuse' ? 17 : 13));
   for (const l of inconnus) if (dits.has(l.id)) nomme(l.nom, X(l.x), Y(l.z), T1 - 0.4, '#7d5c39', autour(10));
-  for (const p of zone.passages) {
+  for (const p of passages) {
     const a = Math.atan2(p.x, p.z), x = X(p.x), y = Y(p.z);
     g.save(); g.translate(x, y); g.rotate(-a); g.scale(t, t); g.beginPath(); g.moveTo(-5, -7); g.lineTo(0, -4); g.lineTo(5, -7); g.lineTo(5, 1); g.lineTo(9, 1); g.lineTo(0, 11); g.lineTo(-9, 1); g.lineTo(-5, 1); g.closePath(); g.lineWidth = 4; g.strokeStyle = PAPIER; g.stroke(); g.lineWidth = 1.7; g.strokeStyle = ENCRE; g.fillStyle = '#c8573a'; g.stroke(); g.fill(); g.restore();
     nomme(p.nom, x, y, T1 - 0.4, '#8a3a22', autour(12));
@@ -304,7 +395,33 @@ function dessineZone(g, W, H, state, zone, dits, reperes) {
   for (let i = 0; i < 4; i++) { g.save(); g.translate(0, 2); g.rotate((i * Math.PI) / 2); g.beginPath(); g.moveTo(0, i ? -13 : -17); g.lineTo(3, -3); g.lineTo(0, 0); g.closePath(); g.fillStyle = i ? ENCRE : '#b8342a'; g.fill(); g.beginPath(); g.moveTo(0, i ? -13 : -17); g.lineTo(-3, -3); g.lineTo(0, 0); g.closePath(); g.fillStyle = PAPIER; g.fill(); g.stroke(); g.restore(); }
   g.font = '700 13px Grenze, Georgia, serif'; g.textAlign = 'center'; g.fillStyle = ENCRE; g.fillText('N', 0, -20);
   g.restore();
-  return { X, Y, t };
+}
+/** Le tour du camp, à sa taille du moment. `stade` : 0, de l'herbe foulée ; 1, une palissade de pieux ; 2, un rempart. */
+function dessineEnceinte(g, x, y, r, stade, t) {
+  g.save(); g.translate(x, y);
+  const sol = g.createRadialGradient(0, 0, 0, 0, 0, r * 1.08);
+  sol.addColorStop(0, 'rgba(252,238,196,.95)'); sol.addColorStop(0.8, 'rgba(246,224,170,.75)'); sol.addColorStop(1, 'rgba(246,224,170,0)');
+  g.fillStyle = sol; g.beginPath(); g.arc(0, 0, r * 1.08, 0, 7); g.fill();
+  g.strokeStyle = ENCRE;
+  if (!stade) { g.setLineDash([1.6 * t, 4 * t]); g.globalAlpha = 0.6; }
+  g.lineWidth = (stade === 2 ? 3.6 : 1.3) * t; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke();
+  if (stade === 2) { g.strokeStyle = '#e9d3a0'; g.lineWidth = 1.5 * t; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }
+  g.strokeStyle = ENCRE;
+  // des pieux, ou des créneaux
+  const n = Math.round((TOUR * r) / ((stade === 2 ? 6.4 : 4.4) * t)), de = stade === 2 ? 1.6 * t : -1.6 * t, a = stade === 2 ? 3.8 * t : 2.6 * t;
+  if (stade) { g.lineWidth = (stade === 2 ? 2.8 : 1.4) * t; g.beginPath(); for (let i = 0; i < n; i++) { const s = Math.sin((i / n) * TOUR), c = Math.cos((i / n) * TOUR); g.moveTo(s * (r + de), c * (r + de)); g.lineTo(s * (r + a), c * (r + a)); } g.stroke(); }
+  g.restore();
+}
+/** Une lanterne plantée : un poteau, une petite cage de verre, et sa lueur. */
+function dessineLanterne(g, x, y, t) {
+  const lueur = g.createRadialGradient(x, y - t * 0.3, 0, x, y - t * 0.3, t * 1.05);
+  lueur.addColorStop(0, 'rgba(255,190,70,.85)'); lueur.addColorStop(0.5, 'rgba(255,190,70,.3)'); lueur.addColorStop(1, 'rgba(255,190,70,0)');
+  g.fillStyle = lueur; g.fillRect(x - t * 1.05, y - t * 1.35, t * 2.1, t * 2.1);
+  g.save(); g.translate(x - t / 2, y - t * 0.8); g.scale(t / 32, t / 32); g.lineJoin = g.lineCap = 'round';
+  const poteau = new Path2D('M14.6 31V24H17.4V31Z'), cage = new Path2D('M9.6 9H22.4L21 24H11ZM11 9L16 3L21 9Z'), feu = new Path2D('M16 11C18.6 14.4 19.6 16 19 18.8C18.6 21 17.4 21.8 16 21.8S13.4 21 13 18.8C12.6 16.4 15 15 16 11Z');
+  for (const [p, f] of [[poteau, '#9a6a3c'], [cage, '#fff0bd']]) { g.lineWidth = 7; g.strokeStyle = PAPIER; g.stroke(p); g.lineWidth = 3; g.strokeStyle = ENCRE; g.stroke(p); g.fillStyle = f; g.fill(p); }
+  g.fillStyle = '#ee8a24'; g.fill(feu);
+  g.restore();
 }
 function dessineRefuge(g, x, y, t) {
   g.save(); g.translate(x - t / 2, y - t * 0.55); g.scale(t / 32, t / 32); g.lineJoin = 'round';
@@ -377,7 +494,7 @@ export function createCarte({ regles: R }) {
     <div class="bascule" role="radiogroup" aria-label="Carte montrée"></div>`);
   const vue = un(e, '.carte-vue'), toile = un(e, 'canvas'), points = un(e, '.carte-points'), royaume = un(e, '.carte-royaume');
   const liste = un(e, 'ul'), compte = un(e, '.carte-compte'), titre = un(e, 'h2'), sous = un(e, '.page-tete p');
-  let mode = 'zone', etat = null, dessinee = '', place = null, choisi = null;
+  let mode = 'zone', etat = null, dessinee = '', choisi = null, attend = 0;
   const boutons = [['zone', 'La région'], ['royaume', 'Le royaume']].map(([id, nom]) => {
     const b = bouton('', nom, nom);
     b.setAttribute('role', 'radio');
@@ -395,20 +512,29 @@ export function createCarte({ regles: R }) {
     if (mode === 'royaume') { montreRoyaume(); return; }
     titre.textContent = zone.nom;
     sous.textContent = zone.sousTitre || '';
-    const W = vue.clientWidth, H = vue.clientHeight;
+    const W = vue.clientWidth, H = vue.clientHeight, place = placeDe(W, H, zone);
     if (!W || !H) return;
     const dpr = Math.min(2, devicePixelRatio || 1);
     // les trois quêtes suivies (celle qu'on a demandé à voir passe devant), et les autres en simples points
-    const toutes = reperes(R, etat, ...Object.keys(etat.quetes.encours)), tenues = toutes.slice(0, 3), voulue = quete && toutes.find((q) => q.id === quete);
+    const toutes = reperes(R, etat, ...Object.keys(etat.quetes.encours)).filter((q) => !q.ou.ici || !noye(etat, q.ou)), tenues = toutes.slice(0, 3), voulue = quete && toutes.find((q) => q.id === quete);
     const suivies = voulue && !tenues.includes(voulue) ? [voulue, ...tenues.slice(0, 2)] : tenues, autres = toutes.filter((q) => !suivies.includes(q));
     const epingles = suivies.filter((q) => q.ou.x != null), dits = lieuxDits(R, etat, zone);
-    const cle = [zone.id, W, H, dpr, (etat.decouvertes || []).join(), (etat.veilleuses || []).join(), [...dits].join(), epingles.map((q) => `${Math.round(q.ou.x)},${Math.round(q.ou.z)}`).join(' '), !!document.fonts?.check?.('700 12px Grenze')].join('|');
+    const veilleurs = R.lanternes(etat).map((l) => ({ x: l.x, z: l.z, nom: l.qui === 'lanterne' ? '' : R.PNJS[l.qui]?.nom || '' }));
+    const cle = [zone.id, W, H, dpr, etat.map.version, veilleurs.map((l) => `${l.x}${l.nom}`).join(), (etat.decouvertes || []).join(), (etat.veilleuses || []).join(), [...dits].join(), epingles.map((q) => `${Math.round(q.ou.x)},${Math.round(q.ou.z)}`).join(' '), !!document.fonts?.check?.('700 12px Grenze')].join('|');
     if (cle !== dessinee) {
       dessinee = cle;
-      toile.width = W * dpr; toile.height = H * dpr;
-      const g = toile.getContext('2d');
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      place = dessineZone(g, W, H, etat, zone, dits, epingles.map((q) => q.ou));
+      // la page s'ouvre d'abord, la carte se dessine juste après : l'ouverture ne s'arrête jamais
+      const s = etat, ici = epingles.map((q) => q.ou);
+      toile.classList.toggle('neuve', toile.dataset.zone !== zone.id);
+      cancelAnimationFrame(attend);
+      attend = requestAnimationFrame(() => { attend = requestAnimationFrame(() => {
+        toile.width = W * dpr; toile.height = H * dpr;
+        const g = toile.getContext('2d');
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        dessineZone(g, W, H, s, zone, place, dits, ici, veilleurs);
+        toile.dataset.zone = zone.id;
+        toile.classList.remove('neuve');
+      }); });
     }
     const { X, Y } = place, h = etat.hero, quoi = (q) => (q.prete ? { texte: R.vaVoir(R.QUETES[q.id].rend, 'Retourne') } : butOuvert(q) || {});
     // des épingles au même endroit s'écartent, pour qu'on lise leurs numéros
@@ -426,7 +552,7 @@ export function createCarte({ regles: R }) {
     liste.innerHTML = suivies.map((q, i) => `<li class="${q.prete ? 'prete' : ''}${q.id === quete ? ' vue' : ''}"><b>${i + 1}</b><span><strong>${propre(q.titre)}</strong>${propre(quoi(q).texte)}${quoi(q).n > 1 ? ` <em>${quoi(q).compte}/${quoi(q).n}</em>` : ''}${q.ou.zone && !q.ou.ici ? `<small>Ailleurs${nb}: ${propre(R.ZONES[q.ou.zone].nom)}</small>` : ''}</span></li>`).join('') || '<li class="rien"><span>Aucune quête en cours. Au refuge, une flamme dorée brûle au-dessus de ceux qui ont besoin de toi.</span></li>';
     if (autres.length) liste.append(el('li', 'autres', {}, `<b></b><span>${autres.length > 1 ? `${autres.length} autres quêtes, dans ton journal` : 'Une autre quête, dans ton journal'}</span>`));
     const vus = zone.lieux.filter((l) => (etat.decouvertes || []).includes(l.id)).length;
-    compte.textContent = `Lieux découverts${nb}: ${vus} sur ${zone.lieux.length}`;
+    compte.textContent = etat.map.brume ? `Lieux découverts${nb}: ${vus}. La Blême cache le reste.` : `Lieux découverts${nb}: ${vus} sur ${zone.lieux.length}`;
   }
 
   function montreRoyaume() {

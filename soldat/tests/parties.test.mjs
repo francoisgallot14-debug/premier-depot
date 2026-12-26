@@ -196,6 +196,22 @@ test('les réglages abîmés ou refusés ne bloquent rien', async () => {
   t.panne = 'plein'; assert.equal(p.gardeOptions({ ...p.litOptions(), qualite: 'belle' }), false); assert.equal(p.litOptions().qualite, 'belle');
 });
 
+test('le chemin de braises : montré au départ, et le choix se garde', async () => {
+  const t = telephone(), p = await onglet();
+  assert.equal(p.litOptions().braises, true);
+  t.m.set('petit-soldat.options.v1', '{"qualite":"belle"}'); assert.equal(p.litOptions().braises, true, 'des réglages d’avant cette option');
+  p.gardeOptions({ ...p.litOptions(), braises: false });
+  const o = (await onglet()).litOptions(); assert.equal(o.braises, false, 'un autre jour'); assert.equal(o.qualite, 'belle');
+});
+
+test('l’écran titre connaît le grade ; une partie d’avant les grades n’en a pas', async () => {
+  const t = telephone(), p = await onglet(), texte = JSON.parse(partie({ niveau: 4 }));
+  t.m.set(cle(0), JSON.stringify({ ...texte, camp: { ...texte.camp, grade: 2 } }));
+  const { camp, ...vieille } = texte; t.m.set(cle(1), JSON.stringify(vieille));
+  assert.equal(p.liste()[0].grade, 2); assert.equal(p.ouvre('p0').camp.grade, 2);
+  assert.equal(p.liste()[1].grade, null); assert.ok(camp && p.ouvre('p1').camp, 'elle se joue quand même');
+});
+
 test('prévenu par un autre onglet', async () => {
   telephone();
   const p = await onglet(), vus = [], f = {};

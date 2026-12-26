@@ -13,6 +13,8 @@ const boucle = (a, b) => geste([[0, a], [0.5, b], [1, a]]);
 /** Bras croisés : l'avant-bras droit par-dessus, la main gauche sous le bras droit. */
 const CROISES = posture({ hanches: [-0.03, -0.012, 0], bassin: [0, 0.05, -0.03], torse: [-0.03, 0, 0.02], tete: [0.02, 0, 0], d: [[0.52, -0.5, 0.48], D([0.95, 0.25, -0.1], [0.2, 0.9, 0.3]), -0.1], g: [[-0.5, -0.56, 0.36], G([-0.95, 0.05, -0.2], [-0.1, 0.9, 0.3]), -0.1], prise: [0.2, 0.25] }, REPOS);
 const HANCHE = posture({ hanches: [0.05, -0.02, 0], bassin: [0, 0.1, 0.07], torse: [0, -0.05, -0.07], d: [[-0.3, -0.92, 0.06], D([0.55, -0.6, 0.6], [-0.3, 0.6, -0.7]), 0.5], piedD: [-0.2, 0, 0.06, 0, -0.5], prise: [0.25, 0.3] }, REPOS);
+/** Campé, les deux poings sur les hanches, le torse bombé. */
+const POINGS = posture({ hanches: [0, -0.02, 0], bassin: [-0.04, 0, 0], torse: [-0.07, 0, 0], tete: [0.04, 0, 0], d: [[-0.04, -0.72, 0.2], D([0.75, -0.45, 0.45], [-0.3, 0.45, 0.85]), 0.55], g: [[0.04, -0.72, 0.2], G([-0.75, -0.45, 0.45], [0.3, 0.45, 0.85]), 0.55], piedD: [-0.2, 0, 0.02, 0, -0.42], piedG: [0.2, 0, 0, 0, 0.36], prise: [0.75, 0.75] }, REPOS);
 const DOS = posture({ torse: [-0.05, 0, 0], d: [[0.24, -0.92, -0.34], D([0.7, -0.6, 0], [0, 0.4, -1])], g: [[-0.24, -0.9, -0.38], G([-0.7, -0.6, 0], [0, 0.4, -1])], prise: [0.4, 0.4] }, REPOS);
 const TRAVAIL = posture({ hanches: [0, -0.06, -0.04], bassin: [0.12, 0, 0], torse: [0.24, 0.05, 0], tete: [0.42, 0, 0], d: [[0.1, -0.6, 0.72], D([0.4, -0.3, 0.9], [0.4, 0.9, 0])], g: [[-0.1, -0.62, 0.72], G([-0.4, -0.3, 0.9], [-0.4, 0.9, 0])], prise: [0.6, 0.45] }, REPOS);
 /** Assis sur un rondin (0,45 m), les avant-bras sur les cuisses, vers le feu. */
@@ -25,6 +27,7 @@ export const ATTITUDES = {
   debout: null,
   croises: vit(CROISES, { hanches: [0.02, -0.015, 0], bassin: [0, 0.02, 0.03], torse: [-0.02, 0.04, -0.02] }),
   hanche: vit(HANCHE, { hanches: [0.035, -0.015, 0], tete: [0.02, 0.06, 0.04] }),
+  poings: vit(POINGS, { hanches: [0.02, -0.014, 0], bassin: [-0.04, 0.04, 0.02], torse: [-0.09, -0.03, -0.02], tete: [0.02, 0.06, 0.03] }),
   dos: vit(DOS, { hanches: [-0.03, -0.012, 0], bassin: [0, 0, -0.03], torse: [-0.03, 0.05, 0.03] }),
   travail: vit(TRAVAIL, { torse: [0.27, -0.05, 0], d: [[0.16, -0.56, 0.68], D([0.5, -0.1, 0.9], [0.3, 0.9, 0])], tete: [0.45, 0.06, 0] }),
   assis: vit(ASSIS, { torse: [0.46, 0.05, 0.02], tete: [0.12, 0.08, 0] }),

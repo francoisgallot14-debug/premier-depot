@@ -49,6 +49,10 @@ function devant(espece, d, plus = {}) {
 const piece = (base, rarete) => (coeur.OBJETS[base] ? coeur.nouvelObjet(state, base, 40, rarete) : null);
 const pose = (id, dx = 1.2, dz = 1.2) => { const p = state.pnj.find((o) => o.id === id) || ZONES[state.zone].tableau; state.hero.x = p.x + dx; state.hero.z = p.z + dz; };
 function parle(id) { pose(id); avance(0.4); ui.interact(); }
+/** Se tenir devant un relais et toucher le bouton d'action. */
+function relais(id) { const r = ZONES.foret.relais.find((o) => o.id === id); Object.assign(state.hero, { x: r.x + 1, z: r.z + 1 }); avance(0.4); ui.interact(); avance(0.1, false); }
+/** Ouvrir la conversation jusqu'à l'écran où cette personne vend et achète. */
+function vend(id) { pose(id); ui.talk({ ...coeur.dialogue(state, id), proposees: [], encours: [], pretes: [] }); }
 const milieu = { classe: 'soldat', niveau: 9, spe: 'rempart', xp: 1500, zone: 'marais', veilleuses: ['foret'], decouvertes: ['tour_chenebrume', 'reserve', 'camp_six_doigts', 'taniere', 'cabane', 'bac', 'cimetiere', 'arbre_rubans', 'abbaye'],
   talents: { cuir_tanne: 2, main_ferme: 1, epaule_en_avant: 1, bois_double: 2 }, quetes: { faites: jusqua('m5'), pages: [1, 3, 4, 5, 6, 7] } };
 
@@ -80,14 +84,24 @@ const shots = [
   { name: 'dialogue-page', run: async () => { partie(milieu); ui.onEvent({ type: 'lecture', titre: 'Carnet, page 6', texte: 'Le conseil a écrit le nom de la prochaine gardienne. J’ai lu trois fois. Ils n’ont même pas fait de faute à “Vaur”.', page: 6 }, state); await fige(500); } },
   { name: 'journal', run: async () => { partie(milieu, ['m5', 'm6']); ui.openPage('journal'); await fige(500); } },
   { name: 'journal-histoire', run: async () => { [...root.querySelectorAll('.journal .bascule button')][2].click(); await fige(300); } },
+  // le Guet : la page du journal à trois grades, le brevet, un relais, et la cuisine à moitié prix
+  { name: 'guet-recrue', run: async () => { partie({ niveau: 2, quetes: { faites: jusqua('g1') }, camp: {} }); ui.openPage('journal', 'guet'); await fige(500); } },
+  { name: 'guet-vigie', run: async () => { partie({ niveau: 3, quetes: { faites: jusqua('g3') }, camp: { grade: 2, relais: { relais_coupes: 'lanterne' } } }); ui.openPage('journal', 'guet'); await fige(500); } },
+  { name: 'guet-bras-droit', run: async () => { partie({ niveau: 5, quetes: { faites: jusqua('f8') }, camp: { grade: 4, couleur: 'bleu', rempart: 'pierre', relais: { relais_coupes: 'odon', relais_mare: 'petit_luc', relais_nord: 'lanterne' } } }); ui.openPage('journal', 'guet'); await fige(500); } },
+  { name: 'guet-bas', run: async () => { const l = root.querySelector('.journal-liste'); l.scrollTop = 1e4; await fige(300); } },
+  { name: 'promotion-parole', run: async () => { partie({ niveau: 2, quetes: { faites: jusqua('f4') }, camp: {} }); parle('brune'); await fige(600); } },
+  { name: 'promotion', run: async () => { for (let i = 0; i < 9 && !root.querySelector('.brevet'); i++) root.querySelector('.parole footer .papier-btn').click(); await fige(900); } },
+  { name: 'relais', run: async () => { partie({ niveau: 3, quetes: { faites: jusqua('g3') }, camp: { grade: 2 } }); relais('relais_coupes'); await fige(500); } },
+  { name: 'relais-poster', run: async () => { partie({ niveau: 4, quetes: { faites: jusqua('f5') }, camp: { grade: 4, relais: { relais_coupes: 'odon', relais_mare: 'lanterne' } } }); relais('relais_coupes'); await fige(500); } },
+  { name: 'cuisine-guet', run: async () => { partie({ niveau: 3, pieces: 64, repas: 4, quetes: { faites: jusqua('g2') }, camp: { grade: 1 } }); vend('perrine'); [...root.querySelectorAll('.choix-quete.vendre')][1].click(); await fige(500); } },
   { name: 'carte', run: async () => { partie(milieu, ['m5', 'm6']); ui.openPage('carte'); await fige(600); } },
   { name: 'royaume', run: async () => { [...root.querySelectorAll('.carte .bascule button')][1].click(); await fige(400); } },
-  { name: 'carte-foret', run: async () => { partie({ niveau: 3, xp: 200, decouvertes: ['reserve', 'mare', 'cabane'], quetes: { faites: ['f1', 'f2', 'f3'] } }, ['f4']); ui.openPage('carte'); await fige(600); } },
+  { name: 'carte-foret', run: async () => { partie({ niveau: 3, xp: 200, decouvertes: ['reserve', 'mare', 'cabane'], quetes: { faites: jusqua('f4') } }, ['f4']); ui.openPage('carte'); await fige(600); } },
   { name: 'carte-cols', run: async () => { partie({ ...milieu, niveau: 13, zone: 'cols', veilleuses: ['foret', 'marais'], decouvertes: ['arche_vent', 'tombes_guet', 'lac_gele', 'nid', 'fort'], quetes: { faites: jusqua('c6') } }, ['c6']); ui.openPage('carte'); await fige(600); } },
   { name: 'talents', run: async () => { partie(milieu); ui.openPage('talents'); await attends(60); root.querySelector('[data-id="pied_ferme"]').click(); root.querySelector('.papier-btn.or').click(); root.querySelector('.papier-btn.or')?.click(); await fige(500); } },
   { name: 'talents-debut', run: async () => { partie({ classe: 'mage', niveau: 3 }); ui.openPage('talents'); await fige(500); } },
   { name: 'specialisation', run: async () => { partie({ classe: 'rodeur', niveau: 5, talents: { oeil_vif: 2, jambes_legeres: 1 } }); ui.openPage('talents'); await attends(60); root.querySelector('.voie').click(); await fige(500); } },
-  { name: 'niveau', run: async () => { partie({ classe: 'soldat', niveau: 3, xp: 40, quetes: { faites: ['f1', 'f2'] } }, ['f4']); ui.onEvent({ type: 'niveau', n: 3, sorts: ['charge'], points: 1 }, state); await attends(1100); } },
+  { name: 'niveau', run: async () => { partie({ classe: 'soldat', niveau: 3, xp: 40, quetes: { faites: jusqua('f4') } }, ['f4']); ui.onEvent({ type: 'niveau', n: 3, sorts: ['charge'], points: 1 }, state); await attends(1100); } },
   { name: 'decouverte', run: async () => { partie(milieu, ['m5']); await attends(500); ui.onEvent({ type: 'decouverte', nom: 'L’Arbre aux rubans' }, state); await attends(900); } },
   { name: 'coffre', run: async () => { partie(milieu, ['m5']); await attends(500); const o = [piece('coiffe_mailles', 'rare'), piece('casque_cuir', 'soigne')]; ui.onEvent({ type: 'coffre_ouvert', rare: true, objets: o }, state); await attends(900); } },
   { name: 'prete', run: async () => { partie(milieu, ['m5']); await attends(500); ui.onEvent({ type: 'quete_prete', id: 'm5' }, state); await attends(900); } },

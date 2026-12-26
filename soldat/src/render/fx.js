@@ -4,7 +4,7 @@
 //   fx.onEvent(e, state, refs)            pour CHAQUE événement renvoyé par update() du jeu
 //   fx.update(dt, state, refs, camera)    une fois par image, APRÈS le héros, les monstres et la caméra
 //   fx.setMap(map)                        en changeant de zone (vide aussi l'écran) · fx.setQuality('belle' | 'economie') · fx.clear() · fx.resize() · fx.dispose()
-//   refs = { hero }                       le héros de hero.js ; sans lui, les tirs partent de devant le personnage
+//   refs = { hero, gens }                 le héros de hero.js (sans lui, les tirs partent de devant le personnage) ; gens : ceux de jeu/vivants.js, là où on les voit
 //
 // Où changer quoi : fx/tirs.js (ce qui vole), fx/zones.js (attaques annoncées, zones au sol), fx/etats.js (brûlé, gelé…, incantations, repas),
 // fx/coups.js (impacts, chiffres), fx/moments.js (niveau, coffres, Veilleuse) ; les dessins sont dans fx/marques.js, particules.js, objets.js, colonnes.js.
@@ -27,7 +27,7 @@ import { C, smooth, largeurDe, sommetDe, sin, cos } from './fx/commun.js';
 
 export { FX_CSS } from './fx/chiffres.js';
 
-const personne = (state, id) => { const l = state.pnj || []; for (let i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; };
+const personne = (state, id, refs) => { const g = refs?.gens?.get(id); if (g) return g; const l = state.pnj || []; for (let i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; };
 const monstre = (state, id) => { const l = state.mobs || state.wolves; for (let i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; };
 
 /**
@@ -78,6 +78,14 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
       case 'charge_start': chargeT = 0; break;
       case 'target': if (e.id != null) ringPop = 1; break;
       case 'hero_revive': trail.clear(); hadTip = false; break;
+      // le camp : sobre. Ce qui se bâtit et la Blême qui recule se voient déjà tout seuls (decor/camp.js, bleme.js).
+      case 'promotion': K.rond(h.x, h.z, 1.5, C.or, 0.6, 0.8); K.motes(h.x, K.pied(h.x, h.z), h.z, 9, C.or, 0.7, 2.6); break;
+      case 'relais': {
+        const p = (state.map.props || []).find((o) => o.type === 'relais' && Math.hypot(o.x - e.x, o.z - e.z) < 1), a = p ? p.rot : 0, x = e.x + cos(a) * 0.33, z = e.z - sin(a) * 0.33, y = K.sol(e.x, e.z) + 0.8;      // là où pend la lanterne
+        if (e.action === 'planter') { K.eclat(x, y, z, 0.5, C.feuVif, 0.3); K.sparks(x, y, z, 7, 2.6, 0.045, C.feuVif); K.motes(x, y - 0.3, z, 5, C.ambre, 0.25, 1.4); }
+        else if (e.action === 'reprendre') K.volute(x, y, z, 3, 0.1, 0.24, C.fumee, 0.6);
+        break;
+      }
       case 'aggro': {
         if (K.t - (alerted.get(e.id) ?? -9) < 3) break;     // une seule fois par alerte
         if (alerted.size > 60) alerted.clear();
@@ -198,8 +206,8 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
   }
 
   // ── au sol, sous les personnages ──
-  function updateRing(dt, state) {
-    const h = state.hero, u = ring.u, ami = h.amiId != null, t = ami ? personne(state, h.amiId) : h.targetId == null ? null : monstre(state, h.targetId);
+  function updateRing(dt, state, refs) {
+    const h = state.hero, u = ring.u, ami = h.amiId != null, t = ami ? personne(state, h.amiId, refs) : h.targetId == null ? null : monstre(state, h.targetId);
     if (t && t.mode !== 'dead' && h.alive) {
       if (ringId !== t.id) { ringId = t.id; ringPop = 1; ringA = 0; u.uReach.value = 0; u.uVif.value = 0; u.uAmi.value = ami ? 1 : 0; }
       ringX = t.x; ringZ = t.z; ringS = ami ? 0.62 : 0.98 * (t.rayon ? largeurDe(t) : t.size || 1);
@@ -251,7 +259,7 @@ export function createFx(scene, { map, quality = 'belle', overlay = null } = {})
       updateWhirl(dt, state, camera);
       updateShield(dt, state);
       updateCharge(dt, state);
-      updateRing(dt, state);
+      updateRing(dt, state, refs);
       updateBlobs(state);
       bolas.update(dt, state);
       tirs.update(dt, state); zones.update(dt, state); etats.update(dt, state); moments.update(dt, state);

@@ -1,11 +1,11 @@
 // Choisir n'est pas frapper : un loup choisi de loin, le bouton Attaque allumé puis éteint, une personne choisie,
 // et la hauteur de la caméra, gardée d'une fois sur l'autre.
 import assert from 'node:assert/strict';
-import { partie } from './parties.mjs';
+import { DEBUT, partie } from './parties.mjs';
 
 export default async function attaque(o) {
   const { appuie, voit, texte, ev, attends, avance, jusque, jusquEcran, capture, dit, touche, pose, glisse, leve, W, H } = o;
-  await o.range([partie({ niveau: 8 })]);
+  await o.range([partie({ niveau: 8, faites: DEBUT })]);
   await o.ouvre(); await avance(0.3);
   await appuie('.pe-titre .p-gros', 'Jouer'); await jusquEcran('jeu');
   // une clairière dégagée, un loup docile à onze mètres, les autres au loin

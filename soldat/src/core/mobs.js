@@ -11,6 +11,7 @@ import { gagneXp, MONSTRES, xpMonstre } from './niveaux.js';
 import { laisseButin } from './objets.js';
 import { laisseRepas } from './repas.js';
 import { lieuSur } from './monde.js';
+import { CAMP, existe } from './camp.js';
 import { monstreTue, zone } from './sorts.js';
 import { annule, choisitTechnique, stepTechnique } from './techniques.js';
 import { gestesDonnes, oublieGestes } from './gestes.js';
@@ -38,12 +39,35 @@ export function creeMobs(state, zoneId) {
   state.tirs = []; state.zonesSol = []; state.annonces = [];
   state.prochainMob = 1;
   state.hero.targetId = null;
-  const meutes = ZONES[zoneId].meutes, groupes = {};
-  meutes.forEach((meute, i) => {
-    // les meutes du même `groupe` s'entraident : elles partagent le même numéro de camp
-    const camp = meute.groupe ? groupes[meute.groupe] ??= i : i;
-    for (let n = 0; n < meute.n; n++) nouveau(state, meute, camp, n);
-  });
+  ZONES[zoneId].meutes.forEach((meute) => { if (existe(state, zoneId, meute)) peuple(state, meute); });
+}
+/** Fait naître une meute. Celles du même `groupe` s'entraident : elles partagent le même numéro de camp. */
+function peuple(state, meute) {
+  const { meutes } = ZONES[state.zone], camp = meutes.findIndex((m) => m === meute || (meute.groupe && m.groupe === meute.groupe));
+  for (let n = 0; n < meute.n; n++) nouveau(state, meute, camp, n);
+}
+
+const NAIT = 24;                  // m : une meute ne s'installe jamais sous nos yeux
+/**
+ * L'histoire a bougé : de nouvelles meutes s'installent, d'autres s'en vont, toujours loin du personnage.
+ * Renvoie true s'il reste quelque chose à faire quand il sera plus loin.
+ */
+export function accordeMobs(state) {
+  const h = state.hero;
+  let reste = false;
+  for (const meute of ZONES[state.zone].meutes) {
+    const veut = existe(state, state.zone, meute);
+    let la = false;
+    for (const w of state.mobs) {
+      if (w.meute !== meute || w.renfort) continue;
+      la = true;
+      if (veut) break;
+      if (w.mode === 'dead' ? w.deadT > w.fiche.cadavre : (w.mode === 'idle' || w.mode === 'wander') && dist(w, h) > CAMP.loin) w.parti = true; else reste = true;
+    }
+    if (!veut || la) continue;
+    if (Math.hypot(h.x - meute.x, h.z - meute.z) < NAIT) reste = true; else peuple(state, meute);
+  }
+  return reste;
 }
 
 function nouveau(state, meute, camp, n) {

@@ -1,13 +1,13 @@
 // Le combat aux vrais doigts, dans les deux sens de l'écran : les deux joysticks, la caméra (que le joueur seul dirige),
 // deux doigts à la fois, prendre et changer de cible, chaque sort, l'écran qu'on tourne en plein combat, la qualité.
 import assert from 'node:assert/strict';
-import { partie } from './parties.mjs';
+import { MILIEU, partie } from './parties.mjs';
 
 const ecart = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
 export default async function combat(o) {
   const { appuie, ev, attends, avance, jusque, jusquEcran, capture, dit, touche, pose, glisse, leve, W, H, page } = o;
-  await o.range([partie({ niveau: 12 })]);
+  await o.range([partie({ niveau: 12, faites: MILIEU })]);
   await o.ouvre(); await avance(0.3);
   await appuie('.pe-titre .p-gros', 'Jouer'); await jusquEcran('jeu');
   // une clairière dégagée, un loup docile à dix mètres, les autres au loin

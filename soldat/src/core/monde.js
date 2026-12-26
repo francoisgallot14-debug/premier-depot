@@ -1,24 +1,28 @@
 // Le monde vivant autour du personnage : gens, coffres, objets au sol, lieux à découvrir, portes entre les zones, Veilleuses.
 // Ce fichier range l'état du monde et répond à une question simple : « que peut faire le bouton d'action, ici, maintenant ? »
 import { ZONES } from './zones.js';
-import { createMap } from './map.js';
+import { createMap, vivante } from './map.js';
 import { createRng } from './rng.js';
 import { PNJS, PAGES, INTRO, FIN_CHAPITRE, bavardage, dit, tenueDe } from './dialogues.js';
 import { xpQuete, gagneXp } from './niveaux.js';
 import { tireObjet, donneObjet, butinProche, noteButins, ramasser, relitButins, nomObjet } from './objets.js';
-import { creeMobs } from './mobs.js';
+import { accordeMobs, creeMobs } from './mobs.js';
+import { SOLDAT } from './data.js';
+import { vrai } from './conditions.js';
+import { GRADES } from './grades.js';
+import { CAMP, RECRUES, choixRelais, exporteCamp, initCamp, majCamp, posteDe, promotionPrete, refusBrume, relaisUtile, sousLanterne } from './camp.js';
 import { soigne } from './heros.js';
 import { angleDiff, clamp, emit } from './outils.js';
 import {
   OBJETS_QUETE, QUETES, attendParole, avanceLieu, avanceMort, avanceObjet, estPrete, lecture, lieuUtile, objetVoulu, present, quetesDuPnj, rangeQuetes, refaitSuivi, trouvePage, vaOu,
-  verifieRecompenses,
+  gibierManquant, marqueur, verifieRecompenses,
 } from './quetes.js';
 
 /** Les réglages du monde. Durées en secondes de jeu : rien ne dépend de l'heure ni du jour, et rien n'est perdu à attendre. */
 export const MONDE = {
   // à quelle distance le bouton d'action s'allume
   // (butin : il passe après tout le reste, sauf si l'on se tient dessus)
-  portee: { pnj: 3, tableau: 2.6, coffre: 2.5, objet: 2.3, point: 2.7, veilleuse: 5.5, passage: 3.6, butin: 1.4 },
+  portee: { pnj: 3, tableau: 2.6, relais: 2.6, coffre: 2.5, objet: 2.3, point: 2.7, veilleuse: 5.5, passage: 3.6, butin: 1.4 },
   decouverte: 0.05,                 // un lieu découvert donne 5 % d'un niveau
   coffre: {
     retour: 25 * 60,                // un petit coffre se remplit après 25 minutes de jeu
@@ -30,8 +34,10 @@ export const MONDE = {
     lueur: 15,                      // l'image lui donne une lueur discrète à moins de 15 m
     xp: 0.12, objets: 2, raretes: { rare: 72, legendaire: 28 },
   },
+  gibier: 14,                       // plus une seule bête debout de celles qu'une quête cherche : au bout de 14 s, la première tombée revient, même si on l'attend sur place
   rentre: 12,                       // un monstre qui rentre et n'avance plus pendant 12 s est remis chez lui (24 s si on le regarde)
   rare: 28,                         // une bête unique (La Borgne, Le Sonneur…) s'annonce à moins de 28 m
+  brume: 7,                         // on n'explique la Blême qu'une fois toutes les 7 s
   salut: 5,                         // les gens se tournent vers toi à moins de 5 m
 };
 
@@ -54,13 +60,14 @@ const parmi = (rng, poids) => {
 
 /**
  * Installe le monde dans une partie. À appeler à la fin de createGame, quand state.hero, state.rng et state.rngButin existent.
- * opts (tout est facultatif, et vient d'exporteMonde) : { zone, quetes, coffres, caches, decouvertes, veilleuses, butins }, à plat ou dans opts.monde.
- * Ajoute à state : zone, quetes, coffres, pnj, objetsSol, decouvertes, veilleuses, monde.
+ * opts (tout est facultatif, et vient d'exporteMonde) : { zone, quetes, coffres, caches, decouvertes, veilleuses, butins, camp }, à plat ou dans opts.monde.
+ * opts.ouvert : la Blême ne ferme rien (essais, démonstrations). Une carte donnée exprès (opts.map) compte comme ouverte.
+ * Ajoute à state : zone, quetes, camp, coffres, pnj, objetsSol, decouvertes, veilleuses, monde.
  */
 export function initMonde(state, opts = {}) {
   const o = opts.monde && typeof opts.monde === 'object' ? opts.monde : opts, tab = (t) => (Array.isArray(t) ? t : []);
   state.zone = ZONES[state.zone] ? state.zone : ZONES[o.zone] ? o.zone : 'foret';
-  state.map ||= createMap(state.zone, state.seed);
+  state.map = vivante(state.map || createMap(state.zone, state.seed));
   state.quetes = rangeQuetes(o.quetes);
   verifieRecompenses(state);
   const lieux = Object.values(ZONES).flatMap((z) => z.lieux.map((l) => l.id));
@@ -73,9 +80,11 @@ export function initMonde(state, opts = {}) {
     butins: {},                     // ce qu'on a laissé au sol dans les autres zones
     sur: { x: state.hero.x, z: state.hero.z },
     rares: {},                      // les bêtes uniques déjà annoncées
-    suivi: [], points: [], feu: false, change: true, horloge: 0,
+    suivi: [], points: [], feu: false, change: true, horloge: 0, brumeT: -99,
+    traine: false, attend: false,   // il reste à faire partir quelque chose (ou quelqu'un), et des monstres, dès qu'on sera loin
     proche: { type: '', id: null, action: '', nom: '', x: 0, z: 0, d: 0 }, procheT: -1, procheOk: false, procheNom: null, porte: null, rang: 0,
   };
+  initCamp(state, o.camp, opts.ouvert || !!opts.map);
   const s = (v) => clamp(Number(v) || 0, 0, 1e5);
   const petits = Object.values(ZONES).flatMap((z) => z.coffres.map((c) => c.id));
   for (const id of petits) if (s(o.coffres?.[id])) m.attente[id] = s(o.coffres[id]);
@@ -95,7 +104,7 @@ export function exporteMonde(state) {
   const caches = Object.fromEntries(Object.entries(state.monde.caches).map(([z, c]) => [z, { id: c.id, attente: Math.round(c.attente) }]));
   const butins = {};
   for (const z in ZONES) { const l = noteButins(z === state.zone ? state.butins : state.monde.butins[z] || []); if (l.length) butins[z] = l; }
-  return { zone: state.zone, quetes: { encours, faites, tableau, pages, epingles }, coffres, caches, decouvertes: state.decouvertes, veilleuses: state.veilleuses, butins };
+  return { zone: state.zone, quetes: { encours, faites, tableau, pages, epingles }, coffres, caches, decouvertes: state.decouvertes, veilleuses: state.veilleuses, butins, camp: exporteCamp(state) };
 }
 
 const tireCache = (state, zone, sauf) => (state.rngButin || createRng(state.seed)).pick(ZONES[zone].caches.filter((c) => c.id !== sauf)).id;
@@ -108,7 +117,7 @@ export function changeZone(state, id) {
   if (!Z) return { ok: false, code: 'inconnu', reason: REFUS.rien };
   if (state.butins?.length) state.monde.butins[avant] = state.butins;
   state.zone = id;
-  state.map = createMap(id, state.seed);
+  state.map = vivante(createMap(id, state.seed));
   const porte = Z.passages.find((p) => p.vers === avant), y = porte ? porte.yaw : Z.depart.yaw;
   h.x = porte ? porte.x + Math.sin(arrivee(porte)) * PORTE_ENTREE : Z.depart.x;
   h.z = porte ? porte.z + Math.cos(arrivee(porte)) * PORTE_ENTREE : Z.depart.z;
@@ -120,7 +129,7 @@ export function changeZone(state, id) {
   state.tirs = []; state.zonesSol = [];
   state.butins = state.monde.butins[id] || [];
   delete state.monde.butins[id];
-  creeMobs(state, id);
+  state.pnj = [];
   pose(state);
   emit(state, 'zone_entree', { zone: id, nom: Z.nom, sousTitre: Z.sousTitre, depuis: avant });
   return { ok: true };
@@ -128,11 +137,13 @@ export function changeZone(state, id) {
 /** En arrivant par une porte, on regarde vers l'intérieur de la zone. */
 const arrivee = (p) => Math.atan2(-p.x, -p.z);
 
-/** Remet en place ce qui se voit dans la zone : coffres, gens, objets, repères. */
+/** Remet en place ce qui se voit dans la zone : monstres, coffres, gens, objets, repères. */
 function pose(state) {
   const Z = ZONES[state.zone], m = state.monde;
   state.coffres = Z.coffres.map((c) => ({ id: c.id, x: c.x, z: c.z, rot: versSentier(state.map, c), rare: false, ouvert: !!m.attente[c.id] }));
   m.sur.x = state.hero.x; m.sur.z = state.hero.z;
+  majCamp(state, true);            // d'abord l'histoire : elle dit ce qui est ouvert, donc qui vit où
+  creeMobs(state, state.zone);
   poseRare(state);
   rafraichit(state);
   m.procheT = -1;
@@ -151,9 +162,17 @@ function versSentier(map, c) {
 function rafraichit(state) {
   const Z = ZONES[state.zone], m = state.monde, avant = state.pnj || [];
   m.change = false;
+  majCamp(state);
+  // qui est là : à sa place, ou au relais où on l'a posté. Celui qui doit nous rejoindre au camp reste où il est tant qu'on peut le voir.
   const gens = Z.pnj.filter((p) => present(state, p));
-  if (gens.length !== avant.length || gens.some((p, i) => avant[i].id !== p.id || avant[i].x0 !== p.x)) {
-    state.pnj = gens.map((p) => ({ id: p.id, x: p.x, z: p.z, x0: p.x, yaw: p.yaw, repos: p.yaw, nom: PNJS[p.id].nom, role: PNJS[p.id].role, perso: { ...PNJS[p.id].perso, nom: PNJS[p.id].nom }, equipement: tenueDe(p.id) }));
+  if (Z.relais) for (const id of RECRUES) { const p = posteDe(state, id); if (p) gens.push(p); }
+  for (const p of avant) {
+    if (!p.traine || gens.some((g) => g.id === p.id && g.x === p.x0) || loin2(state.hero, p) > CAMP.loin ** 2) continue;
+    const i = gens.findIndex((g) => g.id === p.id);
+    if (i >= 0) { gens[i] = { ...p, x: p.x0, z: p.z0, yaw: p.repos, reste: true }; m.traine = true; }
+  }
+  if (gens.length !== avant.length || gens.some((p, i) => avant[i].id !== p.id || avant[i].x0 !== p.x || !!avant[i].reste !== !!p.reste)) {
+    state.pnj = gens.map((p) => ({ id: p.id, x: p.x, z: p.z, x0: p.x, z0: p.z, yaw: p.yaw, repos: p.yaw, traine: !!p.traine, reste: !!p.reste, nom: PNJS[p.id].nom, role: PNJS[p.id].role, perso: { ...PNJS[p.id].perso, nom: PNJS[p.id].nom }, equipement: tenueDe(p.id) }));
     if (avant.length) emit(state, 'pnj_change', {});
   }
   // une page du carnet attend toujours ; un objet de quête n'est là que si quelqu'un l'a demandé
@@ -165,6 +184,7 @@ function rafraichit(state) {
     }
   });
   m.points = Z.points.filter((p) => lieuUtile(state, p.id, Z.id));
+  m.attend = accordeMobs(state);
   m.feu = lieuUtile(state, 'veilleuse', Z.id);
   reveille(state);
   m.suivi = refaitSuivi(state);
@@ -227,12 +247,18 @@ export function stepMonde(state, dt) {
     else if ((w.rentre = (w.rentre || 0) + t) > (loin2(h, w) > 30 ** 2 ? MONDE.rentre : MONDE.rentre * 2) || (!w.fiche.traverse && !state.map.ouvert(w.x, w.z))) {
       w.trajet.length = 0; w.x = w.homeX; w.z = w.homeZ; w.rentre = 0; }
     // Aubin Vaur, une fois arrêté, est assis près du feu : il ne revient pas se battre dans la cour (voir `jusqua` dans les meutes)
-    const fin = w.meute?.jusqua;
+    const fin = w.meute?.rang === 'chef' && w.meute.jusqua;
     if (fin && (state.quetes.faites.includes(fin) || (w.mode !== 'dead' && estPrete(state, fin)))) w.parti = true;
     if (w.rang !== 'elite' || !w.meute?.nom) continue;
     if (w.mode === 'dead') m.rares[w.meute.nom] = false;
     else if (!m.rares[w.meute.nom] && loin2(h, w) < MONDE.rare ** 2) { m.rares[w.meute.nom] = true; emit(state, 'rare', { espece: w.espece, nom: w.nom, x: w.x, z: w.z }); }
   }
+  if (m.attend) m.attend = accordeMobs(state);
+  gibierManquant(state, (w) => { if (w.deadT > MONDE.gibier && w.deadT < 1e6) w.deadT = 1e6; });
+  if (m.traine && (state.pnj.some((p) => p.reste && loin2(h, p) > CAMP.loin ** 2) || !state.pnj.some((p) => p.reste))) m.change = true;
+  // on bute contre la Blême : on dit pourquoi, sans insister (h.speed vaut 0 contre elle : c'est l'élan qui compte)
+  const { brume } = state.map;
+  if (brume && h.alive && Math.hypot(h.vx, h.vz) > 0.5 && state.time - m.brumeT > MONDE.brume && brume.dist(h.x, h.z) > -SOLDAT.rayon - 0.3) { m.brumeT = state.time; emit(state, 'brume', { texte: refusBrume(state), x: h.x, z: h.z }); }
   vaOu(state, m.suivi);
 }
 
@@ -247,7 +273,7 @@ export function surEvenementMonde(state, e) {
 
 /**
  * Ce que ferait le bouton d'action ici : { type, id, action (« Parler »…), nom, x, z }, ou null s'il n'y a rien.
- * type : pnj | coffre | objet | point | veilleuse | passage | butin. Un tableau d'affichage est un pnj (tableau: true dans PNJS).
+ * type : pnj | coffre | objet | point | veilleuse | passage | relais | butin. Un tableau d'affichage est un pnj (tableau: true dans PNJS).
  * C'est toujours le même objet, remis à jour : on peut l'appeler à chaque image, il ne faut pas le garder.
  */
 export function interactionProche(state) {
@@ -257,11 +283,17 @@ export function interactionProche(state) {
   m.procheT = state.time;
   m.rang = 1;                                      // le plus proche gagne, à portée égale
   if (h.alive && !h.charge && !h.bond) {
-    for (const p of state.pnj) essaie(m, h, 'pnj', p, P.pnj, 'Parler', p.nom);
-    essaie(m, h, 'pnj', Z.tableau, P.tableau, 'Lire', PNJS[Z.tableau.id].nom);
-    for (const c of state.coffres) if (!c.ouvert) essaie(m, h, 'coffre', c, P.coffre, 'Ouvrir', c.rare ? 'Coffre ancien' : 'Coffre');
+    // ce qu'une quête attend passe devant quelqu'un qui n'a rien de neuf à dire (la cage de Mahaut, et Mahaut dedans)
     for (const p of state.objetsSol) essaie(m, h, 'objet', p, P.objet, 'Ramasser', p.nom, p.uid);
     for (const p of m.points) essaie(m, h, 'point', p, P.point, p.action, p.nom);
+    const attendu = m.rang < 1;
+    for (const p of state.pnj) if (!attendu || (loin2(h, p) < P.pnj ** 2 && aDire(state, p.id))) essaie(m, h, 'pnj', p, P.pnj, 'Parler', p.nom);
+    if (vrai(state, Z.tableau.si)) essaie(m, h, 'pnj', Z.tableau, P.tableau, 'Lire', PNJS[Z.tableau.id].nom);
+    if (relaisUtile(state)) for (const r of Z.relais) {
+      const qui = state.camp.relais[r.id];
+      if ((qui || Object.keys(state.camp.relais).length < CAMP.lanternes) && state.map.ouvert(r.x, r.z)) essaie(m, h, 'relais', r, P.relais, qui ? 'Changer' : 'Planter', r.nom);
+    }
+    for (const c of state.coffres) if (!c.ouvert) essaie(m, h, 'coffre', c, P.coffre, 'Ouvrir', c.rare ? 'Coffre ancien' : 'Coffre');
     if (m.feu) essaie(m, h, 'veilleuse', Z.veilleuse, P.veilleuse, 'Rallumer', Z.veilleuse.nom, Z.id);
     else if (h.hp < h.maxHp && !h.inCombat && state.veilleuses.includes(Z.id)) essaie(m, h, 'veilleuse', Z.veilleuse, P.veilleuse, 'Se réchauffer', Z.veilleuse.nom, Z.id);
     for (const p of Z.passages) essaie(m, h, 'passage', p, P.passage, 'Passer', p.nom, p.vers);
@@ -275,6 +307,7 @@ export function interactionProche(state) {
   m.procheOk = m.rang < 1;
   return m.procheOk ? o : null;
 }
+const aDire = (state, pnj) => { const q = marqueur(state, pnj); return q === 'prete' || q === 'nouvelle'; };
 function essaie(m, h, type, p, portee, action, nom, id = p.id) {
   const d = Math.hypot(p.x - h.x, p.z - h.z), rang = portee === Infinity ? 0.999 : d / portee;
   if (rang >= m.rang) return;
@@ -295,6 +328,7 @@ export function interagit(state) {
     return { ok: true, type, id, dialogue: d };
   }
   if (type === 'butin') return { type, id, ...ramasser(state, id) };
+  if (type === 'relais') { emit(state, 'relais_ouvre', { id }); return { ok: true, type, id, relais: choixRelais(state, id) }; }
   if (type === 'coffre') return ouvreCoffre(state, state.coffres.find((c) => c.id === id));
   if (type === 'objet') {
     const o = state.objetsSol.find((k) => k.uid === id);
@@ -306,7 +340,7 @@ export function interagit(state) {
   if (type === 'point') {
     const l = Z.points.find((k) => k.id === id);
     emit(state, 'active', { lieu: id, nom: l.nom, x: l.x, z: l.z });
-    emit(state, 'lecture', { titre: l.nom, texte: lecture(id), lieu: id });
+    if (lecture(id)) emit(state, 'lecture', { titre: l.nom, texte: lecture(id), lieu: id });
     avanceLieu(state, 'activer', id);
     rafraichit(state);
     return { ok: true, type, id };
@@ -344,6 +378,7 @@ function ouvreCoffre(state, c) {
 /**
  * Parle à quelqu'un (ou lit un tableau) : { pnj, nom, role, tableau, achete, repliques, ecoute, proposees, encours, pretes }.
  * `ecoute` : la quête qui nous envoyait l'écouter (ses répliques passent alors avant le reste), sinon null.
+ * `promotion` : Brune a un grade à donner : { rang, nom, charge, avantage, dit (ses répliques) }, à montrer avant tout le reste, puis promeut(state) ; sinon null.
  * Écouter un personnage attendu par une quête la fait avancer : à appeler quand on ouvre la conversation, pas à chaque image.
  */
 export function dialogue(state, pnj) {
@@ -354,15 +389,16 @@ export function dialogue(state, pnj) {
     avanceLieu(state, 'parler', pnj, attendu.id);          // une seule à la fois : deux quêtes l'attendent peut-être, et chacune a ses répliques
     rafraichit(state);
   }
-  const q = quetesDuPnj(state, pnj);
+  const q = quetesDuPnj(state, pnj), g = pnj === 'brune' ? GRADES[promotionPrete(state)] : null;
+  if (!repliques && p.enRoute && state.pnj.some((o) => o.id === pnj && o.reste)) repliques = [dit(state, p.enRoute)];
   if (!repliques) { m.tours[pnj] = m.tours[pnj] || 0; repliques = [bavardage(state, pnj, m.tours[pnj]++)]; }
-  return { pnj, nom: p.nom, role: p.role, tableau: !!p.tableau, achete: !!p.achete, repliques, ecoute: attendu?.id || null, ...q };
+  return { pnj, nom: p.nom, role: p.role, tableau: !!p.tableau, achete: !!p.achete, repliques, ecoute: attendu?.id || null, promotion: g?.rang ? { rang: g.rang, nom: g.nom, charge: g.charge, avantage: g.avantage, dit: dit(state, g.dit) } : null, ...q };
 }
 
-/** Aucun monstre n'entre ici : le refuge, et le pied d'une Veilleuse allumée. */
+/** Aucun monstre n'entre ici : le refuge, le pied d'une Veilleuse allumée, le tour d'une lanterne qu'on a plantée. */
 export function lieuSur(state, x, z) {
   const Z = ZONES[state.zone], v = Z.veilleuse;
-  return state.map.estRefuge(x, z) || (state.veilleuses.includes(Z.id) && Math.hypot(x - v.x, z - v.z) < 8);
+  return state.map.estRefuge(x, z) || (state.veilleuses.includes(Z.id) && Math.hypot(x - v.x, z - v.z) < 8) || sousLanterne(state, x, z);
 }
 
 export { INTRO, FIN_CHAPITRE };

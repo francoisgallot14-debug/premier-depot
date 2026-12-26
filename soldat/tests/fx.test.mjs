@@ -8,6 +8,8 @@ import { BESTIAIRE, REPAS, SORTS, SPECIALISATIONS, basculeAttaque, castSpell, cr
 import { dansForme } from '../src/core/techniques.js';
 import { CROIX, FORME, PAS } from '../src/render/fx/particules.js';
 import { BOUCHEES, reste } from '../src/render/animation/repas.js';
+import { createBraises } from '../src/render/braises.js';
+import { createGame, guide } from '../src/core/index.js';
 import { creeRobot, joue, personnage } from './balance.mjs';
 
 const DT = 1 / 60, APPELS = 14;         // 14 appels de dessin au plus, tous effets confondus
@@ -119,6 +121,44 @@ test('le repas coupé n’a pas de rond de fin, et le pain disparaît', () => {
   for (let i = 0; i < (BOUCHEES[0] + 0.5) / DT; i++) B.image(update(s, { avance: 0, cote: 0, tourne: 0 }, DT));
   const avant = nbCroix(B.fx); let coupe = null; const fais = B.fais; B.fais = (ev) => { coupe ||= ev.find((e) => e.type === 'repas_fin'); fais(ev); };
   B.image(update(s, { avance: 1, cote: 0, tourne: 0 }, DT)); assert.equal(coupe?.fini, false); assert.ok(nbCroix(B.fx) <= avant); B.sain('repas coupé');
+});
+
+test('le camp : une promotion et une lanterne plantée se voient un instant, et c’est tout', () => {
+  const B = banc(), h = B.s.hero;
+  for (const e of [{ type: 'promotion', rang: 1, nom: 'Garde' }, { type: 'relais', id: 'x', action: 'planter', qui: 'lanterne', x: 3, z: 3 }, { type: 'relais', id: 'x', action: 'reprendre', qui: null, x: 3, z: 3 }]) {
+    B.image([e]); assert.ok(B.appels() > 0, e.type); B.sain(e.type); for (let i = 0; i < 150; i++) B.image(); assert.equal(B.appels(), 0, `${e.type} : plus rien après 2,5 s`);
+  }
+  // l'anneau d'une personne la suit là où on la voit, pas là où la règle l'a déjà mise
+  B.s.pnj = [{ id: 'colin', x: 5, z: 0 }]; h.amiId = 'colin'; B.refs.gens = new Map([['colin', { id: 'colin', x: 1, z: 2 }]]); B.image(); assert.ok(B.fx.debug.ring.mesh.visible); const la = B.fx.debug.ring.disc; assert.ok(la); h.amiId = null;
+});
+
+test('le chemin de braises : un appel de dessin, aucun saut, rien en combat, et presque rien d’alloué', async () => {
+  const s = createGame({ seed: 7 }), scene = new THREE.Scene(), b = createBraises(scene), { mesh } = b, geo = mesh.geometry, h = s.hero; s.mobs = []; s.monde.attend = false;
+  assert.equal(scene.children.length, 1);
+  const lit = () => { const l = []; if (!mesh.visible) return l; for (let i = 0; i < geo.instanceCount; i++) { const [p, e] = ['aP', 'aE'].map((n) => geo.attributes[n]); l.push({ x: p.getX(i), y: p.getY(i), z: p.getZ(i), id: p.getW(i), la: e.getX(i), chaud: e.getY(i) }); } return l; };
+  const image = (o = { avance: 0, cote: 0, tourne: 0 }, actif = true) => { update(s, o, DT); h.hp = h.maxHp; b.update(DT, s, actif); return lit(); };
+  let avant = new Map(), pire = 0, brusque = 0, plus = 0;
+  const suit = (l) => {
+    for (const q of l) { for (const k in q) assert.ok(Number.isFinite(q[k])); assert.ok(Math.abs(q.y - s.map.height(q.x, q.z)) < 0.1, 'au ras du sol'); const a = avant.get(q.id); if (a) { pire = Math.max(pire, Math.hypot(a.x - q.x, a.z - q.z) / DT); brusque = Math.max(brusque, Math.abs(a.la - q.la)); } else assert.ok(q.la < 0.1, 'elle naît éteinte'); }
+    for (const a of avant.values()) if (!l.some((q) => q.id === a.id)) assert.ok(a.la < 0.1, 'elle s’éteint avant de partir');
+    avant = new Map(l.map((q) => [q.id, q])); plus = Math.max(plus, l.length);
+  };
+  for (let i = 0; i < 240; i++) suit(image());
+  assert.ok(lit().filter((q) => q.la > 0.9).length >= 3, 'elles sont là, vers Tancrède');
+  // la suite se passe loin : on suit le chemin en marchant
+  const t = createGame({ seed: 7, niveau: 3, quetes: { faites: ['f1', 'f2', 'f3'], encours: { g1: {} } } }); t.mobs = []; t.monde.attend = false; avant.clear(); let vues = 0;
+  for (let i = 0; i < 900; i++) {
+    const g = guide(t), p = t.hero; if (g) { const dx = g.x[0] - p.x, dz = g.z[0] - p.z, d = Math.hypot(dx, dz) || 1; p.x += (dx / d) * 4 * DT; p.z += (dz / d) * 4 * DT; }      // il suit les braises, à 4 m/s
+    update(t, { avance: 0, cote: 0, tourne: 0 }, DT); b.update(DT, t, true); const l = lit(); suit(l); if (l.length > 8) vues++;
+  }
+  assert.ok(vues > 300, `${vues} images avec un chemin`); assert.ok(pire < 2.5, `une braise a glissé à ${pire.toFixed(1)} m/s`); assert.ok(brusque < 0.08, `${brusque}`); assert.ok(plus <= 28, `${plus} braises`);
+  // en combat, ou si on n'en veut pas, tout s'éteint en une demi-seconde
+  for (let i = 0; i < 40; i++) image(undefined, false); assert.equal(mesh.visible, false);
+  for (let i = 0; i < 90; i++) image(); assert.ok(mesh.visible); h.inCombat = true; for (let i = 0; i < 50; i++) { s.time += DT; b.update(DT, s, true); } assert.ok(!guide(s)); assert.equal(mesh.visible, false);
+  const { default: v8 } = await import('node:v8'), vm = await import('node:vm'); v8.setFlagsFromString('--expose-gc'); const gc = vm.runInNewContext('gc'); h.inCombat = false; for (let i = 0; i < 3000; i++) b.update(1e-4, t, true);
+  let parImage = Infinity; for (let k = 0; k < 4 && parImage >= 400; k++) { gc(); const a = process.memoryUsage().heapUsed; for (let i = 0; i < 3000; i++) b.update(1e-4, t, true); parImage = Math.min(parImage, (process.memoryUsage().heapUsed - a) / 3000); }
+  assert.ok(parImage < 400, `${Math.round(parImage)} octets par image`);
+  b.dispose(); assert.equal(scene.children.length, 0);
 });
 
 test('changer de zone, repartir à neuf, tout jeter', () => {

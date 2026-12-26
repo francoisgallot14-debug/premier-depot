@@ -8,16 +8,16 @@ import { VITESSE_INCANTE } from '../src/core/classes.js';
 import { poseMob } from '../src/core/mobs.js';
 import { pointsRequis, rangeTalents } from '../src/core/talents.js';
 import { poseEffet, vitesseDe } from '../src/core/effets.js';
-import { MALADROIT, mesure, normaux } from './balance.mjs';
+import { MALADROIT, mesure, normaux, pre as sansRien, vide } from './balance.mjs';
 
 const { SORTS, CLASSES, SPECIALISATIONS, TALENTS } = R;
 const DT = 1 / 60;
-const PRE = { ...R.createMap('foret', 7), forNear: () => {}, estRefuge: () => false, profondeur: () => 0, radius: 200 };
+const PRE = { ...sansRien(R.createMap('foret', 7)), radius: 200 };
 
 /** Un héros au milieu d'un pré vide, sans hasard de coup décisif sauf si on le demande. */
 function pre({ classe = 'soldat', spe = null, niveau = 1, talents = {}, seed = 1 } = {}) {
   const s = R.createGame({ seed, map: PRE, classe, spe, niveau });
-  s.mobs = []; s.pnj = []; s.coffres = [];
+  vide(s); s.pnj = []; s.coffres = [];
   s.hero.talents = { ...talents };
   R.recalcule(s);
   Object.assign(s.hero, { x: 0, z: 0, yaw: 0, hp: s.hero.maxHp });

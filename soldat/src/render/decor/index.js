@@ -15,7 +15,8 @@ import { regleRond, TRONC } from './cime.js';
 import { Lot, Semis, Tampon, sansCime, CASE, N_CASES, BORD } from './lots.js';
 import { axesSoleil, matSilhouette, disqueFeuillu, OMBRE_SERIE, OMBRE_SIMPLE } from './ombres.js';
 import { creerRais, creerPoussieres, creerNappes, creerVolants } from './air.js';
-import { batir, basculer } from './accessoires.js';
+import { batir, basculer, creerPoseur } from './accessoires.js';
+import { creerCamp } from './camp.js';
 import { creerFeux } from './feux.js';
 import { geoTour, TOUR } from './veilleuse.js';
 import { creerTresors } from './tresors.js';
@@ -89,7 +90,7 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   // ───── accessoires, fondus en paquets
   const froids = (zone.points || []).filter((p) => p.action === 'Allumer' || p.id.startsWith('feu_froid'));
   const eteint = (p) => (p.type === 'feu_camp' || p.type === 'lanterne') && (froids.some((q) => hypot(q.x - p.x, q.z - p.z) < 2) || (zone.feuxMorts || FEUX_MORTS[zone.id] || []).some(([x, z]) => hypot(x - p.x, z - p.z) < 1));
-  const B = batir(map, T, C, { sol: map.height, nu, eau: hauteurEau, eteint });
+  const poser = creerPoseur(T, C, { sol: map.height, nu, eau: hauteurEau }), B = batir(map, T, C, { eteint, pose: poser });
 
   // ───── carte du sol
   const places = map.props ? map.props.filter((p) => PLACE[p.type]).map((p) => ({ x: p.x, z: p.z, r: PLACE[p.type] * (p.s || 1) })) : [];
@@ -166,7 +167,7 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   const ombres = [ombre(disqueFeuillu(), boules), ombre(new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0), troncs)];
 
   // ───── feux, accessoires, Veilleuse, coffres
-  const feux = creerFeux(96);
+  const feux = creerFeux(128);
   group.add(...feux.meshes);
   const paquets = B.paquets.map((p) => {
     const m = new THREE.Mesh(garder(p.geo), pose);
@@ -174,6 +175,14 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
     return { ...p, m };
   });
   for (const l of B.lumieres) { l.feu = feux.ajouter(l.genre, l.x, l.y, l.z, l.taille, l.allume ? 1 : 0); if (!l.allume) basculer(l.geo, l.de, l.a, false); }
+
+  // ce que l'histoire bâtit, par-dessus : voir camp.js
+  const taillis = lots.filter((l) => l.nom === 'buisson' || l.nom === 'ronce');
+  const camp = creerCamp({
+    groupe: group, matiere: pose, feux, poser, carte, setFeu, zone, stage, morts: zone.feuxMorts, soleil: [S.x / S.y, S.z / S.y],
+    raser(x, z, r) { for (const s of semis) if (s.mesh.name !== 'herbe_') s.raser(x, z, r); for (const l of taillis) l.raser(x, z, r); },
+    attise(x, z, k) { for (const l of B.lumieres) if (l.type === 'feu_camp' && hypot(l.px - x, l.pz - z) < 1.5) feux.tailler(l.feu, l.taille * k); },
+  });
 
   const pV = (map.props || []).find((p) => p.type === 'veilleuse'), V = pV ? { x: pV.x, z: pV.z, y: nu(pV.x, pV.z), s: pV.s || 1 } : null;
   let nappesV = null, chaleur = 0, voulue = 0, vague = -1;
@@ -208,10 +217,12 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   const cam2 = new THREE.PerspectiveCamera(75, 1.9, 0.2, 170), frustum = new THREE.Frustum(), VP = new THREE.Matrix4();
   const oeil = new THREE.Vector3(1e9, 0, 0), regard = new THREE.Vector3(), e2 = new THREE.Vector3(), r2 = new THREE.Vector3();
   let hx0 = 1e9, hz0 = 1e9, ox0 = 1e9, oz0 = 1e9, fov0 = 0, asp0 = 0;
+  let version = -1;                                   // map.version la dernière fois : la Blême a pu reculer
   let plafond = Infinity;                             // les arbres plus loin que ça n'ont pas droit au modèle détaillé
   let recul = 0;                                      // de combien l'œil est plus loin du héros que dans la vue proche
-  const MARGE = 1.6, proches = new Float32Array(16);
+  const MARGE = 1.6, NOYE = 10, proches = new Float32Array(16);
   const vue = (x, y, z, r) => {
+    if (map.brume && map.brume.dist(x, z) > NOYE + r) return false;      // au fond de la Blême : elle le cache tout entier
     const pl = frustum.planes;
     for (let k = 0; k < 4; k++) { const p = pl[k]; if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -r - MARGE) return false; }
     return true;
@@ -229,10 +240,10 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
       m.visible = d < loin || c > 50;
       if (d > 27 + recul * 0.5) m.geometry.setDrawRange(fin, total - fin); else m.geometry.setDrawRange(0, fin);
     }
-    for (const p of paquets) {
-      const d = hypot(p.x - oeil.x, p.z - oeil.z) - p.r;
-      p.m.visible = d < loin && (vue(p.x, p.y, p.z, p.r) || hypot(p.x - hx, p.z - hz) < p.r + 6);
-      p.geo.setDrawRange(0, d > (belle ? 24 : 12) - min(4, recul) ? p.gros : p.total);
+    for (const l of [paquets, camp.paquets]) for (const p of l) {
+      const d = hypot(p.x - oeil.x, p.z - oeil.z) - p.r, de = p.debut || 0;      // debut : le chantier ne dessine plus ce qui est déjà rangé
+      p.m.visible = p.total > de && d < loin && (vue(p.x, p.y, p.z, p.r) || hypot(p.x - hx, p.z - hz) < p.r + 6);
+      p.geo.setDrawRange(de, max(0, (d > (belle ? 24 : 12) - min(4, recul) ? p.gros : p.total) - de));
       p.m.castShadow = Q.ombres && d < 14 + recul * 0.3;
     }
     for (const l of lots) { l.trier(vue, oeil.x, oeil.z, loin); if (l.arbre) l.cimer(dt, oeil.x, oeil.y, oeil.z); }
@@ -324,10 +335,11 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
     e2.setFromMatrixPosition(cam.matrixWorld); cam.getWorldDirection(r2);
     poserRecul(recul = max(0, e2.distanceTo(shared.uHero.value) - 7.7));
     regleRond(r2.x, r2.z);
-    const bouge = e2.distanceToSquared(oeil) > 0.36 || r2.dot(regard) < 0.9995 || hypot(heroX - hx0, heroZ - hz0) > 0.6 || abs(cam.projectionMatrix.elements[5] - fov0) > 0.02 || cam.projectionMatrix.elements[0] !== asp0 && abs(cam.projectionMatrix.elements[0] - asp0) > 0.02;
+    const bati = camp.update(dt, heroX, heroZ);          // quelque chose vient d'être bâti ou rangé : la découpe est à refaire
+    const bouge = map.version !== version || bati || e2.distanceToSquared(oeil) > 0.36 || r2.dot(regard) < 0.9995 || hypot(heroX - hx0, heroZ - hz0) > 0.6 || abs(cam.projectionMatrix.elements[5] - fov0) > 0.02 || cam.projectionMatrix.elements[0] !== asp0 && abs(cam.projectionMatrix.elements[0] - asp0) > 0.02;
     if (bouge) {
       const saut = e2.distanceToSquared(oeil) > 9;     // l'œil a changé d'endroit d'un coup (une porte, un relevé) : pas de fondu, tout est déjà en place
-      oeil.copy(e2); regard.copy(r2); hx0 = heroX; hz0 = heroZ;
+      version = map.version; oeil.copy(e2); regard.copy(r2); hx0 = heroX; hz0 = heroZ;
       fov0 = cam.projectionMatrix.elements[5]; asp0 = cam.projectionMatrix.elements[0];
       decouper(cam, heroX, heroZ, saut ? 1 : dt);
     } else for (const l of lots) if (l.arbre && l.cimer(dt, e2.x, e2.y, e2.z)) garnir(l);
@@ -349,7 +361,7 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
     sol.children.forEach((m) => m.geometry.dispose());
     for (const m of [rais, ...volants, nappes, poussieres, nappesV]) if (m) { m.geometry.dispose(); m.material.dispose(); }
     group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
-    tresors.dispose(); feux.dispose(); poserVague(0, 0); poserVeille(0, 0, 0, BLANC, 0, 1, 0);
+    camp.dispose(); tresors.dispose(); feux.dispose(); poserVague(0, 0); poserVeille(0, 0, 0, BLANC, 0, 1, 0);
     group.clear();
   }
 
@@ -358,6 +370,8 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   feux.cale();
   return {
     group, theme: T.id, update, setQuality, dispose, setVeilleuse, setFeu, setPassage,
+    /** Met le camp d'accord avec la partie (constructions, bannières, relais, feux rallumés). anime : sous nos yeux. */
+    setCamp: camp.maj,
     poserCoffre: tresors.poserCoffre, retirerCoffre: tresors.retirerCoffre, setCoffre: tresors.setCoffre,
     poserObjet: tresors.poserObjet, retirerObjet: tresors.retirerObjet, synchroniser: tresors.synchroniser,
     /** Repères pour les effets et les sons : toutes les lumières { genre, x, y, z, taille, force, k (0 à 1, l'instant présent) }. */

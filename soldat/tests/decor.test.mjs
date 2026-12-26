@@ -4,15 +4,19 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createMap } from '../src/core/map.js';
 import { createRng } from '../src/core/rng.js';
-import { ZONES } from '../src/core/zones.js';
+import { ZONES, ACCESSOIRES } from '../src/core/zones.js';
 import { THEMES } from '../src/render/decor/themes.js';
 import { palette, Pate } from '../src/render/decor/outils.js';
 import { ARBRES } from '../src/render/decor/arbres.js';
-import { MODELES, POINTS, batir, basculer } from '../src/render/decor/accessoires.js';
+import { createGame } from '../src/core/index.js';
+import { majCamp, COULEURS } from '../src/core/camp.js';
+import { MODELES, POINTS, batir, basculer, creerPoseur } from '../src/render/decor/accessoires.js';
+import { OUVRAGES } from '../src/render/decor/ouvrages.js';
+import { creerCamp } from '../src/render/decor/camp.js';
 import { GENRES, creerFeux } from '../src/render/decor/feux.js';
 import { creerTresors, dessinDe } from '../src/render/decor/tresors.js';
 import { geoTour, TOUR } from '../src/render/decor/veilleuse.js';
-import { cuireEau } from '../src/render/decor/sol.js';
+import { cuireCarte, cuireEau } from '../src/render/decor/sol.js';
 import { ecartCime, regleRond, TRONC } from '../src/render/decor/cime.js';
 import { Lot, sansCime } from '../src/render/decor/lots.js';
 import { shared } from '../src/render/materials.js';
@@ -40,6 +44,20 @@ test('chaque arbre de la carte a un modèle dans son monde', () => {
 test('chaque accessoire de la carte est dessiné', () => {
   for (const [id, m] of Object.entries(CARTES)) for (const p of m.props) assert.ok(MODELES[p.type] || p.type === 'veilleuse' || (p.type === 'pont_bois' && m.pontons.length), `${id} : pas de modèle pour « ${p.type} »`);
   for (const type of Object.values(POINTS)) assert.ok(MODELES[type], type);
+  for (const z of Object.values(ZONES)) for (const e of z.evolutions || []) for (const p of e.props || []) assert.ok(MODELES[p.type], `${z.id}, ${e.id} : pas de modèle pour « ${p.type} »`);
+  for (const type of Object.keys(ACCESSOIRES)) assert.ok(MODELES[type] || ['pont_bois', 'veilleuse', 'coffre', 'coffre_rare'].includes(type), `${type} : prévu par les règles, pas dessiné`);      // ceux-là ont leur fichier à eux
+});
+
+test('ce que l’histoire bâtit a la taille annoncée aux règles, et l’on passe sous la porte du rempart', () => {
+  const T = THEMES.foret, C = palette(T.couleurs), boite = (nom) => { const m = new Pate(); MODELES[nom].fab(m, C, 0, createRng(5), T); const g = m.finir(); g.computeBoundingBox(); return [g, g.boundingBox]; };
+  for (const nom of Object.keys(OUVRAGES)) {
+    const A = ACCESSOIRES[nom]; if (!A) continue;
+    const [, b] = boite(nom), l = b.max.x - b.min.x;
+    assert.ok(Math.abs(l - A.l) < Math.max(0.35, A.l * 0.35), `${nom} : ${l.toFixed(2)} m de large au lieu de ${A.l}`);
+    assert.ok(Math.abs(b.max.y - A.h) < Math.max(0.15, A.h * 0.25), `${nom} : ${b.max.y.toFixed(2)} m de haut au lieu de ${A.h}`);
+  }
+  const pos = boite('porte_rempart')[0].attributes.position;
+  for (let i = 0; i < pos.count; i++) assert.ok(Math.abs(pos.getX(i)) > 1.6 || pos.getY(i) > 2.7 || Math.abs(pos.getX(i)) > 1.0 && pos.getY(i) > 2.6, `la porte est bouchée en ${pos.getX(i).toFixed(2)}, ${pos.getY(i).toFixed(2)}`);
 });
 
 test('les modèles sont sains, posés au sol et sans excès de triangles', () => {
@@ -49,7 +67,7 @@ test('les modèles sont sains, posés au sol et sans excès de triangles', () =>
       const m = new Pate(); M.fab(m, C, v, createRng(5), T);
       const g = m.finir(); saine(g, `${id}/${nom}`); g.computeBoundingBox();
       assert.ok(g.index.count / 3 < 2600, `${nom} : ${g.index.count / 3} triangles`);
-      assert.ok(g.boundingBox.min.y < 0.25 && g.boundingBox.min.y > -1.6, `${nom} flotte ou s’enfonce : ${g.boundingBox.min.y}`);
+      assert.ok((M.eclot || g.boundingBox.min.y < 0.25) && g.boundingBox.min.y > -1.6, `${nom} flotte ou s’enfonce : ${g.boundingBox.min.y}`);
       for (const [genre] of M.lumieres || []) assert.ok(GENRES[genre], `${nom} : lumière « ${genre} »`);
     }
   }
@@ -62,6 +80,16 @@ test('les accessoires d’une zone tiennent en peu de paquets, et les feux froid
     assert.ok(B.paquets.length < 60 && tri < 160000, `${id} : ${B.paquets.length} paquets, ${tri} triangles`);
     assert.ok(B.lumieres.length < 80, `${id} : ${B.lumieres.length} lumières`);
     assert.ok(bati(id, () => true).lumieres.every((l) => !l.allume));
+  }
+});
+
+test('ce qu’on retire d’un modèle ne se voyait pas : rien de ce qui est tourné vers le haut ou vers les côtés, hors de terre', () => {
+  const T = THEMES.foret, C = palette(T.couleurs), pose = creerPoseur(T, C, { sol: () => 0, nu: () => 0, eau: () => -Infinity });
+  const surface = (p, i) => { let s = 0; for (let k = 0; k < i.length; k += 3) { const [a, b, c] = [0, 1, 2].map((n) => new THREE.Vector3().fromArray(p, i[k + n] * 3)), n = b.clone().sub(a).cross(c.clone().sub(a)), l = n.length() / 2; if (Math.max(a.y, b.y, c.y) > 0 && n.y > -0.9 * l * 2) s += l; } return s; };
+  for (const [nom, M] of Object.entries(MODELES)) {
+    const m = new Pate(); M.fab(m, C, 0, createRng(900 + nom.length), T);
+    const q = pose({ type: nom, x: 0, z: 0, rot: 0 }), avant = surface(m.p, m.i), apres = surface(q.p, q.i);
+    assert.ok(Math.abs(avant - apres) < 1e-3 * avant + 1e-6, `${nom} : ${avant} m² avant, ${apres} après`);
   }
 });
 
@@ -144,4 +172,94 @@ test('une cime s’efface et revient en douceur ; dès qu’on s’arrête, chaq
   assert.ok(finis() && nus() > avant + 10, `${nus()} arbres sans cime`); assert.equal(pas(o, 0.05), false, 'puis plus rien ne bouge');
   assert.equal(l.maille.reduce((s, m) => s + m.n, 0), objets.length, 'aucun arbre ne manque');
   o = oeilDe(7.7, 22); for (let t = 0; t < 0.5; t += 0.05) pas(o, 0.05); assert.ok(finis() && nus() === avant, 'de retour en bas, la forêt est entière');
+});
+
+// ───────────────────────── Le camp qui grandit ─────────────────────────
+
+const FIN = 'f1 f2 f3 g1 f4 g2 g3 g4 f5 g5 f8 f9 f7 f10 f16 f12 f6'.split(' ');
+/** Un camp sans écran : la couche de camp.js posée sur la vraie carte, et ce qu'elle demande au décor. */
+function camp(o) {
+  const state = createGame({ seed: 7, ...o }), T = THEMES.foret, C = palette(T.couleurs), m = state.map, groupe = new THREE.Group(), feux = creerFeux(128), appels = [];
+  const carte = cuireCarte({ ...m, height: m.terrain }, [], new THREE.Vector3(0.5, 0.7, 0.3)), neuf = carte.tex.image.data.slice();
+  const c = creerCamp({ groupe, matiere: new THREE.MeshBasicMaterial(), feux, poser: creerPoseur(T, C, { sol: m.height, nu: m.terrain, eau: () => -Infinity }), carte, zone: ZONES.foret, morts: ZONES.foret.feuxMorts, soleil: [0.7, 0.4], raser() {}, attise() {}, setFeu(x, z, allume) { appels.push([x, z, allume]); } });
+  /** Avance de s secondes ; rend le temps qu'il a fallu pour que tout soit posé. */
+  const joue = (s, x = 0, z = 0) => { let fini = 0; for (let t = 0; t < s; t += 1 / 30) { c.update(1 / 30, x, z); feux.update(1 / 30, x, z); if (c.occupe) fini = t + 1 / 30; } return fini; };
+  const tris = () => c.paquets.reduce((a, p) => a + (p.total - (p.debut || 0)) / 3, 0);
+  /** Tous les sommets rangés dans les paquets, une ligne par triangle, dans l'ordre alphabétique : deux camps pareils donnent la même liste. */
+  const coins = () => c.paquets.filter((p) => p.m.name === 'camp').flatMap((p) => { const { index, attributes: { position: q } } = p.geo, l = []; for (let i = 0; i < index.count; i += 97) l.push([0, 1, 2].map((k) => q.array[index.array[i] * 3 + k].toFixed(3)).join()); return l; }).sort();
+  return { state, c, groupe, feux, carte, neuf, appels, joue, tris, coins, quetes(l, plus = {}) { state.quetes.faites = l; Object.assign(state.camp, plus); majCamp(state, true); } };
+}
+
+test('le camp complet tient en peu de paquets et de triangles ; vidé, il rend le sol comme il l’avait trouvé', () => {
+  const K = camp({ quetes: { faites: FIN }, camp: { grade: 5, rempart: 'pierre', couleur: 'bleu' } });
+  K.c.maj(K.state, false);
+  const posees = K.state.map.constructions.length;
+  assert.ok(posees > 60 && !K.c.occupe, `${posees} constructions`);
+  assert.ok(K.c.paquets.length < 24 && K.tris() < 48000, `${K.c.paquets.length} paquets, ${K.tris()} triangles`);
+  for (const p of K.c.paquets) if (p.total) saine(p.geo, 'camp');
+  assert.ok(K.feux.liste.length > 8 && K.feux.liste.every((f) => f.k === 1), 'tout est allumé dès l’arrivée');
+  assert.notDeepEqual(K.carte.tex.image.data, K.neuf, 'le sol porte les ombres');
+  K.quetes([], { grade: 0 }); K.c.maj(K.state, false);
+  assert.equal(K.tris(), 0); assert.equal(K.feux.liste.length, 0); assert.deepEqual(K.carte.tex.image.data, K.neuf);
+  K.c.dispose();
+});
+
+test('un rempart est debout en moins de 2,5 s, et finit exactement là où il serait en ouvrant la partie', () => {
+  const avant = FIN.slice(0, 9), K = camp({ quetes: { faites: avant }, camp: { grade: 3 } }), chantier = K.c.paquets.find((p) => p.m.name === 'chantier');
+  K.c.maj(K.state, false); const calme = K.c.paquets.length;
+  K.quetes(FIN.slice(0, 10), { grade: 4 }); K.c.maj(K.state, true);
+  let t = 0, pose = 0, avantPos = null;                                  // pose : l'instant du dernier mouvement ; ensuite tout rejoint les paquets, sans que rien ne bouge
+  while (!chantier.total && t < 1) { K.c.update(1 / 30, 0, 0); t += 1 / 30; }
+  assert.ok(t < 0.4, `le chantier commence au bout de ${t.toFixed(2)} s`);
+  chantier.geo.computeBoundingBox(); assert.ok(chantier.geo.boundingBox.min.y < -2.5, 'tout part de sous la terre');
+  while (K.c.occupe && t < 5) { K.c.update(1 / 30, 0, 0); t += 1 / 30; const A = chantier.geo.attributes.position.array; if (chantier.total && avantPos?.some((v, i) => v !== A[i])) pose = t; avantPos = A.slice(); }
+  assert.ok(pose > 1 && pose < 2.5, `tout est debout au bout de ${pose.toFixed(2)} s`); assert.ok(t < 3, `tout est rangé au bout de ${t.toFixed(2)} s`);
+  assert.equal(chantier.total, 0); assert.ok(K.c.paquets.length >= calme);
+  const direct = camp({ quetes: { faites: FIN.slice(0, 10) }, camp: { grade: 4 } }); direct.c.maj(direct.state, false);
+  assert.equal(K.tris(), direct.tris()); assert.deepEqual(K.coins(), direct.coins());
+  assert.deepEqual(K.carte.tex.image.data, direct.carte.tex.image.data, 'le sol est le même');
+});
+
+test('les pans du rempart se touchent : pas de fente entre deux voisins', () => {
+  for (const rempart of ['chene', 'pierre']) {
+    const K = camp({ quetes: { faites: FIN }, camp: { grade: 5, rempart } }), type = rempart === 'pierre' ? 'rempart_pierre' : 'rempart'; K.c.maj(K.state, false);
+    const murs = K.state.map.constructions.filter((p) => p.type === type); assert.ok(murs.length > 20, `${murs.length} pans`);
+    const pos = K.c.paquets.filter((p) => p.m.name === 'camp').map((p) => p.geo.attributes.position);
+    for (const p of murs) {
+      const v = murs.filter((q) => q !== p).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0], d = Math.hypot(v.x - p.x, v.z - p.z), ux = (v.x - p.x) / d, uz = (v.z - p.z) / d, l = [];
+      for (const a of pos) for (let i = 0; i < a.count; i++) { const x = a.getX(i) - p.x, z = a.getZ(i) - p.z, u = x * ux + z * uz; if (Math.abs(x * uz - z * ux) < 0.5 && u > 0 && u < d && a.getY(i) - K.state.map.height(p.x, p.z) > 1) l.push(u); }
+      const pres = l.some((u) => Math.abs(u - d / 2) < 0.12); assert.ok(pres, `${type} : un jour entre deux pans, vers ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+    }
+  }
+});
+
+test('loin du héros, le camp change sans spectacle ; et un nouveau changement attend la fin du chantier', () => {
+  const K = camp({ quetes: { faites: ['f1'] } }), chantier = K.c.paquets.find((p) => p.m.name === 'chantier'); K.c.maj(K.state, false);
+  K.quetes(['f1', 'f2']); K.c.maj(K.state, true); K.c.update(1 / 30, 70, 0); K.c.update(1 / 30, 70, 0);
+  for (let i = 0; i < 20; i++) { K.c.update(1 / 30, 70, 0); assert.equal(chantier.total, 0); }
+  assert.ok(!K.c.occupe && K.state.map.constructions.some((p) => p.type === 'tas_peaux'));
+  K.quetes(FIN.slice(0, 3)); K.c.maj(K.state, true); K.joue(0.5); K.quetes(FIN.slice(0, 5), { grade: 1 }); K.c.maj(K.state, true); K.joue(6);
+  const direct = camp({ quetes: { faites: FIN.slice(0, 5) }, camp: { grade: 1 } }); direct.c.maj(direct.state, false);
+  assert.deepEqual(K.coins(), direct.coins());
+});
+
+test('les bannières prennent la couleur du camp sans rien rebâtir ; le feu du camp suit l’histoire', () => {
+  const K = camp({ quetes: { faites: FIN }, camp: { grade: 5, couleur: 'or' } }); K.c.maj(K.state, false);
+  assert.deepEqual(K.appels.at(-1), [-5, 4.6, true]);
+  const geos = K.c.paquets.map((p) => p.geo), teintes = () => K.c.paquets.filter((p) => p.total).map((p) => p.geo.attributes.color.array.reduce((a, v) => a + v, 0)), avant = teintes();
+  assert.ok(COULEURS.some((k) => k.id === 'bleu')); K.state.camp.couleur = 'bleu'; K.c.maj(K.state, true);
+  assert.deepEqual(K.c.paquets.map((p) => p.geo), geos); assert.notDeepEqual(teintes(), avant); assert.ok(!K.c.occupe);
+  const debut = camp({}); debut.c.maj(debut.state, false); assert.deepEqual(debut.appels.at(-1), [-5, 4.6, false], 'au début, le feu est éteint');
+});
+
+test('les relais : au grade 2, là où la Blême a reculé ; une lanterne les allume', () => {
+  const R = ZONES.foret.relais, K = camp({ quetes: { faites: FIN.slice(0, 4) }, camp: { grade: 1 } }), n = K.tris, visibles = () => R.filter((r) => !K.state.map.brume || K.state.map.brume.dist(r.x, r.z) < 0).length;
+    K.c.maj(K.state, false); const sans = n(); K.state.camp.grade = 2; K.c.maj(K.state, false);
+  const T = THEMES.foret, un = creerPoseur(T, palette(T.couleurs), { sol: () => 0, nu: () => 0, eau: () => -Infinity })({ type: 'relais', x: 0, z: 0, rot: 0 }).i.length / 3;
+  assert.equal(n() - sans, un * visibles());
+  // la forêt s'ouvre : le décor le voit tout seul
+  K.state.map.brume = null; K.state.map.version++; K.joue(3); assert.equal(n() - sans, un * R.length);
+  const f = K.feux.liste.length; K.state.camp.relais = { [R[0].id]: 'lanterne' }; K.c.maj(K.state, true); K.joue(4, R[0].x, R[0].z);
+  assert.equal(K.feux.liste.length, f + 2); assert.ok(K.feux.liste.every((l) => l.k === 1));
+  K.state.camp.relais = {}; K.c.maj(K.state, true); K.joue(4, R[0].x, R[0].z); assert.equal(K.feux.liste.length, f);
 });

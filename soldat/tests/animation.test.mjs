@@ -15,6 +15,10 @@ const { chargeHumains, laBanque } = await import('../src/render/humains/index.js
 const { RANGEES } = await import('../src/render/humains/matiere.js');
 const { createHero } = await import('../src/render/hero.js');
 const { createEnnemi, createHabitant, estHumain, HABITUDES } = await import('../src/render/figurant.js');
+const { PNJS } = await import('../src/core/dialogues.js');
+const { ATTITUDES } = await import('../src/render/animation/libre.js');
+const { chargeBetes } = await import('../src/render/betes/index.js');
+const { createVivants, VUE } = await import('../src/jeu/vivants.js');
 const { TECHNIQUES } = await import('../src/render/animation/annonces.js');
 const { BOUCHEES } = await import('../src/render/animation/repas.js');
 const { POSEE, BOUCHE } = await import('../src/render/animation/posture.js');
@@ -148,9 +152,29 @@ describe('Les figurants', () => {
       for (let i = 0; i < 240; i++) { state.hero.z = 9 - i / 30; state.hero.x = 1.5; f.update(DT, state); } sain(f, id); f.dispose();
     }
   });
+  test('chacun a ses habitudes, chez lui comme dehors', () => {
+    assert.deepEqual(Object.keys(PNJS).filter((id) => PNJS[id].perso && !HABITUDES[id]), []);
+    for (const id in HABITUDES) for (const nom of HABITUDES[id]) assert.ok(nom === 'canne' || nom in ATTITUDES, `${id} : ${nom}`);
+    for (const id of ['mahaut', 'ysolde', 'petit_luc', 'perrine']) { const f = createHabitant(id, true).place(0, 0, 0, null), state = { hero: { x: 0, z: 9, alive: true }, map: null }; for (let i = 0; i < 60; i++) f.update(DT, state); sain(f, id); f.dispose(); }
+  });
+  test('quelqu’un qui change de place y va à pied : sans saut, sans traverser les arbres, et il s’arrête pour répondre', () => {
+    const map = R.createMap('foret', 7), G = R.ZONES.foret.pnj.filter((p) => p.id === 'mahaut'), trajets = [[G[0], G[1]], [{ x: 2, z: -12, yaw: 0 }, { x: -5, z: -18, yaw: 1 }]];
+    // et un arbre pile au milieu du chemin
+    const a = map.trees.find((t) => [-3, 3].every((k) => { let libre = true; map.forNear(t.x + k, t.z, 1, (o) => { if (Math.hypot(o.x - t.x - k, o.z - t.z) < o.r + 1) libre = false; }); return libre; })); trajets.push([{ x: a.x - 3, z: a.z, yaw: 0 }, { x: a.x + 3, z: a.z, yaw: 0 }]);
+    trajets.forEach(([de, a2], n) => {
+      const f = createHabitant('mahaut', true).place(de.x, de.z, de.yaw, map), state = { hero: { x: de.x + 20, z: de.z, alive: true }, map }, droit = Math.hypot(a2.x - de.x, a2.z - de.z); let t = 0, pire = 0, long = 0, contre = 9;
+      f.va(a2.x, a2.z, a2.yaw);
+      for (; f.marche && t < 30; t += DT) {
+        const x = f.x, z = f.z; f.avance(DT); f.update(DT, state); const d = Math.hypot(f.x - x, f.z - z); long += d; pire = Math.max(pire, d / DT); if (n === 2) contre = Math.min(contre, Math.hypot(f.x - a.x, f.z - a.z) - a.r);
+        if (t > 0.5 && t < 0.5 + DT) { f.parle = true; const x1 = f.x, z1 = f.z; for (let i = 0; i < 60; i++) { f.avance(DT); f.update(DT, state); } assert.deepEqual([f.x, f.z], [x1, z1], 'on lui parle : il s’arrête'); f.parle = false; }
+      }
+      assert.deepEqual([f.x, f.z], [a2.x, a2.z], `trajet ${n} : arrivé`); assert.ok(pire < 3.5, `trajet ${n} : ${pire.toFixed(1)} m/s`); assert.ok(long < droit * 1.6 + 0.5, `trajet ${n} : ${long.toFixed(1)} m au lieu de ${droit.toFixed(1)}`); if (n === 2) assert.ok(contre > 0.2, `à ${contre.toFixed(2)} m du tronc`);
+      sain(f, 'en marchant'); f.dispose();
+    });
+  });
   test('les ennemis humains, menés par le vrai jeu : chaque technique a son geste et frappe', () => {
     for (const espece of ESPECES) {
-      assert.ok(estHumain(espece)); const s = R.createGame({ seed: 5, zone: BESTIAIRE[espece].zone, niveau: BESTIAIRE[espece].niveaux[1], classe: 'soldat' }), h = s.hero, coups = {}; const chezEux = s.mobs.find((m) => m.espece === espece) || s.mobs[0]; h.x = chezEux.homeX; h.z = chezEux.homeZ; s.mobs.length = 0; h.hp = h.maxHp = 1e7;   // loin du refuge, où personne n'attaque
+      assert.ok(estHumain(espece)); const s = R.createGame({ seed: 5, zone: BESTIAIRE[espece].zone, niveau: BESTIAIRE[espece].niveaux[1], classe: 'soldat', ouvert: true }), h = s.hero, coups = {}; const chezEux = s.mobs.find((m) => m.espece === espece) || s.mobs[0]; h.x = chezEux.homeX; h.z = chezEux.homeZ; s.mobs.length = 0; h.hp = h.maxHp = 1e7;   // loin du refuge, où personne n'attaque
      
       const mob = R.poseMob(s, espece, h.x, h.z + 5, { niveau: BESTIAIRE[espece].niveaux[1] }), f = createEnnemi(mob), arc = f.corps.arme.famille === 'arc'; mob.mode = 'chase'; mob.hp = mob.maxHp = 1e7; let avant = null, dernier = '';
       const image = () => {
@@ -171,5 +195,44 @@ describe('Les figurants', () => {
     const passe = (n) => { const t0 = performance.now(); for (let i = 0; i < n; i++) for (const [f, m] of foule) { m.z += i & 64 ? 0.05 : -0.05; f.update(DT, m, state); } return (performance.now() - t0) / n; };
     passe(120); const ms = Math.min(passe(120), passe(120), passe(120)); if (process.env.MESURES) console.log(`huit ennemis : ${ms.toFixed(2)} ms par image`);
     assert.ok(ms < 3, `${ms.toFixed(2)} ms`); for (const [f] of foule) f.dispose();
+  });
+});
+
+describe('L’image suit l’histoire (jeu/vivants.js)', () => {
+  before(() => Promise.all([chargeHumains(), chargeBetes()]));
+  const IMMOBILE = { avance: 0, cote: 0, tourne: 0 };
+  /** Une partie, sa scène et une caméra au-dessus du personnage. */
+  const monde = (o) => {
+    const s = R.createGame({ seed: 7, niveau: 6, ...o }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 0.5, 0.3, 160), V = createVivants(scene, null);
+    V.prepare(s); V.synchronise(s); V.synchroniseGens(s);
+    const M = { s, V, scene, image(n = 1) { for (let i = 0; i < n; i++) {
+      for (const e of R.update(s, IMMOBILE, DT)) V.onEvent(e, s);
+      const h = s.hero; h.hp = h.maxHp; cam.position.set(h.x, 26, h.z + 13); cam.lookAt(h.x, 1, h.z); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); V.update(DT, s, cam);
+    } }, va(x, z) { s.hero.x = x; s.hero.z = z; } };
+    return M;
+  };
+  const g2 = { faites: ['f1', 'f2', 'f3', 'g1', 'f4'], encours: { g2: {} } };
+
+  test('les monstres que l’histoire amène ont leur vue, ceux qu’elle retire n’en ont plus', () => {
+    const { s, V, image, scene } = monde({ quetes: g2 }); image(5); assert.equal(V.vues.size, s.mobs.length);
+    const n = s.mobs.length, avant = scene.children.length; s.camp.tout = true; s.monde.change = true; image(1); assert.ok(s.mobs.length > n + 3, `${n} puis ${s.mobs.length} monstres`); assert.ok(V.vues.size <= n + 1, 'une seule vue neuve par image');
+    image(s.mobs.length); assert.deepEqual([...V.vues.keys()].sort(), s.mobs.map((m) => m.id).sort());
+    s.camp.tout = false; s.monde.change = true; image(5); assert.ok(s.mobs.length < n + 3); assert.deepEqual([...V.vues.keys()].sort(), s.mobs.map((m) => m.id).sort());
+    assert.ok(scene.children.length <= avant + s.mobs.length, 'rien ne traîne dans la scène'); V.vide(); assert.equal(scene.children.length, 0);
+  });
+  test('toutes les espèces de la zone attendent, cachées, avant qu’on en ait besoin', () => {
+    for (const zone in R.ZONES) { const { V, scene, s } = monde({ zone, niveau: 3 }), vues = V.vues.size + V.gens.size; assert.ok(scene.children.length >= vues + new Set(R.ZONES[zone].meutes.map((m) => m.espece)).size, zone); assert.ok(scene.children.every((o) => !o.visible)); assert.ok(s.mobs.length >= 0); V.vide(); assert.equal(scene.children.length, 0, zone); }
+  });
+  test('tout près on y va à pied, plus loin on s’efface et on réapparaît, un nouveau venu arrive en douceur', () => {
+    const { s, V, image, va } = monde({ quetes: g2 }), fini = (i) => { s.quetes.encours.g2.compte[i] = 1; s.monde.change = true; }; s.mobs.length = 0; s.monde.attend = false; va(54.5, 30); image(3);
+    const g = V.gens.get('mahaut'), dissous = (q) => q.f.corps.mesh.material.userData.dissolve.value; assert.equal(g.f.group.visible, true); assert.equal(dissous(g), 0, 'déjà là quand on arrive');
+    fini(1); image(20); assert.ok(V.gens.get('mahaut') === g, 'la même'); assert.ok(g.f.marche && V.enMarche); const p = s.pnj.find((q) => q.id === 'mahaut'); assert.ok(Math.hypot(p.x - g.x, p.z - g.z) > 1, 'la règle est déjà là-bas, pas elle');
+    V.parleA('mahaut'); image(1); const x = g.x; image(60); assert.equal(g.x, x, 'on lui parle'); V.parleA(null); image(200); assert.deepEqual([g.x, g.z, g.f.marche], [p.x, p.z, false]);
+    // elle rejoint le camp quand on ne la voit plus
+    fini(2); image(5); assert.ok(V.gens.get('mahaut') === g); va(-1, 4); for (let i = 0; i < 40 && V.gens.get('mahaut') === g; i++) image(1); const h = V.gens.get('mahaut'); assert.ok(h !== g); assert.ok(Math.hypot(h.x, h.z) < 20); assert.ok(dissous(h) > 0.8, 'elle apparaît en douceur');
+    let avant = dissous(h); for (let i = 0; i < 70; i++) { image(1); const d = dissous(h); assert.ok(d <= avant && avant - d < 0.05); avant = d; } assert.equal(avant, 0);
+    // quelqu'un s'en va sous nos yeux, trop loin pour marcher
+    const b = V.gens.get('brune'), q = s.pnj.find((o) => o.id === 'brune'), n = V.gens.size; assert.ok(b.f.group.visible); q.x += VUE.apied + 3; V.onEvent({ type: 'pnj_change' }, s); image(2); assert.ok(b.f.group.parent, 'elle finit de s’effacer'); assert.ok(dissous(b) > 0 && dissous(b) < 0.2);
+    image(60); assert.ok(!b.f.group.parent); assert.equal(V.gens.size, n); V.vide();
   });
 });

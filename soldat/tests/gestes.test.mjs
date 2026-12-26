@@ -19,7 +19,7 @@ function tombe(s, ...qui) {
   R.revive(s);
   return ev;
 }
-const coupDonne = (s, w) => { const hp = w.hp = w.maxHp; w.phase = 9; hurtMob(s, w, 1000, 'auto'); return hp - w.hp; };
+const coupDonne = (s, w) => { const hp = w.hp = w.maxHp = 1e5; w.phase = 9; hurtMob(s, w, 1000, 'auto'); return hp - w.hp; };
 const coupRecu = (s, w) => { s.hero.hp = s.hero.maxHp = 1e6; hurtHero(s, 1000, w); const pris = 1e6 - s.hero.hp; R.soigne(s); return pris; };
 
 test('chaque défaite contre un chef : 6 % de dégâts en plus et 6 % reçus en moins, contre lui seulement, six fois au plus', () => {

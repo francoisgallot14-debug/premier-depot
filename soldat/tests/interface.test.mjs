@@ -18,6 +18,8 @@ try { pw = createRequire(import.meta.url)('playwright'); } catch {
 const skip = !pw && 'Playwright absent';
 let browser, page, url, urlPerso, urlFiche;
 const erreurs = [];
+/** Tout ce qui se rend avant cette quête. */
+const faitesAvant = (id) => coeur.ORDRE_QUETES.slice(0, coeur.ORDRE_QUETES.indexOf(id));
 
 before(async () => {
   if (skip) return;
@@ -113,11 +115,12 @@ test('un coup reçu ferme la conversation ; « Plus tard » ne prend rien', { sk
 
 test('la porte : fermée, elle dit pourquoi ; ouverte, on change de zone derrière le rideau', { skip }, async () => {
   const va = () => dans(() => { const p = __coeur.ZONES.foret.passages[0]; Object.assign(__etat().hero, { x: p.x, z: p.z }); __avance(0.4); });
-  await dans(() => __partie({ niveau: 6, spe: 'rempart' })); await va();
+  // la Blême a laissé le sentier du sud, mais la Veilleuse n'est pas rallumée
+  await dans((faites) => { __partie({ niveau: 6, spe: 'rempart', quetes: { faites } }); }, faitesAvant('f9')); await va();
   await touche('.action');
   assert.equal(await dans(() => __etat().zone), 'foret');
   assert.ok((await mot('.raison')).length > 8, await mot('.raison'));
-  await dans(() => __partie({ niveau: 6, spe: 'rempart', veilleuses: ['foret'] })); await va();
+  await dans((faites) => { __partie({ niveau: 6, spe: 'rempart', veilleuses: ['foret'], quetes: { faites } }); }, faitesAvant('m1')); await va();
   await touche('.action');
   await page.waitForFunction(() => __ui.screen === 'jeu', null, { timeout: 9000 });
   assert.deepEqual(await dans(() => [__etat().zone, __zones]), ['marais', [['marais', 'zone']]]);
@@ -145,7 +148,7 @@ test('talents : rien n’est pris avant « Valider » ; la voie se choisit au ni
 test('talents : permis dès que plus rien ne nous poursuit ; un refus s’écrit dans l’écran et garde les points', { skip }, async () => {
   const pris = () => dans(() => Object.values(__etat().hero.talents).reduce((a, b) => a + b, 0));
   // juste après un combat gagné : le jeu nous croit encore au combat quelques secondes, et il est en pause
-  await dans(() => { __partie({ niveau: 4 }); for (const m of __etat().mobs) m.mode = 'idle'; __etat().hero.inCombat = true; __ui.openPage('talents'); });
+  await dans(() => { __partie({ niveau: 4, ouvert: true }); for (const m of __etat().mobs) m.mode = 'idle'; __etat().hero.inCombat = true; __ui.openPage('talents'); });
   assert.equal(await mot('.talents-refus'), '');
   await touche('.talent-actions .or'); await touche('.talents-pied .plein');
   assert.equal(await pris(), 1, 'le point est pris');
@@ -175,7 +178,7 @@ test('les gens et les tableaux se nomment avec leur article', () => {
 /** Huit quêtes en cours, toutes les autres (ou presque) derrière soi. */
 const chargee = () => dans(() => {
   const { ORDRE_QUETES, QUETES, prendQuete } = __coeur, voulues = ['c3', 'c4', 'c5', 'c11', 'c14', 'c10', 'c16', 'kc1'], fermees = new Set(voulues);
-  for (let n = 0; n !== fermees.size;) { n = fermees.size; for (const id of ORDRE_QUETES) if ((QUETES[id].apres || []).some((x) => fermees.has(x))) fermees.add(id); }
+  for (let n = 0; n !== fermees.size;) { n = fermees.size; for (const id of ORDRE_QUETES) if (QUETES[id].requiert.some((x) => fermees.has(x))) fermees.add(id); }
   const s = __partie({ niveau: 13, spe: 'rempart', zone: 'cols', veilleuses: ['foret', 'marais'], decouvertes: ['arche_vent'], quetes: { faites: ORDRE_QUETES.filter((id) => !fermees.has(id)) } });
   for (const id of voulues) prendQuete(s, id);
   __avance(0.3);
@@ -343,7 +346,7 @@ async function appuie(sel, ms) {
 
 test('suivi : l’histoire garde une ligne, une ligne touchée passe en premier, chacune dit où', { skip }, async () => {
   const { f6, f7 } = coeur.QUETES;
-  await dans(() => { __partie({ niveau: 3, quetes: { faites: ['f1', 'f2', 'f3'] } }, ['f6', 'f7']); __avance(0.3); });
+  await dans((faites) => { __partie({ niveau: 3, quetes: { faites }, camp: { grade: 2 } }, ['f6', 'f7']); __avance(0.3); }, faitesAvant('g3'));
   let l = await lignes();
   assert.match(l[0][1], /^Va voir /, 'aucune quête d’histoire en cours : on dit qui aller voir');
   assert.deepEqual(l.slice(1).map((x) => x[0]), [f6.titre, f7.titre]);
@@ -368,13 +371,13 @@ test('suivi : l’histoire garde une ligne, une ligne touchée passe en premier,
 });
 
 test('suivi : une quête d’histoire en cours reste dans les deux premières lignes', () => {
-  const s = coeur.createGame({ seed: 7, niveau: 5, spe: 'rempart', quetes: { faites: ['f1', 'f2', 'f3'] } });
-  for (const id of ['f4', 'f6', 'f7', 'f9', 'f10']) coeur.prendQuete(s, id);
+  const s = coeur.createGame({ seed: 7, niveau: 5, spe: 'rempart', quetes: { faites: faitesAvant('g3') } });
+  for (const id of ['g3', 'f6', 'f7', 'f9', 'f10']) coeur.prendQuete(s, id);
   const annexes = Object.keys(s.quetes.encours).filter((id) => !coeur.QUETES[id].histoire).slice(0, 3);
   assert.equal(annexes.length, 3);
   for (const id of annexes) coeur.epingle(s, id);
   const ids = coeur.refaitSuivi(s).map((q) => q.id);
-  assert.deepEqual(ids, [annexes[2], 'f4', annexes[1]], 'la dernière touchée, l’histoire, puis les autres');
+  assert.deepEqual(ids, [annexes[2], 'g3', annexes[1]], 'la dernière touchée, l’histoire, puis les autres');
 });
 
 test('suivi : ni aide ni petite annonce ne le cache, dans 4 formats', { skip }, async () => {
@@ -389,7 +392,7 @@ test('suivi : ni aide ni petite annonce ne le cache, dans 4 formats', { skip }, 
       if (a.left < 0 || a.right > innerWidth) dits.push('dehors');
       return dits.join();
     }, sel);
-    await dans(() => { __partie({ niveau: 3, quetes: { faites: ['f1', 'f2', 'f3'] } }, ['f6', 'f7']); __avance(1); });
+    await dans((faites) => { __partie({ niveau: 3, quetes: { faites } }, ['f6', 'f7']); __avance(1); }, faitesAvant('g3'));
     await page.waitForTimeout(400);
     assert.equal(await couvre('.aide-marcher.visible'), '', `aide ${w}x${h}`);
     await dans(() => { for (const a of ['marcher', 'tourner', 'talent', 'quetes']) __ui.helpDone(a); __ui.onEvent({ type: 'loot_take', objets: [__coeur.nouvelObjet(__etat(), 'epaulieres_mailles', 60, 'legendaire')] }, __etat()); __avance(0.1); });
@@ -402,7 +405,7 @@ test('suivi : ni aide ni petite annonce ne le cache, dans 4 formats', { skip }, 
 
 test('un butin ramassé : le sac prévient, l’aide « meilleur objet » vient, et celle de la vente reste à dire', { skip }, async () => {
   await ouvre(390, 844, `${url}#aides`);
-  await dans(() => { const s = __partie({ niveau: 3 }); __avance(0.1); const o = __coeur.nouvelObjet(s, 'epaulieres_mailles', 60, 'rare'); s.sac.push(o); __ui.onEvent({ type: 'loot_take', objets: [o] }, s); __avance(0.1); });
+  await dans(() => { const s = __partie({ niveau: 3, quetes: { faites: ['f1', 'f2', 'f3'] } }); __avance(0.1); const o = __coeur.nouvelObjet(s, 'epaulieres_mailles', 60, 'rare'); s.sac.push(o); __ui.onEvent({ type: 'loot_take', objets: [o] }, s); __avance(0.1); });
   assert.ok(await dans(() => document.querySelector('.btn-sac').classList.contains('neuf')), 'le point rouge');
   await dans(() => { __etat().mobs = []; for (const a of ['marcher', 'tourner', 'talent', 'quetes', 'fiche', 'manger']) __ui.helpDone(a); });
   // l'annonce du butin passe d'abord (temps réel), puis l'aide vient au calme (temps du jeu)
@@ -416,7 +419,7 @@ test('un butin ramassé : le sac prévient, l’aide « meilleur objet » vient,
 
 test('nouveau sort : ce qu’il fait, il brille jusqu’au premier usage, sa fiche en gardant le doigt', { skip }, async () => {
   const { charge, bouclier } = coeur.SORTS, neufs = () => dans(() => [...document.querySelectorAll('.sort.nouveau')].map((b) => b.dataset.sort));
-  await dans(() => { const s = __partie({ niveau: 2 }); __avance(0.3); s.hero.niveau = 3; s.hero.sorts.push('charge'); __avance(0.1); __ui.onEvent({ type: 'niveau', n: 3, sorts: ['charge'], points: 1 }, s); });
+  await dans(() => { const s = __partie({ niveau: 2, ouvert: true }); __avance(0.3); s.hero.niveau = 3; s.hero.sorts.push('charge'); __avance(0.1); __ui.onEvent({ type: 'niveau', n: 3, sorts: ['charge'], points: 1 }, s); });
   await page.waitForTimeout(500);
   const dit = await laPetite();
   assert.ok(dit.includes(charge.nom) && dit.includes(charge.texte), dit);
@@ -450,7 +453,7 @@ test('un ami choisi : son cadre à la place de celui de l’ennemi, son métier,
       const a = document.querySelector('.ami'), e = document.querySelector('.cible:not(.ami)'), v = (x) => getComputedStyle(x).visibility === 'visible';
       return { ami: v(a), ennemi: v(e), nom: a.querySelector('.nom').textContent, role: a.querySelector('.ruban-ami').textContent, portee: a.querySelector('.portee').textContent.replace(/\s/g, ' '), attaque: document.querySelector('.attaque').dataset.etat };
     });
-    await dans(() => { const s = __partie({ niveau: 6 }); const p = s.pnj.find((q) => q.id === 'tancrede'); Object.assign(s.hero, { x: p.x + 9, z: p.z }); __coeur.selectTarget(s, 'tancrede'); __avance(0.3); });
+    await dans(() => { const s = __partie({ niveau: 6, ouvert: true }); const p = s.pnj.find((q) => q.id === 'tancrede'); Object.assign(s.hero, { x: p.x + 9, z: p.z }); __coeur.selectTarget(s, 'tancrede'); __avance(0.3); });
     await page.waitForTimeout(350);
     assert.deepEqual(await lit(), { ami: true, ennemi: false, nom: 'Tancrède', role: 'Gardien de la Veilleuse', portee: 'À 9 m', attaque: 'eteint' });
     await dans(() => { const s = __etat(), p = s.pnj.find((q) => q.id === 'tancrede'); Object.assign(s.hero, { x: p.x + 1.8, z: p.z }); __avance(0.1); });
@@ -465,16 +468,17 @@ test('un ami choisi : son cadre à la place de celui de l’ennemi, son métier,
 
 test('aides : une seule à la fois, chacune une seule fois, gardées sur le téléphone', { skip }, async () => {
   await ouvre(390, 844, `${url}#aides`);
-  const joue = () => dans(() => {
+  const joue = () => dans((faites) => {
     const vues = [], note = () => { const v = [...document.querySelectorAll('.aide.visible')].map((e) => e.className.match(/aide-(\w+)/)[1]); if (v.length > 1) vues.push(`deux : ${v}`); else if ((v[0] || '') !== (vues.at(-1) ?? '')) vues.push(v[0] || ''); };
     const passe = (s) => { for (let t = 0; t < s; t += 0.2) { __avance(0.2); note(); } };
-    const s = __partie({ niveau: 3, quetes: { faites: ['f1', 'f2', 'f3'] } }, ['f6', 'f7']);
+    const s = __partie({ niveau: 3, ouvert: true, quetes: { faites } }, ['f6', 'f7']);
+    const w = s.mobs.find((x) => x.espece === 'loup'); Object.assign(s.hero, { x: w.x, z: w.z - 14, yaw: 0 });       // un loup en vue, au bord du sentier : il ne nous a pas encore sentis
     passe(4); __ui.helpDone('marcher'); passe(2); __ui.helpDone('tourner'); passe(30);
-    const w = s.mobs.find((x) => x.espece === 'loup'); Object.assign(s.hero, { x: w.x, z: w.z, maxHp: 9000, hp: 9000 }); __devant('loup', 2, { hp: 9000, maxHp: 9000 }); s.hero.yaw += Math.PI; __ui.onEvent({ type: 'pas_en_face' }, s);
+    Object.assign(s.hero, { x: w.x, z: w.z, maxHp: 9000, hp: 9000 }); __devant('loup', 2, { hp: 9000, maxHp: 9000 }); s.hero.yaw += Math.PI; __ui.onEvent({ type: 'pas_en_face' }, s);
     passe(12);
     s.mobs.forEach((x) => { x.mode = 'dead'; }); s.hero.targetId = null; passe(40);
     return { vues: vues.filter(Boolean), gardees: window.__aides };
-  });
+  }, faitesAvant('g3'));
   const { vues, gardees } = await joue();
   assert.equal(new Set(vues).size, vues.length, vues.join());
   assert.deepEqual(vues.slice(0, 5), ['marcher', 'tourner', 'loup', 'talent', 'quetes']);
@@ -575,13 +579,14 @@ test('toute l’histoire : chaque quête se propose, se suit, se lit et se rend 
   assert.deepEqual(erreurs, []);
 });
 
-test('tout tient à l’écran et se touche, dans 7 formats', { skip }, async () => {
+/** Ces scènes de demo/interface-monde.js tiennent-elles à l'écran, dans 7 formats ? Rien de coupé, rien dehors, rien de trop petit pour le doigt. */
+async function tient(noms) {
   const toutes = [];
   for (const [w, h] of [[390, 844], [360, 640], [844, 390], [667, 375], [915, 412], [800, 360], [640, 360]]) {
     await ouvre(w, h);
-    for (const nom of ['calme', 'tiroir', 'chef', 'dialogue-proposer', 'dialogue-rendre', 'dialogue-tableau', 'journal', 'journal-histoire', 'carte', 'royaume', 'talents', 'talents-debut', 'specialisation', 'niveau', 'coffre', 'zone', 'fin', 'pause']) {
+    for (const nom of noms) {
       const fautes = await dans(async (n) => {
-        const suite = { tiroir: 'calme', 'dialogue-proposer': 'dialogue', 'journal-histoire': 'journal', royaume: 'carte' }[n];
+        const suite = { tiroir: 'calme', 'dialogue-proposer': 'dialogue', 'journal-histoire': 'journal', royaume: 'carte', promotion: 'promotion-parole' }[n];
         for (const x of [suite, n]) if (x) await __shots.find((s) => s.name.replace(/-(portrait|paysage)$/, '') === x).run();
         const out = [], W = innerWidth, H = innerHeight;
         const vus = (e) => { for (let p = e; p; p = p.parentElement) { const c = getComputedStyle(p); if (p.inert || c.display === 'none' || c.visibility === 'hidden' || c.opacity === '0') return false; } return true; };
@@ -591,7 +596,7 @@ test('tout tient à l’écran et se touche, dans 7 formats', { skip }, async ()
           if (r.width < 43.5 || r.height < 43.5) out.push(`petit : ${qui}`);
           if (r.left < -0.5 || r.right > W + 0.5 || (!defile && (r.top < -0.5 || r.bottom > H + 0.5))) out.push(`dehors : ${qui}`);
         }
-        for (const e of document.querySelectorAll('.page:not([hidden]) p, .page:not([hidden]) h2, .page:not([hidden]) h3, .parole p, .parole h3, .fin p, .rideau h2, .annonce strong')) {
+        for (const e of document.querySelectorAll('.page:not([hidden]) p, .page:not([hidden]) h2, .page:not([hidden]) h3, .page:not([hidden]) .bascule button, .parole p, .parole h3, .fin p, .rideau h2, .annonce strong')) {
           if (!vus(e)) continue;
           if (e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') out.push(`coupé : ${n} ${e.textContent.slice(0, 40)}`);
         }
@@ -602,7 +607,9 @@ test('tout tient à l’écran et se touche, dans 7 formats', { skip }, async ()
   }
   assert.deepEqual(toutes, []);
   assert.deepEqual(erreurs, []);
-});
+}
+test('tout tient à l’écran et se touche, dans 7 formats', { skip }, () => tient(['calme', 'tiroir', 'chef', 'dialogue-proposer', 'dialogue-rendre', 'dialogue-tableau', 'journal', 'journal-histoire', 'carte', 'royaume', 'talents', 'talents-debut', 'specialisation', 'niveau', 'coffre', 'zone', 'fin', 'pause']));
+test('le Guet aussi : sa page à trois grades, le brevet, les relais et la cuisine, dans 7 formats', { skip }, () => tient(['guet-recrue', 'guet-vigie', 'guet-bras-droit', 'promotion', 'relais', 'relais-poster', 'cuisine-guet']));
 
 test('fiche : « Dégâts +8 %, Vie +30 » dit vrai, et l’étiquette tient sans défiler dans 5 formats', { skip }, async () => {
   for (const [w, h] of [[390, 844], [360, 640], [844, 390], [667, 375], [640, 360]]) {
@@ -629,7 +636,7 @@ test('sac plein : la récompense d’une quête ou d’un coffre attend aux pied
   const remplit = () => dans(() => { const s = __etat(); s.mobs.length = 0; while (s.sac.length < __coeur.SAC.places) s.sac.push(__coeur.nouvelObjet(s, 'gants_cuir', 5)); });
   const attendu = 'Sac plein\u00a0: l’objet est à tes pieds.', dites = async () => { const vues = []; for (let i = 0; i < 40 && !vues.some((v) => v?.replace(/\s/g, ' ') === attendu.replace(/\s/g, ' ')); i++) { vues.push(await dans(() => document.querySelector('.annonce.la b, .annonce.la strong')?.textContent ?? null)); await page.waitForTimeout(150); } return vues; };
   // une quête : on choisit, l'objet tombe, l'avis vient quand la conversation est finie
-  await dans(() => { __partie({ classe: 'soldat', niveau: 4, quetes: { faites: ['f1', 'f2', 'f4'] } }, ['f14']); const s = __etat(); s.quetes.encours.f14.compte = __coeur.QUETES.f14.buts.map((b) => b.n || 1); __pose(__coeur.QUETES.f14.rend); });
+  await dans((faites) => { __partie({ classe: 'soldat', niveau: 4, quetes: { faites }, camp: { grade: 2 } }, ['f14']); const s = __etat(); s.quetes.encours.f14.compte = __coeur.QUETES.f14.buts.map((b) => b.n || 1); __pose(__coeur.QUETES.f14.rend); }, faitesAvant('g4'));
   await remplit();
   await dans(() => { __avance(0.5); __ui.interact(); });
   if (await dans(() => !!document.querySelector('.choix-quete.prete'))) await touche('.choix-quete.prete');
@@ -642,7 +649,7 @@ test('sac plein : la récompense d’une quête ou d’un coffre attend aux pied
   assert.ok((await dites()).at(-1)?.startsWith('Sac plein'), 'quête');
   // un coffre
   await ouvre(390, 844);
-  await dans(() => { __partie({ classe: 'soldat', niveau: 4 }); const s = __etat(), c = s.coffres[0]; s.hero.x = c.x + 1; s.hero.z = c.z; });
+  await dans(() => { __partie({ classe: 'soldat', niveau: 4, ouvert: true }); const s = __etat(), c = s.coffres[0]; s.hero.x = c.x + 1; s.hero.z = c.z; });
   await remplit();
   await dans(() => { __avance(0.3); __ui.interact(); if (!__etat().butins.length) __coeur.interagit(__etat()); __avance(0.3, false); });
   assert.equal(await dans(() => __etat().butins.length), 1);
@@ -653,18 +660,18 @@ test('sac plein : la récompense d’une quête ou d’un coffre attend aux pied
 test('journal : on peut abandonner un à-côté, après une question ; jamais l’histoire', { skip }, async () => {
   for (const [w, h] of [[390, 844], [844, 390], [640, 360]]) {
     await ouvre(w, h);
-    await dans(() => { __partie({ niveau: 2, quetes: { faites: ['f1'] } }, ['f2', 'f3', 'f6']); __ui.openPage('journal', 'f2'); });
+    await dans((faites) => { __partie({ niveau: 3, quetes: { faites } }, ['g3', 'f7', 'f6']); __ui.openPage('journal', 'g3'); }, faitesAvant('g3'));
     await page.waitForTimeout(350);
     assert.equal(await dans(() => !!document.querySelector('.journal-abandon')), false, 'l’histoire ne s’abandonne pas');
-    await dans(() => { __ui.openPage('journal'); __ui.openPage('journal', 'f3'); });
+    await dans(() => { __ui.openPage('journal'); __ui.openPage('journal', 'f7'); });
     await page.waitForTimeout(350);
     await touche('.journal-abandon button');
     assert.match(await mot('.journal-abandon'), /Abandonner cette quête.*Garder/);
     await touche('.journal-abandon button');                       // « Garder »
-    assert.deepEqual(await dans(() => [Object.keys(__etat().quetes.encours), document.querySelectorAll('.journal-abandon button').length]), [['f2', 'f3', 'f6'], 1]);
+    assert.deepEqual(await dans(() => [Object.keys(__etat().quetes.encours), document.querySelectorAll('.journal-abandon button').length]), [['g3', 'f7', 'f6'], 1]);
     await touche('.journal-abandon button'); await touche('.journal-abandon .sur');
-    assert.deepEqual(await dans(() => [Object.keys(__etat().quetes.encours), !!document.querySelector('.journal-quete[data-id="f3"]'), __ui.screen]), [['f2', 'f6'], false, 'carnet'], `${w}x${h}`);
-    assert.equal(await dans(() => { __avance(0.3, false); return __coeur.disponible(__etat(), 'f3'); }), true, 'on pourra la reprendre');
+    assert.deepEqual(await dans(() => [Object.keys(__etat().quetes.encours), !!document.querySelector('.journal-quete[data-id="f7"]'), __ui.screen]), [['g3', 'f6'], false, 'carnet'], `${w}x${h}`);
+    assert.equal(await dans(() => { __avance(0.3, false); return __coeur.disponible(__etat(), 'f7'); }), true, 'on pourra la reprendre');
   }
   assert.deepEqual(erreurs, []);
 });
@@ -694,9 +701,146 @@ test('un chef qui nous a battu : une phrase sur l’écran de mort, puis une pas
     assert.match(await mot('.mort .lecon'), /▲2/);
   }
   // tomber sous un monstre ordinaire n'apprend rien
-  await dans(() => { __partie({ classe: 'soldat', niveau: 1 }); const s = __etat(), m = s.mobs.find((x) => x.espece === 'loup'); Object.assign(s.hero, { x: m.x, z: m.z - 1.5, yaw: 0 }); m.mode = 'chase'; });
+  await dans(() => { __partie({ classe: 'soldat', niveau: 1, ouvert: true }); const s = __etat(), m = s.mobs.find((x) => x.espece === 'loup'); Object.assign(s.hero, { x: m.x, z: m.z - 1.5, yaw: 0 }); m.mode = 'chase'; });
   await meurt();
   assert.equal(await ecran(), 'mort');
   assert.equal(await dans(() => document.querySelector('.mort .lecon').hidden), true);
+  assert.deepEqual(erreurs, []);
+});
+
+// ───────────────────────── Le Guet ─────────────────────────
+test('le récit a une phrase pour chaque quête d’histoire, et elles ne sont pas trop longues pour la page', { skip }, async () => {
+  const histoire = coeur.ORDRE_QUETES.filter((id) => coeur.QUETES[id].histoire);
+  for (const [i, id] of histoire.entries()) {
+    const [n, dernier] = await dans(([q, faites]) => { __partie({ zone: q, niveau: 14, spe: 'rempart', quetes: { faites } }); __ui.openPage('journal'); document.querySelectorAll('.journal .bascule button')[2].click(); const l = [...document.querySelectorAll('.recit:not(.notes) p')].map((p) => p.textContent); __ui.openPage('journal'); return [l.length, l.at(-1)]; }, [coeur.QUETES[id].zone, histoire.slice(0, i + 1)]);
+    assert.equal(n, coeur.INTRO.length + i + 1, `${id} : pas de phrase dans le récit`);
+    assert.ok(dernier.length > 40 && dernier.length < 240, `${id} : ${dernier.length} lettres`);
+  }
+});
+
+test('page « Le Guet » : la renommée et ce qui manque ; du grade d’après, tout ; des suivants, le nom', { skip }, async () => {
+  const lit = (faites, camp) => dans(([f, c]) => {
+    __partie({ niveau: 5, quetes: { faites: f }, camp: c }); __ui.openPage('journal'); const bout = [...document.querySelectorAll('.journal .bascule button')].at(-1); bout.click();
+    const mots = (e) => e?.textContent.replace(/\s+/g, ' ').trim() ?? null, tous = (q) => [...document.querySelectorAll(q)];
+    const r = { bout: mots(bout), point: bout.classList.contains('prete'), grade: mots(document.querySelector('.guet-tete h3')), renom: mots(document.querySelector('.renom p')), barre: document.querySelector('.renom-barre i').style.width, suite: mots(document.querySelector('.guet-suite')),
+      echelle: tous('.echelle li').map((l) => [l.className, l.querySelectorAll('p').length]), noms: mots(document.querySelector('.echelle')), choix: tous('.guet-choix button').length, veille: mots(document.querySelector('.guet-relais')) };
+    __ui.openPage('journal'); return r;
+  }, [faites, camp]);
+  const { GRADES } = coeur, r = await lit(faitesAvant('g1'), {});
+  const n = faitesAvant('g1').reduce((t, id) => t + coeur.renomDe(id), 0), but = GRADES[1].renom;
+  assert.deepEqual([r.bout, r.grade, r.renom, r.barre, r.point, r.choix, r.veille], ['Le Guet', 'Recrue', `${n} de renomméeGarde : ${but}`, `${Math.round((n / but) * 100)}%`, false, 0, null]);
+  assert.equal(r.suite, `Il te manque ${but - n} de renommée. Rends des quêtes.`);
+  assert.deepEqual(r.echelle, [['actuel', 2], ['prochain', 2], ['cache', 0], ['cache', 0], ['cache', 0], ['cache', 0]]);
+  for (const g of GRADES) { assert.ok(r.noms.includes(g.nom), g.nom); assert.equal(r.noms.includes(g.charge.replace(/\s+/g, ' ')), g.rang < 2, `${g.nom} : sa charge`); }
+  // assez de renommée : on va voir Brune, et l'onglet le dit
+  const p = await lit(faitesAvant('f4'), {});
+  assert.match(p.suite, /^Va voir la sergente Brune/); assert.equal(p.point, true);
+  // la renommée ne suffit pas toujours : il faut aussi une quête
+  assert.match((await lit(faitesAvant('g3'), { grade: 2 })).suite, /il faut rendre « Trois volontaires »/);
+  assert.match((await lit(faitesAvant('f8'), { grade: 4 })).suite, /^Il ne reste qu’à rendre « La lanterne d’Adèle »/);
+  // qui veille où, dès qu'on a des lanternes ; et tout en haut, plus rien à atteindre
+  assert.match((await lit(faitesAvant('f5'), { grade: 3, relais: { relais_coupes: 'odon', relais_mare: 'lanterne' } })).veille, /Odon y veille.*personne à côté.*Il te reste 1 lanterne à planter/);
+  const haut = await lit(faitesAvant('m1'), { grade: 5 });
+  assert.deepEqual([haut.grade, haut.barre, haut.point, haut.echelle.map((x) => x[0]).join()], ['Émissaire', '100%', false, 'gagne,gagne,gagne,gagne,gagne,actuel']);
+  assert.deepEqual(erreurs, []);
+});
+
+test('Bras droit : les couleurs et les remparts se choisissent au doigt, et changent tout de suite', { skip }, async () => {
+  for (const [w, h] of [[360, 640], [844, 390]]) {
+    await ouvre(w, h);
+    await dans((faites) => { __partie({ niveau: 5, quetes: { faites }, camp: { grade: 4 } }); __ui.openPage('journal', 'guet'); }, faitesAvant('f8'));
+    const lit = () => dans(() => [__etat().camp.couleur, __etat().camp.rempart, ...[...document.querySelectorAll('.guet-choix [aria-checked=true]')].map((b) => b.getAttribute('aria-label'))]);
+    assert.deepEqual(await lit(), ['or', 'chene', 'Or', 'En chêne']);
+    await touche('.couleurs button:nth-child(5)');
+    await touche('.remparts button:nth-child(2)');
+    assert.deepEqual(await lit(), ['violet', 'pierre', 'Violet', 'En pierre'], `${w}x${h}`);
+    assert.equal(await dans(() => getComputedStyle(document.querySelector('.guet-tete .fanion')).getPropertyValue('--c')), coeur.COULEURS[4].hex, 'le fanion aussi');
+    if (w > h) assert.ok(await dans(() => { const a = document.querySelector('.echelle .actuel').getBoundingClientRect(), d = document.querySelector('.journal-detail').getBoundingClientRect(); return a.top >= d.top && a.bottom <= d.bottom; }), 'couché, notre grade se voit sans défiler, même après un choix');
+    await touche('.carnet-fermer');
+    assert.deepEqual(await dans(() => { const vus = []; const { update } = __coeur; for (const e of update(__etat(), {}, 0.05)) vus.push(e.type); return vus.filter((t) => t === 'camp_choix').length; }), 2, 'le camp l’apprend dès qu’on referme');
+  }
+  assert.deepEqual(erreurs, []);
+});
+
+test('un nouveau grade : Brune parle, on reçoit son brevet ; partir avant le merci ne perd rien', { skip }, async () => {
+  const vaVoir = () => dans(() => { __pose('brune'); __avance(0.4); __ui.interact(); });
+  await dans((faites) => { __partie({ niveau: 2, quetes: { faites }, camp: {} }); }, faitesAvant('f4'));
+  await vaVoir();
+  const { dit, charge, avantage } = coeur.GRADES[1], net = (t) => t.replace(/\s+/g, ' ');
+  assert.ok((await mot('.parole-corps')).includes(net(dit[0])), 'ses mots d’abord');
+  // on s'en va au milieu, puis devant le brevet : rien n'est donné, et tout recommence
+  await touche('.parole-fermer');
+  assert.deepEqual(await dans(() => [__ui.screen, __etat().camp.grade]), ['jeu', 0]);
+  await vaVoir();
+  await jusqua('.brevet');
+  const page = await mot('.brevet');
+  for (const t of ['Garde du Guet', 'Ta charge', net(charge), 'Ce que tu gagnes', net(avantage)]) assert.ok(page.includes(t), `${t} : ${page}`);
+  assert.equal(await mot('.parole footer .plein'), 'Merci, Brune');
+  await touche('.parole-fermer');
+  assert.equal(await dans(() => __etat().camp.grade), 0);
+  await vaVoir();
+  assert.ok((await mot('.parole-corps')).includes(net(dit[0])), 'elle recommence');
+  await jusqua('.brevet');
+  await page_attend();
+  await touche('.parole footer .plein');
+  // puis la conversation reprend : la quête suivante est là, et on peut la prendre
+  assert.deepEqual(await dans(() => [__ui.screen, __etat().camp.grade, !!document.querySelector('.brevet')]), ['dialogue', 1, false]);
+  await jusqua('.parole .buts');
+  assert.match(await mot('.parole'), new RegExp(coeur.QUETES.f4.titre));
+  assert.deepEqual(erreurs, []);
+});
+/** Le brevet ne se referme pas du toucher qui l'a fait venir : il attend une demi-seconde. */
+const page_attend = () => page.waitForTimeout(550);
+
+test('un grade gagné en rendant une quête à Brune : elle le donne dans la foulée', { skip }, async () => {
+  await dans((faites) => { __partie({ niveau: 2, quetes: { faites }, camp: {} }, ['g1']); const s = __etat(); s.quetes.encours.g1.compte = __coeur.QUETES.g1.buts.map((b) => b.n || 1); __pose('brune'); __avance(0.4); __ui.interact(); }, faitesAvant('g1'));
+  for (let i = 0; i < 12 && !(await dans(() => __etat().quetes.faites.includes('g1'))); i++) { if (await dans(() => !!document.querySelector('.lot') && !document.querySelector('.lot[aria-pressed=true], .lot.choisi, .lot.pris'))) await touche('.lot'); await touche(await dans(() => !!document.querySelector('.choix-quete.prete')) ? '.choix-quete.prete' : await dans(() => !!document.querySelector('.parole footer .plein')) ? '.parole footer .plein' : '.parole footer .papier-btn'); }
+  assert.deepEqual(await dans(() => [__ui.screen, __etat().quetes.faites.includes('g1'), __etat().camp.grade]), ['dialogue', true, 0]);
+  await jusqua('.brevet'); await page_attend(); await touche('.parole footer .plein');
+  assert.equal(await dans(() => __etat().camp.grade), 1);
+  assert.deepEqual(erreurs, []);
+});
+
+test('un relais : planter, poster, rappeler ; la feuille se ferme de toutes les façons, et ne s’ouvre pas avant l’heure', { skip }, async () => {
+  const va = (id) => dans((x) => { const r = __coeur.ZONES.foret.relais.find((o) => o.id === x); Object.assign(__etat().hero, { x: r.x + 1, z: r.z + 1 }); __avance(0.4); __ui.interact(); __avance(0.1, false); return __ui.screen; }, id);
+  const choix = () => dans(() => [...document.querySelectorAll('.relais .choix-quete b')].map((b) => b.textContent)), la = () => dans(() => [__ui.screen, document.querySelector('.relais').classList.contains('ouvert')]);
+  // Garde : le poteau est là, mais on n'a pas de lanternes
+  await dans((faites) => { __partie({ niveau: 3, quetes: { faites }, camp: { grade: 1 } }); }, faitesAvant('g3'));
+  assert.equal(await va('relais_coupes'), 'jeu');
+  // Vigie : on plante, et c'est fini
+  await dans((faites) => { __partie({ niveau: 3, quetes: { faites }, camp: { grade: 2 } }); }, faitesAvant('g3'));
+  assert.equal(await va('relais_coupes'), 'relais');
+  assert.deepEqual([await mot('.relais-mot'), await choix()], ['Il te reste 3 lanternes.', ['Planter une lanterne']]);
+  await touche('.relais .papier-btn'); assert.deepEqual(await la(), ['jeu', false]);
+  await va('relais_coupes'); await touche('.relais .parole-fermer'); assert.deepEqual(await la(), ['jeu', false]);
+  await va('relais_coupes'); await page.waitForTimeout(350); await page.touchscreen.tap(195, 120); await page.waitForTimeout(40); assert.deepEqual(await la(), ['jeu', false], 'toucher à côté');
+  await va('relais_coupes'); await touche('.relais .choix-quete');
+  assert.deepEqual([await la(), await dans(() => __etat().camp.relais)], [['jeu', false], { relais_coupes: 'lanterne' }]);
+  // Chef de ronde : on plante, et l'on peut poster quelqu'un sans rouvrir la feuille ; puis on le rappelle
+  await dans((faites) => { __partie({ niveau: 4, quetes: { faites }, camp: { grade: 3 } }); }, faitesAvant('f5'));
+  await va('relais_coupes'); await touche('.relais .choix-quete');
+  assert.deepEqual(await la(), ['relais', true]);
+  assert.deepEqual((await choix()).filter((t) => /^Poster/.test(t)).length, 3);
+  await page.waitForTimeout(450); await touche('.relais .choix-quete:nth-child(3)');
+  const qui = await dans(() => __etat().camp.relais.relais_coupes);
+  assert.ok(coeur.RECRUES.includes(qui), qui);
+  await va('relais_coupes');
+  assert.equal(await mot('.relais header small'), `${coeur.PNJS[qui].nom} veille ici`);
+  await touche('.relais .choix-quete');
+  assert.equal(await dans(() => __etat().camp.relais.relais_coupes), 'lanterne');
+  assert.deepEqual(erreurs, []);
+});
+
+test('la cuisine de Perrine : un Garde voit l’ancien prix barré, et paie le nouveau', { skip }, async () => {
+  const cuisine = (grade) => dans(([g, faites]) => {
+    const s = __partie({ niveau: 3, pieces: 100, repas: 2, quetes: { faites }, camp: { grade: g } }); __pose('perrine'); __ui.talk({ ...__coeur.dialogue(s, 'perrine'), proposees: [], encours: [], pretes: [] });
+    const b = [...document.querySelectorAll('.choix-quete.vendre')].find((x) => /manger/.test(x.textContent)), dit = b.textContent; b.click();
+    return [dit, document.querySelector('.du-guet')?.textContent ?? null, document.querySelector('.parole footer .plein').textContent].map((t) => t && t.replace(/\s+/g, ' '));
+  }, [grade, faitesAvant('g2')]);
+  const plein = coeur.prixRepas('foret'), moitie = coeur.prixRepas('foret', { camp: { grade: 1 } });
+  assert.deepEqual(await cuisine(0), [`Acheter à manger${plein} pièces le repas, tu en as 2`, null, `1 repas : ${plein} pièces`]);
+  assert.deepEqual(await cuisine(1), [`Acheter à manger${plein} ${moitie} pièces le repas, tu en as 2`, `Prix du Guet : ${plein} ${moitie} pièces le repas`, `1 repas : ${moitie} pièces`]);
+  await touche('.parole footer .plein');
+  assert.deepEqual(await dans(() => [__etat().pieces, __etat().repas]), [100 - moitie, 3]);
   assert.deepEqual(erreurs, []);
 });

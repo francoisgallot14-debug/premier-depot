@@ -89,6 +89,45 @@ function litDoux(g, x, z, maille = MAILLE, cote = COTE) {
     + (g[r] * a0 + g[r + 1] * a1 + g[r + 2] * a2) * 0.5 * (0.5 + b) * (0.5 + b);
 }
 
+/** Des obstacles ronds, rangés par cases. */
+function rangement() {
+  const cells = new Map();
+  const key = (i, j) => i * 1000 + j;
+  const put = (o) => {
+    const e = Math.max(0, o.r - 1.2);                      // un gros rocher est rangé dans toutes les cases qu'il couvre
+    for (let i = Math.floor((o.x - e) / CASE); i <= Math.floor((o.x + e) / CASE); i++) {
+      for (let j = Math.floor((o.z - e) / CASE); j <= Math.floor((o.z + e) / CASE); j++) {
+        const k = key(i, j);
+        if (!cells.has(k)) cells.set(k, []);
+        cells.get(k).push(o);
+      }
+    }
+  };
+  /** Appelle cb pour chaque obstacle à moins de `reach` du point (approximatif, par cases ; un gros peut revenir deux fois). */
+  const forNear = (x, z, reach, cb) => {
+    if (!cells.size) return;
+    const i0 = Math.floor((x - reach) / CASE), i1 = Math.floor((x + reach) / CASE);
+    const j0 = Math.floor((z - reach) / CASE), j1 = Math.floor((z + reach) / CASE);
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const c = cells.get(key(i, j));
+        if (c) for (let k = 0; k < c.length; k++) cb(c[k]);
+      }
+    }
+  };
+  return { put, forNear, vide: () => cells.clear() };
+}
+/** Pose un accessoire : ses obstacles vont dans `put`. Rend l'accessoire avec sa largeur (`r`). */
+function pose(a, put) {
+  const forme = ACCESSOIRES[a.type], c = Math.cos(a.rot), s = Math.sin(a.rot);
+  let r = 0;
+  for (const [dx, dz, rr] of forme.ronds) {
+    put({ x: a.x + (dx * c + dz * s) * a.s, z: a.z + (dz * c - dx * s) * a.s, r: rr * a.s, accessoire: a.type });
+    r = Math.max(r, (Math.hypot(dx, dz) + rr) * a.s);
+  }
+  return { ...a, r };
+}
+
 /** Le relief et l'eau d'une zone. Les petites bosses (groundHeight) n'y sont pas : elles s'ajoutent à la lecture. */
 function relief(zone, falaises) {
   const { relief: R = {}, ondes = 1 } = zone;
@@ -181,7 +220,7 @@ function dessine(zone, seed) {
   const { depart, refuge, meutes, lieux, passages, largeurSentier, ondes = 1 } = zone;
   const trails = zone.sentiers.map((s) => smooth(s)), coulees = (zone.coulees || []).map((s) => smooth(s, 5));
   const glades = [
-    { x: refuge.x, z: refuge.z, r: refuge.r }, ...(Math.hypot(depart.x - refuge.x, depart.z - refuge.z) > 3 ? [{ x: depart.x, z: depart.z, r: depart.r }] : []),
+    { x: refuge.x, z: refuge.z, r: zone.clairiere || refuge.r }, ...(Math.hypot(depart.x - refuge.x, depart.z - refuge.z) > 3 ? [{ x: depart.x, z: depart.z, r: depart.r }] : []),
     ...meutes.filter((m) => m.r > 4.5).map(({ x, z, r }) => ({ x, z, r })),
     ...lieux.map(({ x, z, r }) => ({ x, z, r: r * 0.85 })), ...passages.map(({ x, z }) => ({ x, z, r: 5 })),
   ];
@@ -237,30 +276,7 @@ function dessine(zone, seed) {
     return p;
   };
 
-  // ───── obstacles rangés par cases
-  const cells = new Map();
-  const key = (i, j) => i * 1000 + j;
-  const put = (o) => {
-    const e = Math.max(0, o.r - 1.2);                      // un gros rocher est rangé dans toutes les cases qu'il couvre
-    for (let i = Math.floor((o.x - e) / CASE); i <= Math.floor((o.x + e) / CASE); i++) {
-      for (let j = Math.floor((o.z - e) / CASE); j <= Math.floor((o.z + e) / CASE); j++) {
-        const k = key(i, j);
-        if (!cells.has(k)) cells.set(k, []);
-        cells.get(k).push(o);
-      }
-    }
-  };
-  /** Appelle cb pour chaque obstacle à moins de `reach` du point (approximatif, par cases ; un gros peut revenir deux fois). */
-  const forNear = (x, z, reach, cb) => {
-    const i0 = Math.floor((x - reach) / CASE), i1 = Math.floor((x + reach) / CASE);
-    const j0 = Math.floor((z - reach) / CASE), j1 = Math.floor((z + reach) / CASE);
-    for (let i = i0; i <= i1; i++) {
-      for (let j = j0; j <= j1; j++) {
-        const c = cells.get(key(i, j));
-        if (c) for (let k = 0; k < c.length; k++) cb(c[k]);
-      }
-    }
-  };
+  const { put, forNear } = rangement();
   const isFree = (x, z, gap) => {
     let ok = true;
     forNear(x, z, gap + 1.5, (o) => { if (Math.hypot(o.x - x, o.z - z) < Math.max(gap, o.r + 0.8)) ok = false; });
@@ -268,18 +284,9 @@ function dessine(zone, seed) {
   };
 
   // ───── ce qui est posé à la main
-  const props = [];
-  for (const a of zone.accessoires) {
-    const forme = ACCESSOIRES[a.type], c = Math.cos(a.rot), s = Math.sin(a.rot);
-    let r = 0;
-    for (const [dx, dz, rr] of forme.ronds) {
-      put({ x: a.x + (dx * c + dz * s) * a.s, z: a.z + (dz * c - dx * s) * a.s, r: rr * a.s, accessoire: a.type });
-      r = Math.max(r, (Math.hypot(dx, dz) + rr) * a.s);
-    }
-    props.push({ ...a, r });
-  }
+  const props = zone.accessoires.map((a) => pose(a, put));
   for (const c of zone.coffres) put({ x: c.x, z: c.z, r: 0.5, accessoire: 'coffre' });
-  const libres = [...zone.caches, ...zone.objets, ...zone.points, ...zone.pnj];          // rien ne pousse dessus
+  const libres = [...zone.caches, ...zone.objets, ...zone.points, ...zone.pnj, ...(zone.relais || []), ...(zone.evolutions || []).flatMap((e) => e.props || [])];     // rien ne pousse dessus
   const loinDuPose = (x, z, d) => libres.every((o) => Math.hypot(o.x - x, o.z - z) > d);
   const proche = grilleLignes([...trails], 7), secret = grilleLignes([...coulees], 7);
   const degage = (x, z, marge) => lit(proche, x, z) >= largeurSentier + marge && lit(secret, x, z) >= 0.6 + marge * 0.7;
@@ -375,8 +382,30 @@ function dessine(zone, seed) {
   return {
     zone, seed, radius: zone.rayon, radiusDecor: zone.rayonDecor, trees, rocks, stumps, glades, trails, coulees, falaises, props, eaux, iles: zone.iles || [], pontons,
     height, terrain, profondeur, trailDistance, gladeDistance, forNear, ouvert,
-    estRefuge: (x, z) => Math.hypot(x - refuge.x, z - refuge.z) < refuge.r,
+    /** Distance au sentier le plus proche, à 7 m au plus : bien plus rapide que trailDistance. */
+    sentier: (x, z) => lit(proche, x, z),
+    estRefuge: rondDe(refuge),
   };
+}
+
+/** « Est-ce dans le refuge ? », pour un refuge qui peut grandir. */
+const rondDe = (r) => Object.assign((x, z) => Math.hypot(x - r.x, z - r.z) < r.r, { rond: true });
+
+/**
+ * La carte d'une partie : la même que celle de createMap, plus ce qui change avec l'histoire (voir camp.js).
+ *  constructions : ce qui a été bâti ou apporté, comme props    refuge : { x, z, r }, il grandit
+ *  brume : ce que la Blême ferme (brume.js), ou null            version : augmente à chaque changement
+ */
+export function vivante(base) {
+  const { put, forNear, vide } = rangement(), refuge = { ...base.zone.refuge };
+  const m = {
+    ...base, base, constructions: [], brume: null, version: 0, refuge,
+    forNear(x, z, reach, cb) { base.forNear(x, z, reach, cb); forNear(x, z, reach, cb); },
+    ouvert: (x, z) => base.ouvert(x, z) && !(m.brume && m.brume.dist(x, z) > 0.5),
+    estRefuge: base.estRefuge.rond ? rondDe(refuge) : base.estRefuge,      // une carte d'essai peut avoir le sien
+    construit(props) { vide(); m.constructions = props.map((a) => pose(a, put)); m.version++; },
+  };
+  return m;
 }
 
 /** Part de sa vitesse qu'on garde à cet endroit : 1 au sec ou sur un ponton, moins dans l'eau. Jamais 0. */
@@ -385,21 +414,54 @@ export function facteurSol(map, x, z) {
   return p <= 0.05 ? 1 : 1 - (1 - EAU.ralenti) * Math.min(1, p / EAU.profondeur);
 }
 
-/** Sort un rond (rayon r) des obstacles et le garde dans la zone. Modifie et renvoie `p`. */
+/** Sort un rond (rayon r) des obstacles, et le garde dans la zone et hors de la Blême. Modifie et renvoie `p`. */
 export function collide(map, p, r) {
   for (let pass = 0; pass < 2; pass++) {
     map.forNear(p.x, p.z, r + 1.5, (o) => {
       const dx = p.x - o.x, dz = p.z - o.z, min = o.r + r;
       const d2 = dx * dx + dz * dz;
       if (d2 >= min * min) return;
-      const d = Math.sqrt(d2) || 0.001;
-      p.x = o.x + (dx / d) * min;
-      p.z = o.z + (dz / d) * min;
+      const d = Math.sqrt(d2);
+      p.x = o.x + (d > 1e-6 ? dx / d : 1) * min;           // en plein milieu (on vient de bâtir ici) : il faut bien sortir d'un côté
+      p.z = o.z + (d > 1e-6 ? dz / d : 0) * min;
     });
   }
   const d = Math.hypot(p.x, p.z), lim = map.radius - r;
   if (d > lim) { p.x *= lim / d; p.z *= lim / d; }
+  if (map.brume) map.brume.retient(p, r);
   return p;
+}
+
+/** Un rond tient-il ici, sans rien toucher ? */
+function tient(map, x, z, r) {
+  let ok = Math.hypot(x, z) <= map.radius - r && map.ouvert(x, z) && !(map.brume && map.brume.dist(x, z) > -r);
+  if (ok) map.forNear(x, z, r + 1.5, (o) => { if (Math.hypot(o.x - x, o.z - z) < o.r + r - 0.02) ok = false; });
+  return ok;
+}
+/** Peut-on quitter cet endroit à pied ? De proche en proche, jusqu'à 4 m : entre les pieds d'une tour et une palissade, on tient, mais on n'en sort pas. */
+function sort(map, x, z, r) {
+  if (!tient(map, x, z, r)) return false;
+  const pas = 0.3, vu = new Set([0]), file = [[0, 0]];
+  for (let n = 0; n < file.length; n++) {
+    const [i, j] = file[n];
+    if (Math.hypot(i, j) * pas > 4) return true;
+    for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
+      const q = a * 1000 + b;
+      if (vu.has(q)) continue;
+      vu.add(q);
+      if (tient(map, x + a * pas, z + b * pas, r)) file.push([a, b]);
+    }
+  }
+  return false;
+}
+/** Quelque chose vient d'être bâti, peut-être sous ses pieds : il fait un pas jusqu'à l'endroit le plus proche d'où l'on peut repartir. Modifie et renvoie `p`. */
+export function degage(map, p, r) {
+  if (sort(map, p.x, p.z, r)) return p;
+  for (let d = 0.3; d < 8; d += 0.3) for (let k = 0; k < 16; k++) {
+    const a = k * Math.PI / 8, x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d;
+    if (sort(map, x, z, r)) { p.x = x; p.z = z; return p; }
+  }
+  return collide(map, p, r);
 }
 
 /** Corrige une direction (unitaire) pour contourner l'obstacle le plus proche devant. */
