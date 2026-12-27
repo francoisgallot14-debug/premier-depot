@@ -685,6 +685,19 @@ test('annonces : ce qui se bâtit dit où : au camp, aux Pilotis, au Relais du G
     await page.waitForFunction(() => /Une lanterne de plus/.test(document.querySelector('.annonce.la')?.textContent || ''), null, { timeout: 3000 });
     assert.ok((await mot('.annonce.la')).includes(ou), `${zone} : ${await mot('.annonce.la')}`);
   }
+  await dans(() => { __partie({ niveau: 12, zone: 'foret' }); __ui.onEvent({ type: 'construit', id: 'x', texte: 'Une tente de plus.', cote: 'derrière toi' }, __etat()); });
+  await page.waitForFunction(() => /Une tente de plus/.test(document.querySelector('.annonce.la')?.textContent || ''), null, { timeout: 3000 });
+  assert.ok((await mot('.annonce.la')).includes('Au camp, derrière toi'));
+});
+
+test('une page ouverte cache les chiffres en l’air ; un voyage raté cache le nom du pays', { skip }, async () => {
+  const vu = (s) => dans((s) => getComputedStyle(document.querySelector(s)).visibility, s);
+  await dans(() => __partie({ niveau: 5 })); assert.equal(await vu('.surcouche'), 'visible');
+  await dans(() => __ui.openMenu()); assert.equal(await vu('.surcouche'), 'hidden');
+  await dans(() => __ui.closeMenu?.()); await dans(() => __partie({ niveau: 5 }));
+  await dans(() => { document.querySelector('.rideau, .zone').innerHTML ||= ''; __ui.message('Le voyage s’est arrêté', 'Ta partie est gardée.', 0); const d = document.createElement('div'); d.className = 'zone-nom'; d.id = 'faux-nom'; document.querySelector('.panne').parentNode.append(d); });
+  assert.equal(await vu('#faux-nom'), 'hidden');
+  await dans(() => { __ui.message(''); }); assert.equal(await vu('#faux-nom'), 'visible'); await dans(() => document.getElementById('faux-nom').remove());
 });
 
 test('annonces : couché, une grande ne se mélange pas à la boussole', { skip }, async () => {
@@ -1174,6 +1187,9 @@ test('la page de reprise : trois lignes au plus, vraies pour cette partie, et ri
     assert.equal(p.titre, 'Le camp est à rebâtir'); assert.ok(p.lignes.length <= 3);
     if (perrine) assert.match(tout, perrine); else assert.doesNotMatch(tout, /Perrine/);
   }
+  // le tableau n'a brûlé que s'il n'est pas là : un contrat en cours l'a gardé debout
+  assert.match(dite(['f1'], { grade: 0, ajoutees: [], debut: true }).lignes[0], /Le tableau a brûlé avec/);
+  assert.match(dite(['f1'], { grade: 0, ajoutees: [], debut: true }, { quetes: { faites: ['f1'], encours: { kf1: { compte: [1] } } } }).lignes[0], /Le tableau a tenu bon/);
   // plus loin : ce qui est bâti, qui est venu, le grade
   for (const [fin, grade, la, pas] of [['g2', 1, [/Colin le bûcheron a rejoint/, /Garde du Guet/], /forge|tour|remparts|recrues/], ['f5', 4, [/une forge et une tour de guet/, /Colin le bûcheron, Mahaut la forgeronne et trois recrues ont/, /Bras droit du Guet/], /remparts/], ['m1', 5, [/une forge, une tour de guet et des remparts/, /Émissaire du Guet/], /absent/]]) {
     const p = dite(faitesAvant(fin), { grade, ajoutees: ['g1'], debut: false }), tout = p.lignes.join('\n');

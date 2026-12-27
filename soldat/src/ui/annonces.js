@@ -180,7 +180,7 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
       case 'construit': {
         if (!ev.texte) break;
         const grade = file.find((x) => x.grade);            // le tableau arrive avec le grade : une seule annonce
-        if (grade && !grade.plus) { grade.plus = propre(ev.texte); grade.duree = 4200; } else petite({ sur: chezNous(state?.zone), titre: ev.texte, dessin: icones.icone('batir'), duree: Math.max(2600, 1300 + ev.texte.length * 42), rang: 3.2, vite: true, garde: true, classe: 'camp' });
+        if (grade && !grade.plus) { grade.plus = propre(ev.texte); grade.duree = 4200; } else petite({ sur: ev.cote ? `${chezNous(state?.zone)}, ${ev.cote}` : chezNous(state?.zone), titre: ev.texte, dessin: icones.icone('batir'), duree: Math.max(2600, 1300 + ev.texte.length * 42), rang: 3.2, vite: true, garde: true, classe: 'camp' });
         break;
       }
       case 'promotion': petite({ grade: ev.rang, sur: 'Ton nouveau grade', titre: `${ev.nom} du Guet`, dessin: icones.insigne(R.GRADES[ev.rang].id), duree: 3000, rang: 3.4, garde: true, classe: 'promotion' }); break;

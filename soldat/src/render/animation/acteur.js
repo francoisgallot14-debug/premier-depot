@@ -49,7 +49,7 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
   function habille() {
     pantin.mesure(); F = FAMILLES[pantin.famille] || VIDE; cape?.mesure(!!corps.equipement?.dos);
     if (!cape) for (const n in corps.os) if (/^cape/.test(n)) { const b = corps.os[n]; b.quaternion.copy(corps.repos[n].lq); b.updateMatrix(); }
-    avant.set(F.repos); coup = null; coupT = 9; inc = tenue = 0; incG = null; paradeT = freinT = 9; fleche = null;
+    avant.set(F.repos); coup = null; coupT = 9; inc = tenue = 0; incG = null; paradeT = freinT = 9; fleche = null; flane = 0;
   }
   /** Lance un coup : [geste, instant où il touche]. impact : l'instant voulu, le geste s'étire en conséquence. */
   function frappe(g, impact) { coup = g[0]; coupT = 0; coupFondu = 0; coupVite = g[1] > 0 && impact > 0 ? g[1] / impact : 1; depart.set(avant); }
@@ -86,7 +86,7 @@ export function createActeur(corps, { cape: avecCape = true } = {}) {
     const cyc = calme % 8.5, cyc2 = calme % 21, loin = A.regardX === null && A.flaner ? (doux(cyc, 2.6, 3.2) - doux(cyc, 4.1, 4.6) * 2 + doux(cyc, 5.7, 6.3)) * repos * 0.75 : borne(A.regardX || 0, -1.25, 1.25);
     regard += (loin - regard) * vers(dt, 7); regardY += ((A.regardX === null ? 0 : borne(A.regardY, -0.6, 0.6)) - regardY) * vers(dt, 7);
     flane += ((F.flane && A.flaner ? doux(cyc2, 8.6, 9.6) - doux(cyc2, 17, 18) : 0) - flane) * vers(dt, calme ? 9 : 13);
-    if (flane > 0.003) { lis(F.flane, flane, S); const w = doux(flane, 0, 0.12); meleHaut(P, S, w); }
+    if (F.flane && flane > 0.003) { lis(F.flane, flane, S); const w = doux(flane, 0, 0.12); meleHaut(P, S, w); }
     P[TETE + 1] += 0.8 * regard; P[TORSE + 1] += 0.18 * regard; P[TETE] -= 0.04 * abs(regard) + 0.7 * regardY;
     // en garde : petit rebond sur les jambes
     const saute = abs(sin(temps * 4.2)) * repos * g; P[HANCHES + 1] += 0.024 * saute - 0.01 * g * repos; P[MAIN_D + 2] += 0.02 * sin(temps * 4.2) * repos * g;

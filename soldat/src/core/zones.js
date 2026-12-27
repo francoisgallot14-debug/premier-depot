@@ -208,7 +208,7 @@ export const ZONES = {
       // Une fois la palissade debout, il reste là-bas un loup et un renard : le premier contrat du Garde.
       { x: 19, z: 27, r: 5, n: 1, espece: 'loup', niveaux: [1, 1], jusqua: 'f2' },
       { x: -4, z: 35, r: 5, n: 1, espece: 'loup', niveaux: [1, 1], jusqua: 'f2' },
-      { x: 24, z: 42.5, r: 5, n: 1, espece: 'loup', niveaux: [1, 1], des: { un: ['!f2', 'g1'] } },          // absent tant que Perrine attend au bord de la route, à sept mètres de là
+      { x: 24, z: 42.5, r: 5, n: 1, espece: 'loup', niveaux: [1, 1], des: [{ un: ['!f2', 'g1'] }, { un: ['!f3+', 'f3'] }] },          // absent tant que Perrine attend au bord de la route, à sept mètres de là
       { x: -16, z: 25, r: 5, n: 1, espece: 'renard', niveaux: [1, 1], des: { un: ['f2', 'f3+'] }, jusqua: 'f3', revient: 'f3' },
       { x: 2, z: 50.5, r: 5, n: 1, espece: 'renard', niveaux: [1, 1], des: { un: ['f2', 'f3+'] }, revient: 'g1' },
       { x: 31, z: 32.5, r: 4.6, n: 1, espece: 'renard', niveaux: [1, 2], des: { un: ['f2', 'f3+'] }, jusqua: 'f3', revient: 'f3' },

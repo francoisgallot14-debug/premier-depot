@@ -4,7 +4,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, ZONES } from '../src/core/index.js';
 import { majCamp } from '../src/core/camp.js';
-import { createRegie, utile, REGIE } from '../src/jeu/regie.js';
+import { createRegie, utile, cote, REGIE } from '../src/jeu/regie.js';
 
 const PAS = 1 / 30, DEBUT = ['f1', 'f2', 'f3'], SUD = { ouverts: ['clairiere', 'sous_bois'] };
 const types = (l) => l.map((p) => p.type).sort().join();
@@ -77,6 +77,28 @@ describe('un chantier', () => {
   });
   test('hors de l’image mais tout près : un moment pour se retourner, puis ça se fait', () => {
     const o = scene(['f1']); o.la(-4, 1); o.fait('f2'); o.passe(REGIE.souffle + REGIE.patience - 0.2); assert.equal(o.vu.chantiers, 0); o.passe(0.5); assert.equal(o.vu.chantiers, 1);
+  });
+  test('on tourne autour sans jamais regarder : au bout d’un moment ça se bâtit quand même, et on dit de quel côté se tourner', () => {
+    const G3 = () => { const o = scene([...DEBUT, 'g1', 'f4', 'g2'], { g3: { compte: [1, 1, 1], vus: [] } }, { grade: 2 }); o.la(-6, -3); o.vue.cap = Math.PI; o.fait('g3'); return o; }, tentes = (o) => o.debout.filter((p) => p.type === 'tente').length;
+    const o = G3(), n = tentes(o); o.passe(REGIE.tard - 1); assert.equal(o.vu.mots.length, 0); o.passe(2);
+    const e = o.vu.mots.find((m) => m.id === 'recrues'); assert.ok(e.texte); assert.equal(e.cote, 'derrière toi'); assert.equal(tentes(o), n, 'on prévient d’abord');
+    o.regarde = () => true; o.passe(0.5); assert.equal(tentes(o), n + 3, 'on se tourne : ça commence'); assert.equal(o.vu.mots.filter((m) => m.id === 'recrues').length, 1, 'une seule fois');
+    const w = G3(); w.passe(REGIE.tard + REGIE.tourne + 1); assert.equal(tentes(w), n + 3, 'on ne se tourne pas : ça se fait quand même'); w.passe(9); assert.equal(w.vu.mots.filter((m) => m.id === 'recrues').length, 1);
+    // cinq portes, une seule annonce : aucune ne se bâtit dans le dos pendant qu'on se tourne
+    const d = scene([...DEBUT, 'g1', 'f4', 'g2', 'g3', 'g4', 'f5'], { g5: { compte: [4, 5], vus: ['mur_1', 'mur_2', 'mur_3', 'mur_4', 'mur_5'] } }, { grade: 4 }), portes = () => d.debout.filter((p) => p.type === 'porte_rempart').length; d.la(0, 0); d.fait('g5');
+    d.passe(REGIE.tard + 1); assert.equal(d.vu.mots.filter((m) => m.id === 'grand_camp').length, 1); assert.equal(portes(), 0); d.passe(REGIE.tourne + 1); assert.equal(portes(), 5); d.aJour();
+    // une page, une conversation, un combat : ce temps-là ne compte pas ; plus loin que le camp non plus
+    const p = G3(); p.vue.calme = false; p.passe(60); p.vue.calme = true; p.s.hero.inCombat = true; p.passe(60); p.s.hero.inCombat = false; p.la(-60, 20).passe(60); assert.equal(tentes(p), n);
+    // une seule tente en vue : d'abord trop peu, puis assez ; et rien à dire de plus, puisqu'on la voit
+    const q = G3(); q.regarde = (x, z) => x < -5 && x > -7 && z > 15; q.passe(REGIE.large - 0.5); assert.equal(tentes(q), n); q.passe(1.5); assert.equal(tentes(q), n + 3); assert.ok(!q.vu.mots.find((m) => m.id === 'recrues').cote);
+  });
+  test('de quel côté : comme on le dirait à quelqu’un', () => {
+    assert.equal(cote(0, 9, 0), ''); assert.equal(cote(0, -9, 0), 'derrière toi'); assert.equal(cote(-9, 0, 0), 'à ta droite'); assert.equal(cote(9, 0, 0), 'à ta gauche');
+    assert.equal(cote(0, 9, Math.PI / 2), 'à ta droite'); assert.equal(cote(0, 9, Math.PI), 'derrière toi'); assert.equal(cote(9, 1, Math.PI / 2), '');
+  });
+  test('debout, ce que la carte « Au camp » va dire ne commence pas dessous', () => {
+    const o = scene([...DEBUT, 'g1', 'f4', 'g2'], { g3: { compte: [1, 1, 1], vus: [] } }, { grade: 2 }), vus = []; o.la(-6, -3); o.vue.projette = (x, y, z, carte) => { vus.push(carte); return false; };
+    o.fait('g3'); o.passe(1); assert.ok(vus.includes(true)); vus.length = 0; o.passe(REGIE.large + 1); vus.length = 0; o.passe(0.1); assert.ok(!vus.includes(true), 'après un moment, on n’est plus si difficile');
   });
   test('ce qu’on bâtit de ses mains monte tout de suite, même si autre chose attendait avant', () => {
     const o = scene([...DEBUT, 'g1', 'f4', 'g2'], { g3: { compte: [1, 1, 1], vus: [] } }, { grade: 2 }); o.la(-5, -5); o.fait('g3'); o.passe(1); o.prend('g4', { compte: [4, 1, 0], vus: [] });
@@ -176,4 +198,5 @@ describe('la Blême', () => {
 test('l’image utile : ni sous les bandeaux du haut, ni sous les boutons', () => {
   for (const d of [true, false]) { assert.ok(utile(0.5, 0.45, d)); assert.ok(!utile(0.5, 0.05, d)); assert.ok(!utile(0.5, 0.9, d)); assert.ok(!utile(0.92, 0.6, d)); assert.ok(!utile(1.2, 0.4, d)); }
   assert.ok(utile(0.1, 0.6, true) && !utile(0.1, 0.65, false));
+  assert.ok(utile(0.5, 0.25, true) && !utile(0.5, 0.25, true, true) && utile(0.5, 0.35, true, true) && utile(0.5, 0.25, false, true));
 });

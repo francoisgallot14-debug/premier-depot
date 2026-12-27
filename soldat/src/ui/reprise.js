@@ -2,6 +2,7 @@
 // state.monde.rattrape (posé par initCamp, jamais gardé) : { grade, ajoutees: [quêtes comptées comme faites], debut: true si la palissade reste à faire,
 // donne: [{ id, xp, objet }], ce qu'une quête sautée, mais qui existait déjà, a donné quand même }.
 
+import { vrai } from '../core/conditions.js';
 import { GRADES } from '../core/grades.js';
 import { nomObjet } from '../core/objets.js';
 import { QUETES } from '../core/quetes.js';
@@ -17,7 +18,7 @@ function page(state) {
   if (r.debut) return {
     sur: 'Cette nuit', titre: 'Le camp est à rebâtir', allumee,
     lignes: [
-      'Les bêtes ont mis la palissade à terre. Le tableau a brûlé avec.',
+      `Les bêtes ont mis la palissade à terre. ${vrai(state, 'contrat') ? 'Le tableau a tenu bon.' : 'Le tableau a brûlé avec.'}`,       // un contrat en cours : le tableau est debout, on nous y envoie
       ...(fait('f3') ? [] : [fait('f2') ? 'Perrine a sa roue cassée, sur la route du sud.' : 'Perrine est quelque part sur la route du sud.']),
       ...part,
       'Aide les gens du camp : tout va se relever, et mieux qu’avant.',

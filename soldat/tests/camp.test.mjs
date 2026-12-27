@@ -1007,7 +1007,8 @@ describe('La sauvegarde du camp', () => {
     }
     const s = vieille(['f1', 'f6'], ['f2', 'f3'], { quetes: { faites: ['f1', 'f6'], encours: { f2: { compte: [1] }, f3: { compte: [4] } } } });
     const p = R.placePnj(s, 'perrine'), q = R.suivi(s).find((o) => o.id === 'f3');
-    assert.ok(p && q.prete && q.ou.x === p.x && q.ou.z === p.z, 'Perrine attend ses saucisses'); rends(s, 'f3');
+    assert.ok(p && q.prete && q.ou.x === p.x && q.ou.z === p.z, 'Perrine attend ses saucisses');
+    assert.ok(!s.mobs.some((m) => m.espece === 'loup' && m.mode !== 'dead' && Math.hypot(m.homeX - p.x, m.homeZ - p.z) < 12), 'pas de loup sur Perrine'); rends(s, 'f3');
   });
   test('un contrat pris avant le camp : le tableau est là, il le reprend, n’en propose pas d’autre, et ne s’envole pas', () => {
     assert.equal(R.placePnj(partie(['f1']), Z.tableau.id), null, 'pas de tableau, pas de repère');

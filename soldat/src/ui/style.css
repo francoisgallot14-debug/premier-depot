@@ -299,6 +299,7 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .titre { transition-duration: .2s; }
 [data-ecran='titre'] .jeu, [data-ecran='mort'] .jeu, [data-ecran='autre'] .jeu, [data-ecran='fin'] .jeu { opacity: 0; }
 [data-ecran='menu'] .jeu, [data-ecran='carnet'] .jeu { opacity: .35; }
+.ui:not([data-ecran='jeu'], [data-ecran='dialogue'], [data-ecran='mort']) .surcouche { visibility: hidden; }      /* le monde s'arrête : un chiffre resté en l'air se lirait par-dessus la page */
 [data-ecran='dialogue'] .jeu > :not(.soldat, .annonce, .lueur) { opacity: 0 !important; transition: opacity .2s; }
 
 .ui .gros { position: relative; min-width: 190px; min-height: 58px; padding: 6px 34px 10px; font: 700 27px/1 var(--titre); color: #fff4dc; text-shadow: 0 2px 0 rgba(60, 8, 6, .75); border-radius: 13px; background: linear-gradient(#e2654c, #bd382c 48%, #96241f); box-shadow: inset 0 2px 0 rgba(255, 214, 180, .5), inset 0 -5px 0 rgba(70, 8, 10, .5), 0 0 0 3px #3a2314, 0 0 0 4.5px #a8743f, 0 0 0 6px var(--encre), 0 9px 14px rgba(5, 12, 8, .45); transition: transform .09s; }
@@ -309,9 +310,10 @@ body { position: fixed; inset: 0; touch-action: none; -webkit-user-select: none;
 .ui .gros.attend.appui { transform: none; }
 
 .rideau { position: absolute; inset: 0; background: #0d1a15; opacity: 0; pointer-events: none; }
-.panne { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: rgba(9, 20, 16, .88); pointer-events: auto; }
+.panne { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; padding: 24px; text-align: center; background: rgba(9, 20, 16, .88); pointer-events: auto; }
 .panne h2 { margin: 0 0 10px; font: 700 32px/1.05 var(--titre); color: #f8e9c4; }
 .panne button { margin-top: 20px; }
+.ui:has(> .panne:not([hidden])) .zone-nom { visibility: hidden; }      /* le voyage a raté : le nom du pays ne se lit plus au travers */
 .panne p { margin: 0 auto; max-width: 330px; font-size: 16px; font-weight: 500; line-height: 1.4; color: #e6d3aa; text-wrap: balance; }
 
 .titre { flex-direction: column; align-items: center; justify-content: space-between; background: linear-gradient(rgba(9, 26, 20, .72), rgba(9, 26, 20, 0) 40%, rgba(9, 26, 20, 0) 68%, rgba(9, 26, 20, .66)); }

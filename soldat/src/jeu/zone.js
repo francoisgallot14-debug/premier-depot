@@ -44,7 +44,7 @@ export function createMonde(stage, { heros, overlay, qualite, souffle, camera = 
   const vue = {
     calme: false, occupe: false, debout: true, cap: 0,
     /** Ce point du monde est-il dans la partie de l'image qu'aucun bandeau ni bouton ne couvre ? */
-    projette(x, y, z) { _p.set(x, y, z).project(stage.camera); return _p.z < 1 && utile((_p.x + 1) / 2, (1 - _p.y) / 2, vue.debout); },
+    projette(x, y, z, carte) { _p.set(x, y, z).project(stage.camera); return _p.z < 1 && utile((_p.x + 1) / 2, (1 - _p.y) / 2, vue.debout, carte); },
   };
   let enParole = null, vuDe = null;            // la dernière personne à qui le joueur s'est adressé ; celle qu'on cadre en ce moment
 

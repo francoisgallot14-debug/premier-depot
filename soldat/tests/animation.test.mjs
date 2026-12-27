@@ -138,6 +138,15 @@ describe('Les animations du héros', () => {
   borne('le repas : il part aussitôt (0,25 s)', 'partir', 0.25);
   borne('le repas : il revient debout comme avant (2 cm)', 'pas revenu debout', 0.02);
   borne('le repas : l\'épée revient exactement dans la main', 'épée mal reprise', 0.001);
+  test('changer d’arme pendant qu’il flâne, à n’importe quel moment : le nouveau héros n’hérite pas du geste de l’ancien', () => {
+    for (const de in FAMILLES) for (const vers in FAMILLES) for (const t of [3, 9, 14, 17.5, 20]) {
+      const hero = createHero({ perso: valide(CORPS[0]), equipement: FAMILLES[de].tenue }), ou = `${de} → ${vers} après ${t} s`;
+      for (let i = 0; i < t * 60; i++) hero.vitrine(DT);
+      hero.habille({ perso: CORPS[0], equipement: FAMILLES[vers].tenue });
+      for (let i = 0; i < 30; i++) assert.doesNotThrow(() => hero.vitrine(DT), ou);
+      const tete = os(hero.corps, 'Head'); assert.ok(tete.y > 1.2 && tete.y < 2.2, ou);
+    }
+  });
 });
 
 describe('Les figurants', () => {

@@ -16,22 +16,30 @@ export const REGIE = {
   petit: 14, haut: 9,
   pres: 9,             // m : si près, et droit dessus, on va buter dedans : tout de suite. Si l'on ne fait que passer à côté, un moment pour se retourner
   contre: 3, patience: 3,
+  voisin: 25,          // m : on est au camp, le chantier est à portée de vue, et pourtant on ne le voit pas…
+  large: 2.5,          // … depuis tant de secondes : une seule pièce à l'image suffit, même en haut, sous la carte « Au camp »
+  tard: 6, tourne: 5,  // … depuis tant de secondes : on prévient (« Au camp, derrière toi »), puis on laisse le temps de se tourner, et il se fait quand même
   bord: 15, touche: 7, // m : le bord de la Blême devant soi ; de quel côté qu'on regarde
   leve: 6,             // s : quand elle se lève partout, le ciel change : ça n'attend pas plus
   lignes: 2, rafale: 12,      // au plus tant de lignes « Au camp » en tant de secondes
 };
 const { hypot, min, max, abs, ceil, sin, cos } = Math;
 
-/** Ce point de l'image (0 à 1, depuis le coin en haut à gauche) est-il vraiment sous les yeux ? Ni sous les bandeaux du haut, ni sous les boutons. */
-export function utile(u, v, debout) {
+/** Ce point de l'image (0 à 1, depuis le coin en haut à gauche) est-il vraiment sous les yeux ? Ni sous les bandeaux du haut, ni sous les boutons ; carte : ni, debout, sous la carte qui va le dire. */
+export function utile(u, v, debout, carte = false) {
   if (u < 0.03 || u > 0.97) return false;
-  return debout ? v > 0.15 && v < 0.72 && !(u > 0.75 && v > 0.5) : v > 0.13 && v < 0.78 && !(u < 0.18 && v > 0.6) && !(u > 0.81 && v > 0.35);
+  return debout ? v > (carte ? 0.31 : 0.15) && v < 0.72 && !(u > 0.75 && v > 0.5) : v > 0.13 && v < 0.78 && !(u < 0.18 && v > 0.6) && !(u > 0.81 && v > 0.35);
 }
 
 const cleDe = (p) => `${p.type} ${p.x.toFixed(2)} ${p.z.toFixed(2)} ${(p.rot || 0).toFixed(2)} ${p.s || 1}`;
 const parCle = (l) => new Map(l.map((p) => [cleDe(p), p]));
 /** La place que prend une pièce (m³) ; un feu qui reprend compte comme une tente. */
 const gros = (p) => { const A = ACCESSOIRES[p.type]; return A ? A.l * A.p * A.h * (p.s || 1) : 10; };
+/** De quel côté est ce point, quand on regarde vers cap ? Rien à dire s'il est devant. */
+export function cote(dx, dz, cap) {
+  const devant = dx * sin(cap) + dz * cos(cap), droite = dz * sin(cap) - dx * cos(cap);
+  return devant > abs(droite) ? '' : -devant > abs(droite) ? 'derrière toi' : droite > 0 ? 'à ta droite' : 'à ta gauche';
+}
 /** Un feu qu'on rallume compte comme une pièce : on attend aussi de le voir. */
 const feu = ([x, z], evolution) => ({ type: 'feu', x, z, evolution });
 
@@ -65,11 +73,11 @@ export function createRegie({ camp, bleme, dit, direct = () => false }) {
     while (reste.length) {
       const l = [reste.shift()];
       for (let i = 0; i < l.length; i++) for (let k = reste.length - 1; k >= 0; k--) if (hypot(reste[k].p.x - l[i].p.x, reste[k].p.z - l[i].p.z) < REGIE.ecart) l.push(...reste.splice(k, 1));
-      groupes.push({ lot, mots: [], entrent: l.filter((o) => o.vient).map((o) => o.p), sortent: l.filter((o) => !o.vient).map((o) => o.p), attend: 0, vu: 0 });
+      groupes.push({ lot, mots: [], entrent: l.filter((o) => o.vient).map((o) => o.p), sortent: l.filter((o) => !o.vient).map((o) => o.p), attend: 0, vu: 0, tarde: 0 });
     }
     // chaque mot va avec le plus gros de ce qu'il raconte : la cuisine de Perrine, c'est son étal, pas sa marmite. Cinq portes se valent : la première qu'on voit le dit.
     // S'il n'y a rien à bâtir, il se dit au prochain moment calme.
-    const seul = { lot, mots: [], entrent: [], sortent: [], attend: 0, vu: 0 }, neufs = groupes.filter((g) => g.lot === lot);
+    const seul = { lot, mots: [], entrent: [], sortent: [], attend: 0, vu: 0, tarde: 0 }, neufs = groupes.filter((g) => g.lot === lot);
     for (const e of mots) {
       const poids = neufs.map((g) => g.entrent.reduce((n, p) => n + (p.evolution === e.id ? gros(p) : 0), 0)), plus = max(0, ...poids);
       if (plus) neufs.forEach((g, i) => { if (poids[i] > plus * 0.6) g.mots.push(e); }); else if (e.texte) seul.mots.push(e);
@@ -80,20 +88,25 @@ export function createRegie({ camp, bleme, dit, direct = () => false }) {
     if (vite.length) joue(vite);
   }
 
-  /** Est-ce le moment pour ce groupe ? On voit une bonne part de ce qui arrive, ou l'on est tout près. Ce qui ne fait que partir n'attend personne. */
+  /** Est-ce le moment pour ce groupe ? On voit une bonne part de ce qui arrive, ou l'on est tout près, ou l'on tourne autour depuis un bon moment. Ce qui ne fait que partir n'attend personne. */
   function pret(g, dt, h, vue) {
+    g.cote = '';
     if (!g.entrent.length) return !h.inCombat;
-    let vus = 0, d = Infinity, droit = false;
+    let vus = 0, d = Infinity, droit = false, X = 0, Z = 0;
+    const large = g.tarde > REGIE.large, carte = !large && g.mots.some((e) => e.texte);
     for (const p of g.entrent) {
       const e = hypot(p.x - h.x, p.z - h.z), haut = (ACCESSOIRES[p.type]?.h || 0.6) * (p.s || 1);
-      d = min(d, e); droit ||= e < REGIE.pres && vx * (p.x - h.x) + vz * (p.z - h.z) > e * 0.75;
-      if (e < min(REGIE.loin, REGIE.petit + REGIE.haut * haut) && vue.projette(p.x, regles.height(p.x, p.z) + haut / 2, p.z)) vus++;
+      d = min(d, e); X += (p.x - h.x) / g.entrent.length; Z += (p.z - h.z) / g.entrent.length; droit ||= e < REGIE.pres && vx * (p.x - h.x) + vz * (p.z - h.z) > e * 0.75;
+      if (e < min(REGIE.loin, REGIE.petit + REGIE.haut * haut) && vue.projette(p.x, regles.height(p.x, p.z) + haut / 2, p.z, carte)) vus++;
     }
+    if (!vus) g.cote = cote(X, Z, vue.cap);
     if ((g.contre = d < REGIE.contre)) return true;
     if (h.inCombat) return false;
-    if ((g.vu = vus >= ceil(g.entrent.length / 2) ? g.vu + dt : 0) > REGIE.coup) return true;
+    if ((g.vu = vus >= (large ? 1 : ceil(g.entrent.length / 2)) ? g.vu + dt : 0) > REGIE.coup) return true;
     if (d >= REGIE.pres) g.attend = 0; else if (droit || (g.attend += dt) > REGIE.patience) return true;
-    return false;
+    if (d >= REGIE.voisin || (g.tarde += dt) < REGIE.tard) return false;
+    if (g.mots.some((e) => e.texte)) { const l = g.mots; for (const o of groupes) { o.mots = o.mots.filter((e) => !l.includes(e)); if (o.lot === g.lot) o.appel = o.tarde; } annonce(l, g.cote); }
+    return g.tarde > (g.appel ?? -9) + REGIE.tourne;
   }
 
   /** Ces groupes se bâtissent maintenant, d'un seul chantier, et on le dit. */
@@ -104,9 +117,10 @@ export function createRegie({ camp, bleme, dit, direct = () => false }) {
     carte.version++;
     groupes = groupes.filter((g) => !l.includes(g));
     camp(true);
-    const mot = new Set(l.flatMap((g) => g.mots)); for (const g of groupes) g.mots = g.mots.filter((e) => !mot.has(e));
-    mot.forEach(dis);
+    const mot = new Map(l.flatMap((g) => g.mots.map((e) => [e, g.contre ? '' : g.cote]))); for (const g of groupes) g.mots = g.mots.filter((e) => !mot.has(e));
+    mot.forEach((ou, e) => annonce([e], ou));
   }
+  const annonce = (l, ou) => l.forEach((e) => dis(ou ? { ...e, cote: ou } : e));
   /** Une ligne « Au camp ». Trop d'un coup : ce qui se bâtit se passe de légende. */
   function dis(e) {
     dites = dites.filter((t) => heure - t < REGIE.rafale);
