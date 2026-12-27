@@ -12,6 +12,7 @@ import { laisseButin } from './objets.js';
 import { laisseRepas } from './repas.js';
 import { lieuSur } from './monde.js';
 import { CAMP, existe } from './camp.js';
+import { vrai } from './conditions.js';
 import { monstreTue, zone } from './sorts.js';
 import { annule, choisitTechnique, stepTechnique } from './techniques.js';
 import { gestesDonnes, oublieGestes } from './gestes.js';
@@ -343,7 +344,8 @@ function stepMort(state, w, dt) {
     return;
   }
   if (w.renfort) { if (w.deadT > f.cadavre) w.parti = true; return; }
-  const far = Math.hypot(h.x - w.homeX, h.z - w.homeZ) > f.distanceReapparition;
+  const far = Math.hypot(h.x - w.homeX, h.z - w.homeZ) > f.distanceReapparition, { revient } = w.meute;
+  if (revient && w.deadT < RECLAME && !vrai(state, revient)) return;      // vaincue une fois pour toutes, tant que l'histoire n'en est pas là
   if (w.deadT > f.reapparition && (far || (h.alive && w.deadT > RECLAME + 8))) {
     naissance(state, w, w.id);
     if (!far) arrive(state, w);

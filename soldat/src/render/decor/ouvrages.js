@@ -222,10 +222,11 @@ export const OUVRAGES = {
       for (const y of [0.7, 2.6]) bloc(m, [g * 2.12, y, 0], [0.68, 0.16, 0.8], C.fer, { b: 0, nature: 4 });
       bloc(m, [g * 2.12, 0.05, 0], [0.86, 0.5, 1.0], mel(C.pierreSombre, C.pierre, 0.6), { b: 0, nature: 3 });
       rondin(m, [g * 1.86, 2.72, 0], [g * 1.05, 3.42, 0], 0.085, C.plancheSombre, { cotes: 5 });
-      // le battant, ouvert vers le dehors
-      const a = g * 0.42, dx = sin(a), dz = cos(a), q = (t, y, e = 0) => [g * 1.86 + dx * t + dz * e * g, y, 0.36 + dz * t - dx * e * g];
+      // le battant, ouvert en grand vers le dehors, presque à plat contre le mur (les ronds de porte_rempart, dans zones.js, le suivent)
+      const a = g * 1.42, dx = sin(a), dz = cos(a), q = (t, y) => [g * 1.86 + dx * t, y, 0.42 + dz * t];
       for (let k = 0; k < 4; k++) bloc(m, q(0.2 + k * 0.38, 1.56), [0.07, 2.9 + 0.08 * (k % 2), 0.37], bois(C, k * 2 + 1), { b: 0, r: [0, a, 0] });
-      for (const y of [0.62, 2.5]) bloc(m, q(0.76, y), [0.12, 0.17, 1.52], C.fer, { b: 0, nature: 4, r: [0, a, 0] }); bloc(m, q(0.76, 1.56), [0.11, 0.15, 2.3], C.plancheSombre, { b: 0, r: [-0.9, a, 0] });
+      for (const y of [0.62, 2.5]) bloc(m, q(0.76, y), [0.12, 0.17, 1.52], C.fer, { b: 0, nature: 4, r: [0, a, 0] });
+      rondin(m, q(0.1, 0.74), q(1.42, 2.38), 0.085, C.plancheSombre, { cotes: 4 });      // l'écharpe, d'un coin à l'autre du battant
     }
     for (const [y, z, l] of [[3.5, 0.2, 5.1], [3.5, -0.2, 5.1], [3.84, 0, 4.7]]) bloc(m, [0, y, z], [l, 0.36, 0.36], mel(C.planche, C.plancheSombre, z ? 0.35 : 0), { b: 0 });
     // son petit toit rouge, et la flamme du Guet des deux côtés
@@ -271,6 +272,21 @@ export const OUVRAGES = {
       const x = -0.5 + (k + 0.5) * (1 / n) + rng.range(-0.03, 0.03), t = rng.range(0.75, 1.1), h = 0.32 * t, r = 0.075 * t, c = mel(teinte(0x4f9fd8), PALE, rng.next()), z = 0.05 + rng.range(-0.05, 0.05);
       tour(m, x, z, [[r * 0.8, y, fois(c, 0.7)], [r, y + h * 0.18, c], [r * 0.95, y + h * 0.55, fois(c, 1.1)], [r * 0.36, y + h * 0.75, c], [r * 0.4, y + h, fois(c, 0.8)]], 5, { nature: 5 }); tour(m, x, z, [[r * 0.4, y + h * 0.96, C.boisCerne], [r * 0.3, y + h * 1.15, C.bois]], 4);
     }
+  } },
+
+  insignes: { variantes: 1, petit: true, ombre: [0.26, 1.2], etire: 1.4, fab(m, C, v, rng) {      // ceux des gardes déchus, rapportés : six insignes tordus, cloués sur une planche penchée comme un pupitre, qu'on les voie d'en haut
+    const cp = cos(0.5), sp = sin(0.5), P = (x, u, e) => [x, 1.12 + u * cp + e * sp, 0.05 - u * sp + e * cp], or = teinte(0xd9a441);
+    for (const g of [1, -1]) { rondin(m, [g * 0.5, -0.2, -0.02], [g * 0.47, 1.3, -0.14], 0.065, C.planche, { cotes: 6, bouts: C.bois }); rondin(m, [g * 0.5, 0.0, -0.42], [g * 0.47, 0.95, -0.08], 0.04, C.plancheSombre, { cotes: 4 }); }
+    for (let k = 0; k < 3; k++) bloc(m, P(0.02 * (k % 2), (k - 1) * 0.29, 0), [1.42 - 0.06 * (k % 2), 0.275, 0.05], mel(C.planche, C.bois, 0.2 + 0.25 * (k % 3)), { b: 0.012, r: [-0.5, 0, 0] });
+    for (const u of [-0.45, 0.45]) bloc(m, P(0, u, 0.01), [1.5, 0.06, 0.08], C.plancheSombre, { b: 0, r: [-0.5, 0, 0] });
+    // l'écu du Guet : un bord de fer, un cœur de laiton, la flamme ; chacun a sa bosse et penche à sa façon
+    const ecu = [[-0.5, 0.5], [0, 0.56], [0.5, 0.5], [0.47, 0], [0.26, -0.36], [0, -0.58], [-0.26, -0.36], [-0.47, 0]], flamme = [[0, 0.36], [0.2, -0.02], [0, -0.32], [-0.2, -0.02]];
+    [[-0.45, 0.2, 0.1], [0.01, 0.23, -0.08], [0.46, 0.19, 0.05], [-0.42, -0.21, -0.16], [0.04, -0.2, 0.28], [0.47, -0.22, -0.05]].forEach(([x, u, pen], k) => {
+      const c = cos(pen), s = sin(pen), t = 0.3 * rng.range(0.94, 1.08), plie = k === 4 ? 0.05 : 0.015;
+      const pt = (e) => ([a, b]) => P(x + (a * c - b * s) * t, u + (a * s + b * c) * t, 0.034 + e + plie * abs(a) * 2);
+      for (const [l, taille, e, col] of [[ecu, 1, 0, fois(C.fer, 1.15)], [ecu, 0.78, 0.01, mel(or, C.boisCerne, k === 3 ? 0.45 : 0.1 * (k % 3))], [flamme, 1, 0.02, k === 3 ? C.fer : C.guet]]) plan(m, l.map(([a, b]) => pt(e)([a * taille, b * taille])), P(x, u, -1), (q) => fois(col, 0.92 + 0.5 * (q[1] - P(x, u, 0)[1]) / t), 6);      // 6 : la neige n'y tient pas, Éloi les essuie
+      disque(m, P(x, u + 0.1 * t, 0.066), [0, sp, cp], 0.016, 5, C.fer, 0, 6);
+    });
   } },
 
   relais: { variantes: 1, ombre: [0.14, 1.2], fab(m, C, v, rng) {         // un vieux poteau penché, un crochet vide

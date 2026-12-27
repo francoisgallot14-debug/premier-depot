@@ -93,11 +93,12 @@ export function posteDe(state, pnj) {
   return null;
 }
 
-/** Quelqu'un veille-t-il assez près pour que cette meute s'en aille ? Jamais une bête qui a un nom, ni la dernière meute de son espèce : on doit toujours pouvoir la chercher. */
-function chassee(state, zone, meute) {
-  if (zone !== 'foret' || !state.camp || meute.nom || meute.rang || meute.jusqua || !gardee(state, meute)) return false;
-  return ZONES.foret.meutes.some((m) => m.espece === meute.espece && !m.nom && !m.jusqua && !gardee(state, m) && la(state, zone, m));
-}
+/**
+ * Quelqu'un veille-t-il assez près pour que cette meute s'en aille ? Jamais une bête qui a un nom, ni celles qu'une quête attend là.
+ * Rien d'autre à regarder : poster quelqu'un ne peut donc jamais ramener une bête. Qu'il en reste toujours à chercher, c'est la carte qui le garantit (voir `relais`, dans zones.js).
+ */
+const craint = (meute) => !meute.nom && !meute.rang && !meute.jusqua;
+const chassee = (state, zone, meute) => zone === 'foret' && !!state.camp && craint(meute) && gardee(state, meute);
 /** Une recrue est-elle de garde à portée de cet endroit ? */
 function gardee(state, p) {
   const l = state.camp.relais;
@@ -117,17 +118,19 @@ export function sousLanterne(state, x, z) {
   for (const id in state.camp.relais) if (Math.hypot(RELAIS[id].x - x, RELAIS[id].z - z) < CAMP.sur) return true;
   return false;
 }
-/** Où l'on se relève : le refuge, ou une lanterne si elle est plus proche. */
-export function ouRevenir(state) {
-  const h = state.hero, r = state.map.refuge;
-  let best = r, d = Math.hypot(h.x - r.x, h.z - r.z);
-  for (const l of lanternes(state)) { const k = Math.hypot(h.x - l.x, h.z - l.z); if (k < d) { d = k; best = l; } }
-  return { x: best.x, z: best.z };
+/** Où l'on se relève quand on est tombé en `p` : au refuge, ou à une lanterne si elle est plus proche ; au pied du poteau alors, du côté du sentier. */
+export function ouRevenir(state, p = state.hero) {
+  const r = state.map.refuge;
+  let best = null, d = Math.hypot(p.x - r.x, p.z - r.z);
+  for (const l of lanternes(state)) { const k = Math.hypot(p.x - l.x, p.z - l.z); if (k < d) { d = k; best = RELAIS[l.id]; } }
+  return best ? { x: best.x + Math.sin(best.yaw) * 1.3, z: best.z + Math.cos(best.yaw) * 1.3 } : { x: r.x, z: r.z };
 }
 
 // ───────────────────────── Les relais ─────────────────────────
 
 const nomDe = { odon: 'Odon', ysolde: 'Ysolde', petit_luc: 'le petit Luc' };
+/** Y a-t-il, autour de ce relais, une meute que quelqu'un ferait partir en venant y veiller ? */
+const aChasser = (state, r) => ZONES.foret.meutes.some((m) => craint(m) && Math.hypot(r.x - m.x, r.z - m.z) < CAMP.ronde && existe(state, 'foret', m));
 /** Peut-on agir sur ce relais ? Il faut être Vigie. */
 export const relaisUtile = (state) => state.zone === 'foret' && (state.camp?.grade || 0) >= 2;
 /**
@@ -144,7 +147,7 @@ export function choixRelais(state, id) {
     if (c.grade >= 3) for (const p of RECRUES) {
       if (p === qui || !vrai(state, 'g3')) continue;
       const ailleurs = Object.keys(c.relais).find((k) => c.relais[k] === p);
-      met(`poster:${p}`, `Poster ${nomDe[p]}`, ailleurs ? `En ce moment : ${RELAIS[ailleurs].nom.replace(/^Le /, 'le ')}.` : 'Les bêtes s’éloignent de ce coin.');
+      met(`poster:${p}`, `Poster ${nomDe[p]}`, ailleurs ? `En ce moment : ${RELAIS[ailleurs].nom.replace(/^Le /, 'le ')}.` : RECRUES.includes(qui) ? `${nomDe[qui].replace(/^l/, 'L')} rentre au camp.` : aChasser(state, r) ? 'Les bêtes s’éloignent de ce coin.' : 'Le coin est déjà calme.');
     }
     if (qui === 'lanterne') met('reprendre', 'Reprendre la lanterne', 'Pour la planter ailleurs.');
   }
@@ -180,30 +183,33 @@ function lache(c, T, t, nouveaux) {
 /**
  * Installe state.camp. `brut` : ce que disait la sauvegarde, ou undefined. `ouvert` : tout est ouvert (essais, démonstrations).
  * Une partie d'avant le camp (elle a des quêtes, mais pas de camp) est rattrapée : ce qu'il aurait fallu faire pour en être là est compté comme fait.
+ * La liste en est gardée (`camp.rattrapees`) : le journal dit « Faite sans toi ». Et state.monde.rattrape, lui, n'est pas gardé : l'écran en fait une page, une seule fois (ui/reprise.js). monde.js y ajoute `donne` : ce que f2 ou f3, sautée, a donné quand même.
  */
 export function initCamp(state, brut, ouvert) {
   const Q = state.quetes, b = objet(brut) ? brut : null, neuf = !Q.faites.length && !Object.keys(Q.encours).length, T = ZONES.foret.territoires;
   const nombre = (v, a, z) => (Number.isFinite(v) ? Math.max(a, Math.min(z, Math.floor(v))) : a);
-  const c = state.camp = { grade: nombre(b?.grade, 0, GRADES.length - 1), contrats: nombre(b?.contrats, 0, 1e6), ouverts: [], relais: {}, rempart: 'chene', couleur: 'or', tout: !!ouvert };
+  const c = state.camp = { grade: nombre(b?.grade, 0, GRADES.length - 1), contrats: nombre(b?.contrats, 0, 1e6), ouverts: [], relais: {}, rempart: 'chene', couleur: 'or', rattrapees: [], tout: !!ouvert };
   if (b) {
     if (Array.isArray(b.ouverts)) for (const t of T) if (b.ouverts.includes(t.id)) lache(c, T, t);
     if (REMPARTS.some((r) => r.id === b.rempart)) c.rempart = b.rempart;
     if (COULEURS.some((r) => r.id === b.couleur)) c.couleur = b.couleur;
+    if (Array.isArray(b.rattrapees)) c.rattrapees = Q.faites.filter((id) => b.rattrapees.includes(id));
     if (objet(b.relais)) for (const r of ZONES.foret.relais) {
       const qui = b.relais[r.id];
       if (qui && Object.keys(c.relais).length < CAMP.lanternes) c.relais[r.id] = RECRUES.includes(qui) && !Object.values(c.relais).includes(qui) ? qui : 'lanterne';
     }
   } else if (!neuf) {
     // l'histoire est allée jusque-là : ce qu'elle demande aujourd'hui avant ces quêtes est fait. Un à-côté, lui, ne fait rien sauter : avant le camp, il demandait autre chose.
-    const vu = new Set(), monte = (id) => { for (const r of QUETES[id].requiert) if (!vu.has(r)) { vu.add(r); monte(r); if (!Q.faites.includes(r) && !Q.encours[r]) Q.faites.push(r); } };
+    const vu = new Set(), monte = (id) => { for (const r of QUETES[id].requiert) if (!vu.has(r)) { vu.add(r); monte(r); if (!Q.faites.includes(r) && !Q.encours[r]) { Q.faites.push(r); c.rattrapees.push(r); } } };
     for (const id of [...Q.faites, ...Object.keys(Q.encours)]) if (QUETES[id].histoire) monte(id);
     while (promotionPrete(state)) c.grade++;                       // les grades mérités, sans la cérémonie
     // les endroits déjà vus restent ouverts
     for (const t of T) if (ZONES.foret.lieux.some((l) => state.decouvertes.includes(l.id) && distFormes(t.formes, l.x, l.z) < 0)) lache(c, T, t);
+    state.monde.rattrape = { grade: c.grade, ajoutees: [...c.rattrapees], debut: !Q.faites.includes('g1') };
   }
 }
 /** Ce qu'il faut garder du camp. */
-export const exporteCamp = ({ camp: { grade, contrats, ouverts, relais, rempart, couleur } }) => ({ grade, contrats, ouverts: [...ouverts], relais: { ...relais }, rempart, couleur });
+export const exporteCamp = ({ camp: { grade, contrats, ouverts, relais, rempart, couleur, rattrapees } }) => ({ grade, contrats, ouverts: [...ouverts], relais: { ...relais }, rempart, couleur, ...(rattrapees.length ? { rattrapees: [...rattrapees] } : {}) });
 
 // ───────────────────────── Ce qui change sous nos yeux ─────────────────────────
 
@@ -242,12 +248,13 @@ export function majCamp(state, muet = false) {
     }
   }
   const avant = map.evolutions, { l, attend } = enPlace(state, Z, avant), ids = l.map((e) => e.id), pierre = c.rempart === 'pierre';
-  const cle = `${ids.join()}|${pierre}`;
+  const poteaux = relaisUtile(state) ? Z.relais.map((r) => ({ type: 'relais', x: r.x, z: r.z, rot: r.yaw, s: 1 })) : [];      // on ne les remarque qu'une fois Vigie
+  const cle = `${ids.join()}|${pierre}|${poteaux.length}`;
   state.monde.traine = attend;
   if (map.evolutionsCle === cle) return;
   map.evolutionsCle = cle;
   map.evolutions = ids;
-  map.construit(l.flatMap((e) => (e.props || []).map((p) => ({ ...p, type: pierre && p.type === 'rempart' ? 'rempart_pierre' : p.type, evolution: e.id }))));
+  map.construit(l.flatMap((e) => (e.props || []).map((p) => ({ ...p, type: pierre && p.type === 'rempart' ? 'rempart_pierre' : p.type, evolution: e.id }))), poteaux);
   map.refuge.r = Math.max(Z.refuge.r, ...l.map((e) => e.rayon || 0));
   map.feuxAllumes = l.flatMap((e) => e.allume || []);
   if (muet || !avant) return;
@@ -257,14 +264,10 @@ export function majCamp(state, muet = false) {
   emit(state, 'camp_change', { ajoute: bati.map((e) => e.id), retire: avant.filter((id) => !ids.includes(id)) });
 }
 
-/** On bute contre la Blême : la phrase du côté où l'on va. */
+/** On bute contre la Blême : la phrase du premier coin fermé qu'on a droit devant soi (à 30 m au plus), ou une phrase qui va partout s'il n'y en a pas. */
 export function refusBrume(state) {
-  const h = state.hero;
-  let best = null, d = Infinity;
-  for (const t of ZONES[state.zone].territoires || []) {
-    if (state.camp.ouverts.includes(t.id)) continue;
-    const k = distFormes(t.formes, h.x, h.z);
-    if (k < d) { d = k; best = t; }
-  }
-  return fr(best && d < 30 ? best.refus : 'La Blême est trop épaisse par ici.');
+  const h = state.hero, v = Math.hypot(h.vx, h.vz), dx = v > 0.1 ? h.vx / v : Math.sin(h.yaw), dz = v > 0.1 ? h.vz / v : Math.cos(h.yaw);
+  const fermes = (ZONES[state.zone].territoires || []).filter((t) => !state.camp.ouverts.includes(t.id));
+  for (let d = 2; d <= 30; d += 2) { const t = fermes.find((o) => distFormes(o.formes, h.x + dx * d, h.z + dz * d) < 0); if (t) return fr(t.refus); }
+  return fr('La Blême est trop épaisse par ici.');
 }

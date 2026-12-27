@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { creeBrume } from '../src/core/brume.js';
 import { createGame } from '../src/core/index.js';
 import { bordure, createBleme, peindreNuee } from '../src/render/bleme.js';
-import { BLEME, BLEME_GLSL, QUALITES } from '../src/render/scene.js';
+import { BLEME, BLEME_GLSL, HEURE_BLEME, QUALITES } from '../src/render/scene.js';
 import { characterMaterial, outlineMaterial } from '../src/render/materials.js';
 
 const reel = THREE.DataUtils.fromHalfFloat, uBl = BLEME.uBl.value, bord = BLEME.uBlemeD.value;
@@ -104,4 +104,13 @@ test('les personnages, les bêtes et leurs contours n’y sont jamais', () => {
     const s = { uniforms: {}, vertexShader: THREE.ShaderLib.toon.vertexShader, fragmentShader: THREE.ShaderLib.toon.fragmentShader };
     if (m.isShaderMaterial) assert.match(m.fragmentShader, /#define HORS_BLEME/); else { m.onBeforeCompile(s); assert.match(s.fragmentShader, /#define HORS_BLEME/); }
   }
+});
+
+test('son horloge revient à zéro sans que rien ne saute : tout a fait un nombre entier de tours', () => {
+  const scene = new THREE.Scene(), b = createBleme(scene, carte(petite)), voiles = scene.getObjectByName('bleme_bord').material.vertexShader, entier = (v, quoi) => assert.ok(Math.abs(v - Math.round(v)) < 1e-3 && Math.abs(v) >= 1, `${quoi} : ${v} tours`);
+  const defile = [...BLEME_GLSL.matchAll(/t \* vec2\(([-\d.]+), ([-\d.]+)\)/g)]; assert.equal(defile.length, 2); for (const [, x, y] of defile) { entier(x * HEURE_BLEME, 'la nuée'); entier(y * HEURE_BLEME, 'la nuée'); }
+  const lueur = BLEME_GLSL.match(/sin\(uBl\[0\]\.w \* ([\d.]+)/); entier((lueur[1] * HEURE_BLEME) / (2 * Math.PI), 'la lueur');
+  const k = +voiles.match(/float t = uBl\[0\]\.w \* ([\d.]+)/)[1], sinus = [...voiles.matchAll(/sin\(t \* ([\d.]+)\)/g)]; assert.equal(sinus.length, 3); for (const [, v] of sinus) entier((v * k * HEURE_BLEME) / (2 * Math.PI), 'une nappe');
+  for (const [, v] of voiles.matchAll(/[+-] t \* ([\d.]+)/g)) entier(v * k * HEURE_BLEME, 'l’image d’une nappe');
+  b.dispose();
 });

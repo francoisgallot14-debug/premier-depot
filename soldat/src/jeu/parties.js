@@ -1,16 +1,19 @@
 // Ce que le téléphone garde : les réglages et les quatre parties. Aucune règle, aucune image.
 //
-// Trois choses à ne jamais perdre :
+// Ce qu'on ne doit jamais perdre :
 //   · une partie plus avancée jouée dans un autre onglet : on relit toujours la place avant d'écrire (voir garde) ;
 //   · une partie que le téléphone refuse d'écrire (plein, navigation privée, cadre) : elle reste en mémoire, garde() le dit, et on réessaie ;
-//   · une partie effacée par erreur, ou abîmée : la dernière effacée et la copie d'avant de chaque place restent dans le téléphone.
-import { charge, reprend, sauvePartie } from '../core/index.js';
+//   · une partie effacée par erreur, ou abîmée : la dernière effacée et la copie d'avant de chaque place restent dans le téléphone ;
+//   · ce qu'une autre version du jeu ne comprend pas : une ancienne page réécrit la partie sans le camp (voir noteCamp) ; un texte abîmé, ou venu d'une version plus récente, est mis de côté avant qu'on écrive dessus (voir CLE_COTE).
+import { QUETES, VERSION_SAUVEGARDE, charge, reprend, sauvePartie } from '../core/index.js';
 import { NIVEAUX } from '../quality.js';
 
 export const PLACES = 4;
 const CLE_OPTIONS = 'petit-soldat.options.v1';
 const CLE_PARTIE = 'petit-soldat.partie.';            // suivi du numéro de la place, 0 à 3
 const CLE_AVANT = 'petit-soldat.avant.';              // la copie précédente de cette place
+const CLE_CAMP = 'petit-soldat.camp.';                // le camp de cette place, à part
+const CLE_COTE = 'petit-soldat.cote.';                // un texte que cette version ne sait pas lire en entier : rangé une fois, jamais effacé
 const CLE_EFFACEE = 'petit-soldat.effacee';           // la dernière partie effacée ou remplacée : { place, date, texte }
 const CLE_ESSAI = 'petit-soldat.essai';
 const TROP_LONG = 400000;                             // une partie pèse 3 à 10 Ko : au-delà, ce n'en est pas une
@@ -69,13 +72,31 @@ const sansDate = (texte) => texte.replace(/"date":\d+\}$/, '');
 /** Le texte de chaque place tel que cet onglet l'a lu ou écrit en dernier : s'il a changé, un autre onglet est passé par là. */
 const connus = new Map();
 
+/** Le camp et ses quêtes, qu'une page d'avant le camp ne connaît pas : elle les enlève en gardant la partie, mais ne touche pas à cette clé. */
+function noteCamp(place, texte) {
+  const { perso, classe, camp, quetes } = JSON.parse(texte);
+  if (!camp) return;
+  const mot = JSON.stringify({ nom: perso.nom, classe, camp, faites: quetes.faites, encours: Object.fromEntries(Object.entries(quetes.encours).filter(([id]) => QUETES[id]?.camp)) });
+  if (brut(CLE_CAMP + place) !== mot) pose(CLE_CAMP + place, mot);
+}
+/** Le texte de cette place, avec son camp s'il l'a perdu : c'est le même personnage, et il a fait au moins tout ce qu'il avait fait. */
+function rendCamp(place, texte) {
+  try {
+    const lu = JSON.parse(texte), n = !lu.camp && JSON.parse(lis(CLE_CAMP + place)), Q = lu.quetes, duCamp = (id) => !!QUETES[id]?.camp;
+    if (!n || lu.perso.nom !== n.nom || lu.classe !== n.classe || !n.faites.every((id) => duCamp(id) || Q.faites.includes(id))) return texte;
+    return JSON.stringify({ ...lu, camp: n.camp, quetes: { ...Q, faites: [...Q.faites, ...n.faites.filter((id) => duCamp(id) && !Q.faites.includes(id))], encours: { ...n.encours, ...Q.encours } } });
+  } catch { return texte; }
+}
+
 /** La partie de cette place : { texte, lu, secours }, ou null. secours : la dernière était illisible, c'est la copie d'avant. */
 function trouve(place) {
-  const texte = lis(cleDe(place)), lu = lisible(texte);
+  const texte = rendCamp(place, lis(cleDe(place))), lu = lisible(texte);
   if (lu) return { texte, lu, secours: false };
-  const avant = texte ? lis(CLE_AVANT + place) : null, luAvant = lisible(avant);
+  const avant = texte ? rendCamp(place, lis(CLE_AVANT + place)) : null, luAvant = lisible(avant);
   return luAvant ? { texte: avant, lu: luAvant, secours: true } : null;
 }
+/** Y a-t-il ici un texte dont on ne tire rien, même pas la copie d'avant ? La place est libre, mais on dit pourquoi. */
+export const abimee = (place) => !!lis(cleDe(place)) && !trouve(place);
 /** Ce qu'il faut savoir d'une partie pour la montrer. */
 function resume({ texte, lu, secours = false }) {
   const { perso, classe, niveau, xp, zone, equipement, quetes, camp } = lu;
@@ -103,15 +124,18 @@ export const texteDe = (id) => trouve(placeDe(id))?.texte || '';
 export function ouvre(id) {
   const place = placeDe(id);
   connus.set(place, brut(cleDe(place)));
-  for (const texte of [texteDe(id), lis(CLE_AVANT + place)]) {
+  for (const texte of [texteDe(id), rendCamp(place, lis(CLE_AVANT + place))]) {
     try { const state = texte && reprend(texte, { graineButin: graine() }); if (state) return state; } catch (e) { console.warn('partie illisible', e); }
   }
   return null;
 }
 
+/** Cette version du jeu ne sait pas lire ce texte, ou pas en entier. */
+const etranger = (texte) => { const lu = lisible(texte); return !lu || JSON.parse(texte).version > VERSION_SAUVEGARDE; };
 /** Écrit une partie à sa place ; l'ancienne devient la copie d'avant. Téléphone plein : les copies cèdent la place à la partie. */
 function ecrisPartie(place, texte) {
   const cle = cleDe(place), la = brut(cle);
+  if (la && la !== texte && brut(CLE_COTE + place) === null && etranger(la)) pose(CLE_COTE + place, la);
   let ok = pose(cle, texte);
   if (!ok) {
     const copies = [CLE_AVANT + place, CLE_EFFACEE].map((c) => [c, brut(c)]);
@@ -121,6 +145,7 @@ function ecrisPartie(place, texte) {
   }
   if (!ok) { memoire.set(cle, texte); return false; }
   connus.set(place, texte);
+  noteCamp(place, texte);
   if (la !== null && la !== texte && lisible(la)) pose(CLE_AVANT + place, la);
   return true;
 }
@@ -171,6 +196,7 @@ export function efface(id) {
   if (p) metDeCote(place, p.texte);
   ecris(cleDe(place), null);
   ecris(CLE_AVANT + place, null);
+  pose(CLE_CAMP + place, null);
   connus.delete(place);
 }
 /** La dernière partie effacée ou mise de côté : { perso, classe, niveau, …, quand }, ou null. */

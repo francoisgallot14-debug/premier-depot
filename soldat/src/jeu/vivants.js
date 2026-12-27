@@ -3,10 +3,10 @@
 // les autres une image sur deux ou trois ; au loin, plus de contour ni d'ombre ; dans la brume, plus rien.
 // L'histoire ajoute et retire des monstres, déplace des gens : l'image suit toute seule. Rien n'apparaît ni ne disparaît d'un coup sous nos yeux.
 import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
-import { BESTIAIRE, ZONES, getTarget } from '../core/index.js';
+import { BESTIAIRE, ZONES, getTarget, vrai } from '../core/index.js';
 import { createBete, estBete, prepareBetes } from '../render/betes/index.js';
 import { gabarit } from '../render/betes/especes.js';
-import { createEnnemi, createHabitant } from '../render/figurant.js';
+import { autreDehors, createEnnemi, createHabitant } from '../render/figurant.js';
 import { createSilhouettes } from '../render/silhouette.js';
 
 /** Distances en mètres. */
@@ -62,11 +62,18 @@ function voilable(group) {
   return voile;
 }
 
+/** Un corps qu'on ne voit pas ne bouge pas ses os : three.js, lui, les recalcule tous à chaque image. Une fois suffit, pour savoir où il est ; il se remet à jour dès qu'on le revoit. */
+function sommeille(group) {
+  const met = group.updateMatrixWorld; let place = false;
+  group.updateMatrixWorld = function (force) { if (this.visible || !place) { place = true; met.call(this, force); } };
+}
+
 /** @param {object} [heros] ce que rend createHero() : quand il cache celui qu'il combat, on voit sa cible à travers lui (silhouette.js) */
 export function createVivants(scene, heros = null) {
   const silhouettes = heros && createSilhouettes(heros.group), lueur = { k: 0, vue: null };
   const vues = new Map(), rang = [];          // rang : les mêmes vues, de la plus proche à la plus loin
   const gens = new Map(), partants = [];      // partants : ceux qui finissent de s'effacer
+  const reserve = new Map();                  // des gens tout habillés, hors de la scène, qui attendent d'arriver : clé (voir cleGens) → { f, voile }
   const temoins = [];                         // une vue cachée de chaque espèce qui peut naître ici plus tard (voir prepare)
   let sol = null, solDe = null;               // voir solDesGens
   let connus = -1, aVenir = false;            // connus : le numéro du prochain monstre, la dernière fois qu'on a regardé ; aVenir : il reste des gens à habiller
@@ -77,7 +84,7 @@ export function createVivants(scene, heros = null) {
     const vue = creeVue(mob);
     vue.voile = voilable(vue.group);
     vue.silhouette = silhouettes?.pour(vue.group) || null;
-    vue.group.visible = false;
+    vue.group.visible = false; sommeille(vue.group);
     scene.add(vue.group);
     vues.set(mob.id, vue); rang.push(vue);
     return vue;
@@ -105,6 +112,11 @@ export function createVivants(scene, heros = null) {
   }
 
   // ───────── Les gens ─────────
+  /** Qui, et comment : la même personne n'a pas les mêmes gestes chez elle et loin du camp (voir createHabitant). */
+  const auLoin = (state, p) => { const r = ZONES[state.zone].refuge; return Math.hypot(p.x - r.x, p.z - r.z) > CHEZ_EUX; }, cleGens = (id, dehors) => (dehors && autreDehors(id) ? `${id} dehors` : id);
+  function habille1(id, dehors) { const f = createHabitant(id, dehors); f.group.visible = false; sommeille(f.group); return { f, voile: voilable(f.group), cle: cleGens(id, dehors) }; }
+  /** Il est parti : il se range, et resservira s'il revient. L'habiller de nouveau coûterait une image trop longue. */
+  function congedie(g) { g.f.group.removeFromParent(); g.f.group.visible = false; if (reserve.has(g.cle)) g.f.dispose(); else reserve.set(g.cle, g); }
   /** Les gens de la zone. Celui qui n'a pas bougé reste le même ; tout près, il y va à pied ; plus loin, il s'efface ici et apparaît là-bas. doucement : en plein jeu. */
   function synchroniseGens(state, doucement = false) {
     aVenir = false;
@@ -113,18 +125,19 @@ export function createVivants(scene, heros = null) {
       if (p && p.x === g.bx && p.z === g.bz) { g.pnj = p; continue; }
       if (p && doucement && !g.f.assis && Math.hypot(p.x - g.x, p.z - g.z) < VUE.apied) { Object.assign(g, { pnj: p, bx: p.x, bz: p.z }); g.f.va(p.x, p.z, p.repos); continue; }
       gens.delete(g.id);
-      if (doucement && g.f.group.visible) { g.f.parle = false; partants.push(g); } else { g.f.group.removeFromParent(); g.f.dispose(); }
+      if (doucement && g.f.group.visible) { g.f.parle = false; partants.push(g); } else congedie(g);
     }
     if (solDe !== state.map) { solDe = state.map; sol = solDesGens(solDe); }
-    const r = ZONES[state.zone].refuge; let neufs = 0;
+    let neufs = 0;
     for (const p of state.pnj) {
       if (gens.has(p.id)) continue;
+      const dehors = auLoin(state, p), cle = cleGens(p.id, dehors);
+      if (partants.some((g) => g.cle === cle)) { aVenir = true; continue; }      // le même corps finit de s'effacer là-bas : il arrive juste après
       if (doucement && neufs++) { aVenir = true; return; }          // une seule personne à habiller par image
-      const f = createHabitant(p.id, Math.hypot(p.x - r.x, p.z - r.z) > CHEZ_EUX).place(p.x, p.z, p.repos, sol), voile = voilable(f.group);
-      f.group.visible = false;
-      if (doucement) f.efface(1);
+      const pret = reserve.get(cle) || habille1(p.id, dehors), { f, voile } = pret;
+      reserve.delete(cle); f.place(p.x, p.z, p.repos, sol); f.efface(doucement ? 1 : 0); voile.k = 0;
       scene.add(f.group);
-      gens.set(p.id, { id: p.id, pnj: p, x: p.x, z: p.z, bx: p.x, bz: p.z, f, d: 0, ombre: null, contour: null, voile, la: doucement ? 0 : 1, haut: 1.8, large: 0.4 });
+      gens.set(p.id, { id: p.id, cle, pnj: p, x: p.x, z: p.z, bx: p.x, bz: p.z, f, d: 0, ombre: null, contour: null, voile, la: doucement ? 0 : 1, haut: 1.8, large: 0.4 });
     }
   }
   /** Quelqu'un vient ou s'en va : but, 1 ou 0. Rend false quand il a fini de partir. */
@@ -174,7 +187,7 @@ export function createVivants(scene, heros = null) {
   }
 
   return {
-    vues, gens,
+    vues, gens, reserve,
     /** Quelqu'un est-il en train de changer de place ? */
     get enMarche() { for (const g of gens.values()) if (g.f.marche) return true; return false; },
     /** La vue d'un monstre par son numéro (effets, événements), ou null. */
@@ -187,6 +200,7 @@ export function createVivants(scene, heros = null) {
     /**
      * Derrière le rideau, tout ce que cette zone pourra montrer : les espèces de ses meutes (l'histoire en amène plus tard) et leurs renforts.
      * De chacune, un témoin reste là, caché, jusqu'à ce qu'on parte : la carte graphique garde ainsi sa forme, ses images et ses programmes.
+     * Et ceux que l'histoire fera venir : habiller quelqu'un en plein jeu se voit, l'image s'arrête un instant.
      */
     prepare(state) {
       const especes = new Set(), l = [...ZONES[state.zone].meutes, ...state.mobs].map((m) => m.espece);
@@ -194,12 +208,17 @@ export function createVivants(scene, heros = null) {
       prepareBetes([...especes]);
       for (const espece of especes) for (const coat of espece === 'loup' ? [0, 1, 2] : [0]) {
         const t = creeVue({ id: 0, espece, coat, size: 1, x: 0, z: 0 });
-        t.group.visible = false; scene.add(t.group); temoins.push(t);
+        t.group.visible = false; sommeille(t.group); scene.add(t.group); temoins.push(t);
+      }
+      for (const p of ZONES[state.zone].pnj) {
+        const poste = p.jusqua?.startsWith?.('poste:');                 // une recrue va et vient entre le camp et son relais
+        if (p.jusqua && !poste && vrai(state, p.jusqua)) continue;      // il a quitté cet endroit pour de bon
+        for (const dehors of poste ? [false, true] : [auLoin(state, p)]) { const cle = cleGens(p.id, dehors); if (!reserve.has(cle)) reserve.set(cle, habille1(p.id, dehors)); }
       }
     },
     onEvent(e, state) {
       if (e.type === 'mob_apparait' || e.type === 'mob_part') synchronise(state);
-      else if (e.type === 'pnj_change') synchroniseGens(state, true);
+      else if (e.type === 'pnj_change') aVenir = true;                 // à l'image suivante, un par un
       for (let i = 0; i < rang.length; i++) if (rang[i].d < VUE.loin) rang[i].v.onEvent(e);
     },
     /** Une fois par image, après les règles. Rend true si un ennemi vivant est tout près et à l'écran. */
@@ -240,16 +259,16 @@ export function createVivants(scene, heros = null) {
       for (const g of gens.values()) quelquun(g, dt, state, h, yh, oeil);
       for (let i = partants.length - 1; i >= 0; i--) {
         const g = partants[i]; quelquun(g, dt, state, h, yh, oeil);
-        if (!fond(g, dt, 0)) { partants.splice(i, 1); g.f.group.removeFromParent(); g.f.dispose(); }
+        if (!fond(g, dt, 0)) { partants.splice(i, 1); congedie(g); }
       }
       return pres;
     },
     /** Tout retirer (changement de zone, autre partie). */
     vide() {
       for (const id of [...vues.keys()]) retire(id);
-      for (const g of [...gens.values(), ...partants]) { g.f.group.removeFromParent(); g.f.dispose(); }
+      for (const g of [...gens.values(), ...partants, ...reserve.values()]) { g.f.group.removeFromParent(); g.f.dispose(); }
       for (const t of temoins) { t.group.removeFromParent(); t.v.dispose(); }
-      gens.clear(); partants.length = temoins.length = 0; connus = -1; aVenir = false;
+      gens.clear(); reserve.clear(); partants.length = temoins.length = 0; connus = -1; aVenir = false;
     },
   };
 }

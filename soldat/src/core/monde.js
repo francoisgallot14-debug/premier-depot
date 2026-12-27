@@ -15,7 +15,7 @@ import { soigne } from './heros.js';
 import { angleDiff, clamp, emit } from './outils.js';
 import {
   OBJETS_QUETE, QUETES, attendParole, avanceLieu, avanceMort, avanceObjet, estPrete, lecture, lieuUtile, objetVoulu, present, quetesDuPnj, rangeQuetes, refaitSuivi, trouvePage, vaOu,
-  gibierManquant, marqueur, verifieRecompenses,
+  gibierManquant, marqueur, paieSautees, verifieRecompenses,
 } from './quetes.js';
 
 /** Les réglages du monde. Durées en secondes de jeu : rien ne dépend de l'heure ni du jour, et rien n'est perdu à attendre. */
@@ -81,6 +81,7 @@ export function initMonde(state, opts = {}) {
     sur: { x: state.hero.x, z: state.hero.z },
     rares: {},                      // les bêtes uniques déjà annoncées
     suivi: [], points: [], feu: false, change: true, horloge: 0, brumeT: -99,
+    rattrape: null,                 // une partie d'avant le camp vient d'être rattrapée : ce qu'il faut en dire, une fois (voir initCamp)
     traine: false, attend: false,   // il reste à faire partir quelque chose (ou quelqu'un), et des monstres, dès qu'on sera loin
     proche: { type: '', id: null, action: '', nom: '', x: 0, z: 0, d: 0 }, procheT: -1, procheOk: false, procheNom: null, porte: null, rang: 0,
   };
@@ -95,16 +96,17 @@ export function initMonde(state, opts = {}) {
     if (z === state.zone) state.butins.push(...reste); else if (reste.length) m.butins[z] = reste;
   }
   pose(state);
+  if (m.rattrape) m.rattrape.donne = paieSautees(state, m.rattrape.ajoutees);
 }
 
 /** Ce qu'il faut garder du monde dans la sauvegarde (des nombres et des mots, rien d'autre). */
 export function exporteMonde(state) {
-  const { encours, faites, tableau, pages, epingles } = state.quetes, coffres = {};
+  const { encours, faites, tableau, lots, pages, epingles } = state.quetes, coffres = {};
   for (const id in state.monde.attente) coffres[id] = Math.round(state.monde.attente[id]);
   const caches = Object.fromEntries(Object.entries(state.monde.caches).map(([z, c]) => [z, { id: c.id, attente: Math.round(c.attente) }]));
   const butins = {};
   for (const z in ZONES) { const l = noteButins(z === state.zone ? state.butins : state.monde.butins[z] || []); if (l.length) butins[z] = l; }
-  return { zone: state.zone, quetes: { encours, faites, tableau, pages, epingles }, coffres, caches, decouvertes: state.decouvertes, veilleuses: state.veilleuses, butins, camp: exporteCamp(state) };
+  return { zone: state.zone, quetes: { encours, faites, tableau, lots, pages, epingles }, coffres, caches, decouvertes: state.decouvertes, veilleuses: state.veilleuses, butins, camp: exporteCamp(state) };
 }
 
 const tireCache = (state, zone, sauf) => (state.rngButin || createRng(state.seed)).pick(ZONES[zone].caches.filter((c) => c.id !== sauf)).id;
@@ -290,8 +292,8 @@ export function interactionProche(state) {
     for (const p of state.pnj) if (!attendu || (loin2(h, p) < P.pnj ** 2 && aDire(state, p.id))) essaie(m, h, 'pnj', p, P.pnj, 'Parler', p.nom);
     if (vrai(state, Z.tableau.si)) essaie(m, h, 'pnj', Z.tableau, P.tableau, 'Lire', PNJS[Z.tableau.id].nom);
     if (relaisUtile(state)) for (const r of Z.relais) {
-      const qui = state.camp.relais[r.id];
-      if ((qui || Object.keys(state.camp.relais).length < CAMP.lanternes) && state.map.ouvert(r.x, r.z)) essaie(m, h, 'relais', r, P.relais, qui ? 'Changer' : 'Planter', r.nom);
+      // plus de lanterne en poche ? On peut quand même toucher le poteau : la feuille dit pourquoi, et quoi faire
+      if (state.map.ouvert(r.x, r.z)) essaie(m, h, 'relais', r, P.relais, state.camp.relais[r.id] ? 'Changer' : Object.keys(state.camp.relais).length < CAMP.lanternes ? 'Planter' : 'Regarder', r.nom);
     }
     for (const c of state.coffres) if (!c.ouvert) essaie(m, h, 'coffre', c, P.coffre, 'Ouvrir', c.rare ? 'Coffre ancien' : 'Coffre');
     if (m.feu) essaie(m, h, 'veilleuse', Z.veilleuse, P.veilleuse, 'Rallumer', Z.veilleuse.nom, Z.id);

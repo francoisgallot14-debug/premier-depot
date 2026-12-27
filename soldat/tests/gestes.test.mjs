@@ -7,7 +7,8 @@ import { hurtHero } from '../src/core/heros.js';
 import { hurtMob } from '../src/core/mobs.js';
 import { creeRobot, joue, personnage, MALADROIT } from './balance.mjs';
 
-const jeu = (o = {}) => R.createGame({ seed: 7, zone: 'cols', classe: 'soldat', spe: 'rempart', niveau: 14, ...o });
+/** Dans les cols, c8 en cours : c'est là qu'Aubin Vaur est dans sa cour. */
+const jeu = (o = {}) => R.createGame({ seed: 7, zone: 'cols', classe: 'soldat', spe: 'rempart', niveau: 14, camp: {}, quetes: { faites: [], encours: { c8: { compte: [0, 0] } } }, ...o });
 const trouve = (s, qui) => s.mobs.find((m) => m.nom === qui || (m.espece === qui && !m.meute.nom));
 /** Le chef est sur le héros, qui tombe. Renvoie les événements de cet instant. */
 function tombe(s, ...qui) {

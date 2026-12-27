@@ -240,7 +240,7 @@ export function creeJoueur(s, { bavard = false, spe, annexes, presse = false, jo
     }
     // descend le champ de distances, en regardant quelques cases plus loin
     let q = nav.pres(h.x, h.z, 2.5);
-    if (q < 0 || champ[q] === Infinity) return null;
+    if (q < 0 || champ[q] === Infinity) return (sortie = trouveSortie(nav)) ? false : null;      // un passage d'un mètre, trop étroit pour la grille
     for (let k = robot.t < prudent ? 2 : 4; k > 0; k--) {
       let best = q, bd = champ[q];
       const i = q % N, j = (q / N) | 0;

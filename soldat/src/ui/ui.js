@@ -614,7 +614,7 @@ export function createUi(root, on = {}) {
   const faites = new Set(on.aides || []);
   /** Ce que les aides regardent, relu à chaque passage. */
   const moment = { loup: null, attaque: false, aPortee: false, combat: false, vu: false, proche: Infinity, autour: 0, chasse: false };
-  let aide = null, tenue = 0, repit = AIDE.calme, aideT = 0, marche = 0, vire = 0, deDos = false, trouveMieux = false;
+  let aide = null, tenue = 0, repit = AIDE.calme, aideT = 0, vuT = 0, marche = 0, vire = 0, deDos = false, trouveMieux = false;
   for (const id in aides) if (id !== 'sort' && id !== 'fiche') jeu.append(aides[id]);      // ces deux-là vivent dans la barre
   const montre = memo((nom) => {
     for (const k in aides) aides[k].classList.toggle('visible', k === nom);
@@ -637,7 +637,11 @@ export function createUi(root, on = {}) {
   function choisisAide(state, loup, dist, loupVu, portee) {
     const h = state.hero, dt = Math.max(0, Math.min(0.2, state.time - aideT));
     aideT = state.time;
-    moment.loup = loup; moment.attaque = h.attaque; moment.combat = h.inCombat; moment.vu = loupVu;
+    moment.loup = loup; moment.attaque = h.attaque; moment.combat = h.inCombat;
+    if (!faites.has('loup')) {                               // vuT : depuis quand on voit un ennemi, ou (négatif) depuis quand on n'en voit plus. Une bête qui passe au bord de l'image ne compte pas.
+      vuT = (on.ennemiVisible ? on.ennemiVisible() : loupVu) ? Math.max(0, vuT) + dt : Math.min(0, vuT) - dt;
+      moment.vu = moment.vu ? vuT > -0.8 : vuT >= 0.3;
+    }
     moment.aPortee = !!loup && dist <= portee && R.faitFace(state);
     // le geste n'éteint que l'aide qu'on lit : une cible venue toute seule n'apprend pas à choisir
     if (loup && aide === 'loup') aideFaite('loup');
@@ -656,7 +660,7 @@ export function createUi(root, on = {}) {
       tenue += dt;
       const cede = lutte && (la.calme || !la.tant);          // le combat commence : ce n'est plus le moment
       if (tenue >= (la.tant || Infinity) || (la.tant && tenue >= AIDE.mini && (cede || !la.quand()))) aideFaite(aide);
-      if (cede || faites.has(aide)) { aide = null; repit = 0; }
+      if (cede || faites.has(aide) || (aide === 'loup' && !la.quand())) { aide = null; repit = 0; }      // plus d'ennemi à toucher : à peine lue, elle reviendra avec lui
     } else {
       repit += dt;
       const calme = !lutte && !annonces.enAttente && repit >= AIDE.calme;
@@ -682,7 +686,7 @@ export function createUi(root, on = {}) {
   }
 
   const mort = el('section', 'ecran mort', { 'aria-label': 'Tu es à terre' }, '<h2>Tu es à terre</h2><p>Le refuge n’est jamais loin. Reprends ton souffle.</p><p class="lecon" hidden></p>');
-  const lecon = un(mort, '.lecon');
+  const lecon = un(mort, '.lecon'), consolation = texte(un(mort, 'p'));
   const relever = bouton('gros', 'Se relever', '<span>Se relever</span>');
   mort.append(relever);
 
@@ -697,7 +701,7 @@ export function createUi(root, on = {}) {
   const outils = { regles: R, on, dit: (t) => annonces.petite({ titre: t }), reduit };
   const journal = createJournal({ ...outils, surCarte: (quete) => carnet.ouvre('carte', dernier, quete), surSuit: () => { lentT = -1; } });
   const carte = createCarte(outils), talents = createTalents(outils);
-  const carnet = createCarnet({ pages: [journal, carte, talents], surPage: (id) => { if (id === 'talents') aideFaite('talent'); }, onFerme: () => va('jeu') });
+  const carnet = createCarnet({ pages: [journal, carte, talents], surPage: (id) => { if (id === 'talents') aideFaite('talent'); if (id === 'journal') pastille('journal', false); }, onFerme: () => va('jeu') });
   const sacNeuf = classe(btnSac, 'neuf');
   /** Point rouge : il y a quelque chose à voir. */
   function pastille(id, oui) { if (id === 'sac') sacNeuf(oui); else tiroir.pastille(id, oui); }
@@ -729,7 +733,7 @@ export function createUi(root, on = {}) {
     if ((ecran === 'jeu' || ecran === 'dialogue') && !state.hero.inCombat) { va('dialogue'); dialogue.lit(e); }
     else if (e.page) annonces.petite({ sur: 'Page trouvée', titre: e.titre, dessin: icones.icone('lire') });
   }
-  /** Une page de récit : { sur, titre, lignes, bouton, theme, feux } (voir annonces.js). */
+  /** Une page de récit : { sur, titre, lignes, bouton, theme, feux, allumee } (voir annonces.js). */
   async function raconte(o) {
     va('fin');
     await annonces.montreFin(o);
@@ -810,8 +814,9 @@ export function createUi(root, on = {}) {
     if (ARRETE.has(nom) !== etaitArrete) on.onPause?.(ARRETE.has(nom));
     on.onScreen?.(nom);
   }
-  const ouvreMenu = () => { if (ecran === 'jeu' || ecran === 'dialogue') va('menu'); };
-  const fermeMenu = () => { if (ecran === 'menu') va('jeu'); };
+  let suspendu = false;               // la pause, un appel : une conversation était ouverte, on la retrouvera à la même réplique
+  const ouvreMenu = () => { if (ecran === 'jeu' || ecran === 'dialogue') { suspendu = ecran === 'dialogue'; va('menu'); } };
+  const fermeMenu = () => { if (ecran === 'menu') va(suspendu ? 'dialogue' : 'jeu'); };
   auToucher(jouer, () => { if (ecran === 'titre' && !attend) { va('jeu'); on.onPlay?.(); } });
   auToucher(relever, () => { if (ecran === 'mort') { va('jeu'); on.onRevive?.(); } });
 
@@ -864,25 +869,25 @@ export function createUi(root, on = {}) {
   // ───────────────────────── À chaque image ─────────────────────────
   let force = true, vu = -1, tAvant = -1, immobile = 0, lentT = -1, dernier = null;
   let hpAvant = null, absAvant = 0, cibleId = null, cibleHp = 0, adieu = 0, metres = 0;
-  let objectif = null, aRendre = false, refuge = null;
+  let objectif = null, objectifLoin = '', aRendre = false, refuge = null;
 
   // Les lignes du suivi : les quêtes du joueur ({ id… }, voir suivi dans core/quetes.js) et le prochain pas de l'histoire ({ pas }).
   let entrees = [], suiviVu = null, zoneVue = '';
   /**
    * L'histoire garde toujours une ligne. Si aucune de ses quêtes n'est en cours, on dit qui aller voir pour la suite :
-   * en tête, ou juste après la quête que le joueur a mise devant. Un grade qui nous attend passe avant tout, comme pour les braises (voir cap).
+   * en tête, ou juste après la quête que le joueur a mise devant. Un grade qui nous attend passe avant le reste, sauf avant cette quête-là, comme pour les braises (voir cap).
    */
   function relisSuivi(state) {
     const q = R.suivi(state);
     if (q === suiviVu && zoneVue === state.zone) return;                // la même liste tant qu'aucune quête ne bouge
     suiviVu = q; zoneVue = state.zone;
     entrees = q.slice(0, 3);
-    const pas = R.prochainPas(state);
-    if (pas?.promotion) { entrees.splice(pas.ici ? 0 : 1, 0, { pas, titre: pas.titre, prete: true, ou: pas }); entrees.length = Math.min(3, entrees.length); return; }
+    const pas = R.prochainPas(state), choisie = entrees.length > 0 && state.quetes.epingles.includes(entrees[0].id);
+    if (pas?.promotion) { entrees.splice(pas.ici && !choisie ? 0 : 1, 0, { pas, titre: pas.titre, prete: true, ou: pas }); entrees.length = Math.min(3, entrees.length); return; }
     const cours = Object.keys(state.quetes.encours), suite = (id) => R.QUETES[id].histoire;
     if (cours.some(suite) || (cours.length && !R.ORDRE_QUETES.some((id) => suite(id) && R.disponible(state, id)))) return;
     if (!pas) return;
-    entrees.splice(entrees.length && state.quetes.epingles.includes(entrees[0].id) ? 1 : 0, 0, { pas, titre: pas.titre, prete: false, ou: pas });
+    entrees.splice(choisie ? 1 : 0, 0, { pas, titre: pas.titre, prete: false, ou: pas });
     entrees.length = Math.min(3, entrees.length);
   }
   /** La ligne touchée passe en premier : on épingle sa quête, ou on relâche les autres si c'est l'histoire. */
@@ -896,7 +901,7 @@ export function createUi(root, on = {}) {
     for (const e of [lignesSuivi[0].e, boussole.e]) joue(e, [{ filter: 'brightness(1.9)', transform: 'scale(1.05)' }, { filter: 'none', transform: 'none' }], { duration: 480, easing: 'ease-out' });
     lentT = -1; force = true;
   }
-  /** Distance jusqu'à un but, arrondie pour ne pas trembler : « Ici » quand on y est, vide si on ne sait pas. */
+  /** Distance jusqu'à un but, arrondie pour ne pas trembler : « Ici » quand on y est, vide si on ne sait pas. La boussole montre celle de la première ligne, mot pour mot. */
   function distance(ou, h) {
     if (ou?.x == null) return '';
     const d = Math.hypot(ou.x - h.x, ou.z - h.z);
@@ -911,6 +916,7 @@ export function createUi(root, on = {}) {
     objectif = n ? montrable(entrees[0].ou) : null;
     aRendre = n > 0 && entrees[0].prete;
     refuge = state.map.refuge || R.ZONES[state.zone].refuge;
+    objectifLoin = '';
     suiviVisible(n > 0);
     nombreSuivi(n ? String(n) : '');
     for (let i = 0; i < 3; i++) {
@@ -924,6 +930,7 @@ export function createUi(root, on = {}) {
       l.but((veutTeVoir ? veutTeVoir : b ? (b.n > 1 ? `${b.texte}  ${b.compte}/${b.n}` : b.texte) : s.pas ? R.vaVoir(s.pas.pnj) : R.vaVoir(R.QUETES[s.id].rend, 'Retourne')) + ailleurs);
       const m = distance(l.ou, state.hero);
       l.metres(m); l.loin(!!m && m !== 'Ici');
+      if (!i && m !== 'Ici') objectifLoin = m;
     }
     // ce que les aides ont besoin de savoir, tant qu'elles n'ont pas servi
     if (!faites.has('loup') || !faites.has('cible')) {
@@ -940,7 +947,7 @@ export function createUi(root, on = {}) {
     devant = ecran === 'jeu' && state.hero.alive ? R.interactionProche(state) : null;
     actionVisible(!!devant);
     if (devant) {
-      actionDessin(devant.action === 'Lire' ? 'lire' : devant.action === 'Changer' ? 'oeil' : ACTIONS[devant.type] || 'activer');
+      actionDessin(devant.action === 'Lire' ? 'lire' : devant.action === 'Changer' || devant.action === 'Regarder' ? 'oeil' : ACTIONS[devant.type] || 'activer');
       actionMot(devant.action || 'Agir');
       actionLabel(devant.nom ? `${devant.action}, ${devant.nom}` : devant.action);
       action.classList.toggle('invite', actionNeuve);
@@ -954,7 +961,7 @@ export function createUi(root, on = {}) {
    * À appeler à chaque image, après update() du jeu.
    * @param {object} state @param {{move?: {x:number,y:number}, look?: {x:number,y:number}, wolfSeen?: boolean, yaw?: number}} [extra]
    *   move, look : joysticks gauche et droit (pour les deux premières aides)
-   *   wolfSeen : un ennemi proche est à l'écran (pour l'aide « touche un ennemi »)
+   *   wolfSeen : un ennemi proche est à l'écran (pour l'aide « touche un ennemi », si on ne donne pas ennemiVisible)
    *   yaw : direction où regarde la caméra, pour la boussole (sinon, celle du personnage)
    */
   function update(state, extra) {
@@ -1005,7 +1012,7 @@ export function createUi(root, on = {}) {
     hpAvant = h.hp; absAvant = abs;
     montreIncantation(h.incante);
     const regard = extra?.yaw ?? h.yaw;
-    boussole.met(regard, h.x, h.z, objectif, refuge, aRendre);
+    boussole.met(regard, h.x, h.z, objectif, refuge, aRendre, objectifLoin);
     // la petite flèche de chaque ligne : vers le haut, c'est droit devant
     for (const l of lignesSuivi) if (l.ou?.x != null) l.tourne((Math.round(((regard - Math.atan2(l.ou.x - h.x, l.ou.z - h.z)) * 180) / Math.PI / 6) * 6) % 360);
 
@@ -1118,6 +1125,7 @@ export function createUi(root, on = {}) {
         lentT = -1; force = true;
         if (e.objets?.length) pastille('sac', true);
         noteTrouvaille(e.objets, state);
+        if (e.type === 'quete_rendue' && R.promotionPrete(state)) for (const id of [...state.quetes.epingles]) R.epingle(state, id);      // un grade vient de tomber : ce qu'on avait mis devant avant ne le cache pas
         const i = e.type === 'quete_avance' ? entrees.findIndex((q) => q.id === e.id) : -1;
         if (i >= 0 && i < 3) joue(lignesSuivi[i].e, [{ filter: 'brightness(1.8)', transform: 'translateX(5px)' }, { filter: 'none', transform: 'none' }], { duration: 520, easing: 'ease-out' });
         break;
@@ -1132,7 +1140,12 @@ export function createUi(root, on = {}) {
       case 'vente': aideFaite('vendre'); break;
       case 'pas_en_face': deDos = true; break;
       case 'swing': if (e.kind === 'auto') joue(un(attaque, '.dessin'), [{ transform: 'none' }, { transform: 'rotate(-24deg) scale(1.1)', offset: 0.3 }, { transform: 'rotate(16deg) scale(1.04)', offset: 0.55 }, { transform: 'none' }], { duration: 380, easing: 'ease-out' }); break;
-      case 'hero_death': lecon.hidden = true; break;
+      case 'hero_death': {                               // on se relève au refuge, ou à une lanterne si elle est plus proche (voir ouRevenir, core/camp.js)
+        const loin = (l) => Math.hypot(l.x - state.hero.x, l.z - state.hero.z), camp = loin(state.map.refuge);
+        consolation(`${R.lanternes(state).some((l) => loin(l) < camp) ? 'Ta lanterne brûle encore, pas loin.' : 'Le refuge n’est jamais loin.'} Reprends ton souffle.`);
+        lecon.hidden = true;
+        break;
+      }
       case 'gestes': lecon.hidden = false; lecon.innerHTML = `${e.crans > 1 ? 'Tu lis de mieux en mieux ses gestes.' : 'Tu commences à lire ses gestes.'} <b>▲${e.crans}</b><small>${propre(e.nom)}${nb}: la prochaine fois, tu frapperas plus fort et tu encaisseras mieux.</small>`; break;
       default:
     }

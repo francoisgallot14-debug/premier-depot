@@ -8,9 +8,11 @@ const attends = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const RIDEAU_MIN = 1500;             // le temps de lire le nom, même si la zone est prête avant (ms)
 const FONDU = 380;
 const APRES_COMBAT = 0.7;            // un souffle entre la fin du combat et l'annonce (s)
+const RETOUR = 700;                  // et après une page ou une conversation (ms) : ce qui change alors sous nos yeux passe d'abord (souffle, jeu/regie.js)
 const LUE = 0.6;                     // une annonce coupée avant cette part de sa durée n'a pas été lue : elle reviendra
 const PERIME = 5;                    // ce qui a attendu plus longtemps pendant un combat ne se dit plus (s) : le journal et le sac le disent encore ; `garde` y échappe
 const LIEU = { reste: 30, marge: 6 };   // un lieu découvert ne se dit plus après tant de secondes, ni à tant de mètres de son bord
+const CHEZ = { Les: 'Aux', Le: 'Au', La: 'À la' };
 
 // ───────────────────────── Un paysage découpé, au bas du rideau ─────────────────────────
 const des = (g) => () => (g = (g * 16807) % 2147483647) / 2147483647;
@@ -72,15 +74,20 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
   const fin = el('section', 'ecran fin', { role: 'dialog', 'aria-modal': 'true' });
   let file = [], montre = null, montreA = 0, minuteur = 0, combat = false, combatA = 0, gele = false, rideauA = -1e9;
 
-  /** Ajoute à la file. Une annonce au même titre remplace celle qui attend. */
+  /**
+   * Ajoute à la file. Une annonce au même titre remplace celle qui attend. Le plus grand `rang` passe d'abord : la Veilleuse (4), un récit (3.5),
+   * le grade (3.4), le passage qui s'ouvre (3.3), le camp qui change (3.2), la quête terminée (3.1), le niveau (3), une trouvaille (2)…
+   * `vite` : cela change sous nos yeux, maintenant. Ce qui est à l'écran lui cède la place, et revient si on n'a pas eu le temps de le lire.
+   */
   function ajoute(a) {
     file = file.filter((x) => x.titre !== a.titre || x.sur !== a.sur);
     a.ne = performance.now();
     file.push(a);
-    file.sort((x, y) => (y.rang || 0) - (x.rang || 0));
-    if (file.length > 5) file.length = 5;
+    range();
+    if (a.vite && !combat && !gele && montre && !montre.vite && (montre.rang || 0) < a.rang) retire();
     plusTard(90);                    // ce qui arrive au même instant se range d'abord
   }
+  function range() { file.sort((x, y) => (y.rang || 0) - (x.rang || 0)); if (file.length > 5) file.length = 5; }
   function plusTard(ms) { if (montre) return; clearTimeout(minuteur); minuteur = setTimeout(suivante, ms); }
   /** Encore vraie ? Une annonce peut attendre longtemps : `avant`, l'heure où elle ne vaut plus rien ; `vaut()`, ce qu'il faut pour la dire ; `garde`, elle passe même après un long combat. */
   const vaut = (a) => (!a.avant || performance.now() < a.avant) && (!a.vaut || a.vaut());
@@ -110,7 +117,7 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
   /** Une conversation s'ouvre, un combat commence : l'annonce s'en va tout de suite. Si on n'a pas eu le temps de la lire, elle reviendra. */
   function retire() {
     if (!montre || !e.classList.contains('la')) return;
-    if (performance.now() - montreA < montre.duree * LUE) file.unshift(montre);
+    if (performance.now() - montreA < montre.duree * LUE) { file.unshift(montre); range(); }
     lueur.getAnimations().forEach((x) => x.cancel());
     efface();
   }
@@ -162,20 +169,21 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
       }
       case 'loot_take': for (const o of ev.objets.slice(0, 3)) trouve(o, state); break;
       case 'quete_abandonnee': coupe(R.QUETES[ev.id].titre); break;
-      case 'quete_rendue': coupe(R.QUETES[ev.id].titre); petite({ sur: 'Quête terminée', titre: R.QUETES[ev.id].titre, dessin: icones.icone('coche'), rang: 2, quete: ev.id }); break;
+      case 'quete_rendue': coupe(R.QUETES[ev.id].titre); petite({ sur: 'Quête terminée', titre: R.QUETES[ev.id].titre, dessin: icones.icone('coche'), rang: 3.1, quete: ev.id }); break;
+      case 'quete_prise': passeALaSuite(); break;
       case 'renom': case 'repas_offert': case 'solde': apporte(ev); break;
       case 'territoire': ouvre(ev); break;
       case 'brume_levee':
         file = file.filter((x) => !x.territoires);
-        grande({ sur: 'La Blême s’est levée', titre: 'Toute la forêt est ouverte', rang: 1.6, garde: true, lueur: 'grand', classe: 'ouvre', duree: 4200 });
+        grande({ sur: 'La Blême s’est levée', titre: 'Toute la forêt est ouverte', rang: 3.3, vite: true, garde: true, lueur: 'grand', classe: 'ouvre', duree: 4200 });
         break;
       case 'construit': {
         if (!ev.texte) break;
         const grade = file.find((x) => x.grade);            // le tableau arrive avec le grade : une seule annonce
-        if (grade && !grade.plus) { grade.plus = propre(ev.texte); grade.duree = 4200; } else petite({ sur: 'Au camp', titre: ev.texte, dessin: icones.icone('batir'), duree: Math.max(2600, 1300 + ev.texte.length * 42), rang: 1, garde: true, classe: 'camp' });
+        if (grade && !grade.plus) { grade.plus = propre(ev.texte); grade.duree = 4200; } else petite({ sur: chezNous(state?.zone), titre: ev.texte, dessin: icones.icone('batir'), duree: Math.max(2600, 1300 + ev.texte.length * 42), rang: 3.2, vite: true, garde: true, classe: 'camp' });
         break;
       }
-      case 'promotion': petite({ grade: ev.rang, sur: 'Ton nouveau grade', titre: `${ev.nom} du Guet`, dessin: icones.insigne(R.GRADES[ev.rang].id), duree: 3000, rang: 1.8, garde: true, classe: 'promotion' }); break;
+      case 'promotion': petite({ grade: ev.rang, sur: 'Ton nouveau grade', titre: `${ev.nom} du Guet`, dessin: icones.insigne(R.GRADES[ev.rang].id), duree: 3000, rang: 3.4, garde: true, classe: 'promotion' }); break;
       case 'relais': relais(ev); break;
       case 'veilleuse': {
         const z = R.ZONES[ev.zone];
@@ -189,6 +197,8 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
     }
   }
   const nomObjet = (o) => R.nomObjet(o);
+  /** Où l'on bâtit : « Au camp », « Aux Pilotis », « Au Relais du Grelot ». */
+  const chezNous = (zone) => (R.ZONES[zone] && zone !== 'foret' ? R.ZONES[zone].refuge.nom.replace(/^(Les?|La) /, (_, a) => `${CHEZ[a]} `) : 'Au camp');
   /** Ce qu'une quête rendue vaut en plus de l'objet et de l'expérience, sur la même ligne qu'elle : renommée, repas offert, solde. */
   const APPORTS = {
     renom: (e) => [icones.insigne('garde'), `+${e.n}`, 'renommée'],
@@ -202,12 +212,18 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
     a.plus = `${a.plus || ''}<span class="apport"><u>${dessin}</u>${n}<s> ${mot}</s></span>`;
     a.duree = 3400;
   }
+  /** On a déjà accepté la suite : « Quête terminée » n'apprend plus rien. Ce qu'elle rapportait se lit avec le grade, s'il attend. */
+  function passeALaSuite() {
+    const grade = file.find((x) => x.grade), apports = file.map((x) => (x.quete && x.plus) || '').join('');
+    file = file.filter((x) => !x.quete);
+    if (grade && apports && !grade.plus) { grade.plus = apports; grade.duree = 3600; }
+  }
   /** Plusieurs coins s'ouvrent d'un coup : un seul moment, qui les nomme tous. */
   function ouvre(e) {
     const a = file.find((x) => x.territoires), tous = [...(a?.territoires || []), e];
     file = file.filter((x) => x !== a);
     const noms = tous.map((t) => (/^(Les? |La |L’)/.test(t.nom) && t.nom !== tous[0].nom ? t.nom[0].toLowerCase() + t.nom.slice(1) : t.nom));
-    grande({ territoires: tous, rang: 1.6, garde: true, lueur: 'or', classe: 'ouvre', ...(tous.length < 2 ? { sur: 'Un passage s’ouvre', titre: e.nom, sous: e.texte, duree: 3800 }
+    grande({ territoires: tous, rang: 3.3, vite: true, garde: true, lueur: 'or', classe: 'ouvre', ...(tous.length < 2 ? { sur: 'Un passage s’ouvre', titre: e.nom, sous: e.texte, duree: 3800 }
       : { sur: 'La Blême recule', titre: `${tous.length} chemins s’ouvrent`, sous: `${noms.slice(0, -1).join(', ')} et ${noms.at(-1)}`, duree: 4600 }) });
   }
   /** Ce qu'on vient de faire à un relais : seul le dernier geste compte. */
@@ -247,6 +263,7 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
   /**
    * @param {{ sur?:string, titre:string, lignes:string[], bouton?:string, theme?:string, eteint?:number, feux?:object[] }} o
    * `feux` : voir paysage() ; par défaut, trois feux et deux au loin, dont un qui vacille.
+   * `allumee` : une seule tour, celle de la forêt, qui brûle ou non.
    * `eteint` : la plus grande tour s'éteint quand paraît la ligne de ce numéro (0 : la première), et plus rien ne vacille.
    */
   function montreFin(o) {
@@ -255,7 +272,7 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
     const feux = o.feux || (innerHeight > innerWidth
       ? [[0.46, 214, 1.25], [0.15, 228, 1.1], [0.78, 226, 1.05], [0.62, 200, 0.6, true], [0.92, 204, 0.55]]
       : [[0.092, 232, 1], [0.168, 216, 0.7], [0.908, 230, 0.92], [0.846, 210, 0.44, true], [0.806, 206, 0.38]])
-      .map(([x, y, s, vacille], i) => ({ x, y, s, allumee: true, vacille: vacille && o.eteint == null, meurt: !i && o.eteint != null ? quand(o.eteint) + 0.7 : null }));
+      .slice(0, o.allumee == null ? 5 : 1).map(([x, y, s, vacille], i) => ({ x, y, s, allumee: o.allumee ?? true, vacille: vacille && o.eteint == null, meurt: !i && o.eteint != null ? quand(o.eteint) + 0.7 : null }));
     const lignes = o.lignes || [];
     fin.setAttribute('aria-label', o.titre);
     fin.innerHTML = `${paysage(o.theme || 'cols', false, feux)}<div class="fin-texte">${o.sur ? `<small>${propre(o.sur)}</small>` : ''}<h2>${propre(o.titre)}</h2><i class="filet"></i>${lignes.map((l, i) => `<p style="--d:${quand(i).toFixed(1)}s">${propre(l)}</p>`).join('')}</div>`;
@@ -284,7 +301,7 @@ export function createAnnonces({ regles: R, reduit, image, montree }) {
       plusTard(APRES_COMBAT * 1000);
     },
     /** Un écran ou une conversation prend la place (true), ou la rend. */
-    gele(v) { gele = v; if (!v) plusTard(350); else retire(); },
+    gele(v) { gele = v; if (!v) plusTard(RETOUR); else retire(); },
     /** Tout oublier (nouvelle partie). */
     vide() { file = []; clearTimeout(minuteur); montre = null; e.classList.remove('la'); montree?.(null); },
     get enAttente() { return file.length; },

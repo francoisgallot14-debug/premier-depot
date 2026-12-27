@@ -403,7 +403,8 @@ export function vivante(base) {
     forNear(x, z, reach, cb) { base.forNear(x, z, reach, cb); forNear(x, z, reach, cb); },
     ouvert: (x, z) => base.ouvert(x, z) && !(m.brume && m.brume.dist(x, z) > 0.5),
     estRefuge: base.estRefuge.rond ? rondDe(refuge) : base.estRefuge,      // une carte d'essai peut avoir le sien
-    construit(props) { vide(); m.constructions = props.map((a) => pose(a, put)); m.version++; },
+    /** poteaux : ceux des relais, dessinés à part (render/decor/camp.js) ; ici, on ne fait que buter dedans. */
+    construit(props, poteaux = []) { vide(); m.constructions = props.map((a) => pose(a, put)); for (const p of poteaux) pose(p, put); m.version++; },
   };
   return m;
 }

@@ -78,6 +78,7 @@
 .pe-titre :is(.p-ou, .p-quand) { font-size: 13px; color: var(--encre2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pe-titre .p-quand { display: none; }
 .pe-titre .p-choisie .p-quand { display: block; }
+.pe-titre .p-secours { display: block; white-space: normal; font-size: 13px; font-weight: 600; line-height: 1.25; color: #8a2b1c; text-wrap: balance; }      /* toujours en entier */
 .pe-titre .p-blason { width: 31px; height: 35px; opacity: .85; }
 .pe-titre .p-qui.p-appui { background: rgba(140, 92, 40, .16); }
 .pe-titre .p-choisie { background: rgba(255, 252, 240, .6); }

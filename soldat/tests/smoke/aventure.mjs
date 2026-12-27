@@ -91,6 +91,8 @@ export default async function aventure(o, { classe, genre, nom }) {
   await converse('J’accepte');
   await avance(1);
   assert.deepEqual(await ev(() => { const s = __jeu.state; return [!!s.quetes.encours.f2, s.camp.ouverts, s.mobs.filter((m) => m.espece === 'loup').length, s.mobs.every((m) => s.map.brume.dist(m.x, m.z) < 0)]; }), [true, ['clairiere', 'sous_bois'], 3, true], 'trois loups, un par peau, dans le coin qui vient de s’ouvrir');
+  // la Blême ne recule que sous nos yeux (jeu/regie.js) : on se tourne vers le sud
+  await ev(() => { const s = __jeu.state; Object.assign(s.hero, { x: 0, z: 12, yaw: 0, vx: 0, vz: 0 }); __jeu.cam.snap(s); }); await avance(1.5);
   assert.equal(await o.compte('territoire'), 1);
   await avance(2); await attends(400); await capture('sous-bois');
   dit('deuxième quête, le sous-bois ouvert, trois loups : ok');

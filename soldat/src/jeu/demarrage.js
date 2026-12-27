@@ -2,6 +2,7 @@
 // `jeu` est ce que partagent tous les morceaux :
 //   canvas, options, ui, stage, touch, autoQ · state (la partie), id (sa place) · heros, monde, vignettes, ecrans
 //   mode 'titre' | 'jeu' | 'studio' · pret, perdu
+import { Vector3 } from 'three';
 import { CAMERA, VUES } from '../render/camera.js';
 import { ZONES, basculeAttaque, castSpell, createGame, cycleTarget, mange, RAISONS, revive, selectTarget } from '../core/index.js';
 import { chargeBetes } from '../render/betes/index.js';
@@ -9,6 +10,7 @@ import { createHero } from '../render/hero.js';
 import { chargeHumains } from '../render/humains/index.js';
 import { createStage } from '../render/scene.js';
 import { createVignettes } from '../render/vignettes.js';
+import { reprise } from '../ui/reprise.js';
 import { createTouch } from '../ui/touch.js';
 import { createUi } from '../ui/ui.js';
 import { createAutoQuality, NIVEAUX } from '../quality.js';
@@ -72,6 +74,7 @@ export async function demarre() {
     onTalents: () => sauve(), onChapitre: () => sauve(),
     onQuality(q) { jeu.options.qualite = q; jeu.options.cran = 0; parties.gardeOptions(jeu.options); if (jeu.pret) regleQualite(); },
     onScreen: (ecran) => jeu.touch?.setEnabled(ecran === 'jeu'),
+    ennemiVisible,
     portraitPnj: (id) => { const p = jeu.state.pnj.find((x) => x.id === id); return p ? jeu.vignettes.portrait(p.perso, p.equipement) : null; },
     vignette: (o) => jeu.vignettes.objet(o),
   });
@@ -84,6 +87,18 @@ export async function demarre() {
     },
     surImage(dt) { depuis += dt; if (depuis > TOUTES_LES || (aGarder && depuis > 1)) sauve(); gardien.calme(); },
   });
+
+  /** Voit-on un ennemi de près, assez loin des bords, des quêtes et des boutons pour le toucher ? Une bête dont seule l'oreille dépasse ne compte pas. */
+  const milieu = new Vector3();
+  function ennemiVisible() {
+    const { state, stage } = jeu, h = state.hero, W = innerWidth, H = innerHeight, debout = H >= W;
+    return state.mobs.some((m) => {
+      if (m.mode === 'dead' || Math.hypot(m.x - h.x, m.z - h.z) > 20) return false;
+      milieu.set(m.x, state.map.height(m.x, m.z) + (m.haut || 0) + 0.6, m.z).project(stage.camera);
+      const x = (milieu.x + 1) * W / 2, y = (1 - milieu.y) * H / 2;
+      return milieu.z < 1 && x > 28 && x < W - 28 && y > (debout ? 205 : 90) && y < H * (debout ? 0.72 : 0.86);
+    });
+  }
 
   /** Une autre hauteur de caméra : elle y va en douceur, et le téléphone s'en souvient (avec ses autres réglages). */
   function choisitVue(id) {
@@ -145,15 +160,17 @@ export async function demarre() {
     detail.chauffe = Math.round(performance.now() - t);
     return detail;
   }
-  /** Une partie commence ou reprend. recit : la page à lire avant (nouvelle partie). */
-  async function commence(state, id, { recit = null } = {}) {
+  /** Une partie commence ou reprend. recit : la page à lire avant (nouvelle partie). Une partie d'avant le camp a la sienne, une seule fois (voir ui/reprise.js) : ensuite, son camp est gardé avec elle. */
+  async function commence(state, id, { recit = reprise(state) } = {}) {
     const prete = jeu.state === state && jeu.monde.etat === state;
     jeu.state = state; jeu.id = id; jeu.mode = 'jeu';
     ui.annonces.vide();
     if (state.hero.niveau > 1 || state.quetes.faites.length) for (const a of AIDES) ui.helpDone(a);     // il sait déjà jouer
-    if (prete) { jeu.monde.cam.orbit(false); ui.play(); sauve(); return; }
+    ui.badge('journal', !!recit && state.camp.grade > 0);      // le grade reçu se lit dans le Journal
+    state.monde.rattrape = null;
+    if (prete) { jeu.monde.cam.orbit(false); if (recit) { await ui.story({ theme: 'foret', ...recit }); ui.curtain(); } ui.play(); sauve(); return; }
     const travail = change(state), z = ZONES[state.zone];
-    if (recit) await ui.story(recit);
+    if (recit) await ui.story({ theme: 'foret', ...recit });
     let fini = false;
     travail.then(() => { fini = true; }, () => {});       // raté : changeZone le voit aussi, et le dit
     await Promise.resolve();
@@ -176,7 +193,11 @@ export async function demarre() {
     // il est cherché quand le doigt se pose : quand il se lève, la caméra a pu tourner
     onPress: (x, y) => boucle.sousLeDoigt(x, y),
     // toucher quelqu'un le choisit, rien d'autre : c'est le bouton Attaque qui frappe ; toucher le vide ne change rien
-    onTap: (x, y, vu) => { const id = vu ?? boucle.sousLeDoigt(x, y); if (id != null && selectTarget(jeu.state, id) && typeof id === 'number') ui.helpDone('loup'); },     // il sait choisir un ennemi
+    onTap(x, y, vu) {
+      const id = vu ?? boucle.sousLeDoigt(x, y);
+      if (id == null) { if (boucle.relaisSousLeDoigt(x, y)) ui.interact(); }           // un relais du Guet : comme le bouton d'action, si on est assez près
+      else if (selectTarget(jeu.state, id) && typeof id === 'number') ui.helpDone('loup');     // il sait choisir un ennemi
+    },
     onSpellKey: ui.pressSpell, onMenu: () => { if (!retour()) ui.toggleMenu(); }, onNextTarget: cibleSuivante,
     onAction: ui.interact, onPageKey: ui.openPage, onAttackKey: ui.pressAttack, onEatKey: ui.pressEat, onViewKey: ui.nextView,
   });

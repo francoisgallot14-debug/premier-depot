@@ -64,12 +64,14 @@ export const ACCESSOIRES = {
   tour_guet: { l: 2.8, p: 2.8, h: 8, ronds: [[-1.05, -1.05, 0.32], [1.05, -1.05, 0.32], [-1.05, 1.05, 0.32], [1.05, 1.05, 0.32], [0, 0, 0.6]] },
   rempart: { l: 3.3, p: 0.9, h: 3.3, ronds: [[-1.3, 0, 0.5], [-0.65, 0, 0.5], [0, 0, 0.5], [0.65, 0, 0.5], [1.3, 0, 0.5]] },                    // en chêne
   rempart_pierre: { l: 3.3, p: 0.9, h: 3.3, ronds: [[-1.3, 0, 0.5], [-0.65, 0, 0.5], [0, 0, 0.5], [0.65, 0, 0.5], [1.3, 0, 0.5]] },             // en pierre
-  // on passe entre les montants (3,3 m). Les battants, ouverts vers le dehors, n'arrêtent rien exprès : en travers, ils coinçaient près d'un monstre sur deux qui tournait autour de la porte avec nous
-  porte_rempart: { l: 5, p: 1, h: 4.4, ronds: [[-2.15, 0, 0.5], [2.15, 0, 0.5]] },
+  // on passe entre les montants (3,3 m). Les battants sont rabattus presque à plat contre le mur (render/decor/ouvrages.js, même angle) : plus en travers, ils coinçaient les monstres qui tournent autour de la porte avec nous
+  porte_rempart: { l: 5, p: 1, h: 4.4, ronds: [[-2.15, 0, 0.5], [2.15, 0, 0.5], ...[1, -1].flatMap((g) => [0.5, 1, 1.4].map((t) => [g * (1.86 + Math.sin(1.42) * t), 0.42 + Math.cos(1.42) * t, 0.12]))] },
   piquet: { l: 1.6, p: 0.3, h: 0.7, ronds: [] },                                               // deux piquets et une corde : « ici, on va bâtir »
   chandelles: { l: 0.7, p: 0.7, h: 0.75, ronds: [[0, 0, 0.35]] },
   chapelet: { l: 1.2, p: 0.3, h: 1.9, ronds: [[-0.5, 0, 0.12], [0.5, 0, 0.12]] },              // des saucisses qui sèchent
   gamelle: { l: 0.4, p: 0.4, h: 0.15, ronds: [] },
+  billot: { l: 0.55, p: 0.55, h: 0.45, ronds: [] },                                             // le siège de quelqu'un d'assis : il est posé là où sont ses pieds
+  insignes: { l: 1.5, p: 0.7, h: 1.7, ronds: [[-0.4, 0, 0.25], [0.4, 0, 0.25]] },              // une planche sur deux pieds, et six insignes cloués dessus
   bouteilles: { l: 1.4, p: 0.5, h: 1.6, ronds: [[-0.4, 0, 0.3], [0.4, 0, 0.3]] },              // une étagère de bouteilles qui luisent
   relais: { l: 0.5, p: 0.5, h: 1.3, ronds: [[0, 0, 0.2]] },                                    // un vieux poteau de relais, sans lanterne
   cloche: { l: 1.2, p: 0.6, h: 1.8, ronds: [[-0.45, 0, 0.16], [0.45, 0, 0.16]] },
@@ -83,7 +85,8 @@ export const ACCESSOIRES = {
  *  - `points` : ce qu'on peut toucher pour une quête (une borne, une cloche…) ; `accueil` dit s'ils servent toujours ;
  *  - `iles` : terre ferme au milieu des eaux ; `relief` : bosses, plateaux ; `falaises` : barrières de rochers ;
  *  - `pnj` : `des` et `jusqua` (des conditions, le plus souvent une quête rendue) disent quand le personnage est là ;
- *  - `groupe` dans les meutes : plusieurs espèces qui vivent ensemble et s'entraident ; `des`, `jusqua` : comme pour les personnages.
+ *  - `groupe` dans les meutes : plusieurs espèces qui vivent ensemble et s'entraident ; `des`, `jusqua` : comme pour les personnages ;
+ *    `revient` : avant ça, une bête vaincue le reste (sauf si une quête en manque) : au début, on ne se bat pas deux fois au même endroit.
  *
  * Ce qui change avec l'histoire (les règles sont dans camp.js, les conditions dans conditions.js) :
  *  - `clairiere` : rayon sans arbres autour du refuge, pour qu'il ait de la place où grandir ;
@@ -108,32 +111,33 @@ export const ZONES = {
     ondes: 1,                                 // force des petites bosses du sol
     depart: { x: 0, z: 0, yaw: S, r: 9 },
     refuge: { nom: 'La Clairière du Guet', x: 0, z: 0, r: 12.5 },
-    clairiere: 21.5,
-    tableau: { id: 'tableau_foret', x: 4.9, z: 6.6, yaw: N + 0.6, si: 'grade:1' },
+    clairiere: 22.5,                          // un peu plus que le rempart (19,4 m) : un arbre collé à une porte y coince les bêtes
+    tableau: { id: 'tableau_foret', x: 0.8, z: -6, yaw: S, si: { un: ['grade:1', 'contrat'] } },     // un contrat d'avant le camp se rend ici, grade ou pas
     feuxMorts: [[-5, 4.6]],                   // le feu du camp : froid, tant qu'on n'a pas ramassé de bois
     pnj: [
       { id: 'tancrede', x: -2.6, z: 6.4, yaw: N - 0.4 },
       { id: 'brune', x: -6.6, z: -3.6, yaw: E - 0.3 },
       // ceux qui rejoignent le camp : d'abord là où on les trouve, puis chez nous
-      { id: 'perrine', x: 17.4, z: 44.4, yaw: O - 0.3, des: 'f2', jusqua: 'f3', traine: true },
-      { id: 'perrine', x: 7.2, z: -1.7, yaw: O + 0.2, des: 'f3' },
+      { id: 'perrine', x: 17.4, z: 44.4, yaw: O - 0.3, des: { un: ['f2', 'f3+'] }, jusqua: 'f3', traine: true },
+      { id: 'perrine', x: 6, z: 2.6, yaw: O - 0.2, des: 'f3' },
       { id: 'colin', x: 32.2, z: 0.4, yaw: O + 0.4, des: 'g1+', jusqua: 'g1:1', traine: true },
-      { id: 'colin', x: 7.2, z: 9.2, yaw: N - 0.6, des: 'g1:1' },
+      { id: 'colin', x: 5.8, z: 7.5, yaw: N + 0.6, des: 'g1:1' },
       { id: 'mahaut', x: 59.2, z: 34.8, yaw: O - 0.4, des: 'g2+', jusqua: 'g2:1' },                       // dans sa cage…
       { id: 'mahaut', x: 57, z: 32.4, yaw: O - 0.4, des: 'g2:1', jusqua: 'g2:2', traine: true },          // …devant…
-      { id: 'mahaut', x: -6.7, z: 8.8, yaw: S + 0.1, des: 'g2:2' },                                       // …et à sa forge, devant l'enclume
+      { id: 'mahaut', x: -8.3, z: -0.5, yaw: O - 0.1, des: 'g2:2' },                                       // …et à sa forge, devant l'enclume
       { id: 'odon', x: -4.4, z: -45.6, yaw: S + 0.2, des: 'g3+', jusqua: 'g3:0', traine: true },
       { id: 'ysolde', x: -68.4, z: 24.4, yaw: E + 0.3, des: 'g3+', jusqua: 'g3:1', traine: true },
-      { id: 'petit_luc', x: -12.4, z: 62.2, yaw: E - 0.6, des: 'g3+', jusqua: 'g3:2', traine: true },
+      { id: 'petit_luc', x: -20.5, z: 60.2, yaw: S + 0.3, des: 'g3+', jusqua: 'g3:2', traine: true },
       // (du bon côté de la palissade : derrière elle, ou derrière une tente, on ne les verrait pas du feu)
-      { id: 'odon', x: -2.6, z: 10.9, yaw: N - 0.2, des: 'g3:0', jusqua: 'poste:odon' },
-      { id: 'ysolde', x: -9.7, z: 6.3, yaw: E + 0.3, des: 'g3:1', jusqua: 'poste:ysolde' },
-      { id: 'petit_luc', x: 8.5, z: 5.1, yaw: O - 0.1, des: 'g3:2', jusqua: 'poste:petit_luc' },
+      { id: 'odon', x: -2, z: 9.9, yaw: N - 0.2, des: 'g3:0', jusqua: 'poste:odon' },
+      { id: 'ysolde', x: -7.7, z: 8.2, yaw: E + 0.6, des: 'g3:1', jusqua: 'poste:ysolde' },
+      { id: 'petit_luc', x: 2.4, z: 5.4, yaw: O - 0.1, des: 'g3:2', jusqua: 'poste:petit_luc' },
       // ceux qui dormaient, réveillés par la Veilleuse
-      { id: 'berthe', x: 2.4, z: -3.4, yaw: S - 0.4, des: 'f9' },
+      { id: 'berthe', x: 2.9, z: -7.6, yaw: S + 0.1, des: 'f9' },
       { id: 'anselme', x: -9.8, z: -9.9, yaw: E - 0.4, des: 'f9' },
     ],
     // La forêt s'ouvre morceau par morceau : chaque quête du camp repousse un peu la Blême. `par` : le coin d'où l'on y va (il s'ouvre avec : jamais d'île au milieu de la brume).
+    // Les dernières formes de chacun, plus petites, bouchent les trous entre lui et ses voisins : jamais non plus de poche de brume au milieu de ce qui est ouvert.
     toutOuvert: 'f9',
     territoires: [
       { id: 'clairiere', nom: 'La Clairière du Guet', formes: [[0, 0, 24]] },
@@ -160,71 +164,74 @@ export const ZONES = {
       {
         id: 'butte', nom: 'La butte de la Veilleuse', par: 'clairiere', si: { un: ['f6+', 'g3+', 'f14+'] }, texte: 'La Blême recule au nord : on voit la tour.',
         refus: 'Au nord, la Blême coule encore de la tour.',
-        formes: [[-5, -11, -14, -23, 11], [-14, -23, -11, -36, 13], [-11, -36, -8, -48, 13], [-8, -54, 16], [-8, -46, 18, -46, 9], [18, -46, 23, -61, 9], [-14, -23, -26, -32, 10], [-26, -32, -36, -46, 9]],
+        formes: [[-5, -11, -14, -23, 11], [-14, -23, -11, -36, 13], [-11, -36, -8, -48, 13], [-8, -54, 16], [-8, -46, 18, -46, 9], [18, -46, 23, -61, 9], [-14, -23, -26, -32, 10], [-26, -32, -36, -46, 9], [5, -36, 1, -24, 5]],
       },
       {
         id: 'ouest', nom: 'Les bois de l’ouest', par: 'clairiere', si: { un: ['f6+', 'f7+', 'g3+'] }, texte: 'La Blême recule à l’ouest : les vieux sentiers réapparaissent.',
         refus: 'À l’ouest, la Blême est encore trop épaisse.',
-        formes: [[-10, 4, -23, 10, 10], [-23, 10, -32, 23, 12], [-32, 23, -29, 37, 12], [-29, 37, -46, 36, 11], [-14, -23, -28, -19, 9], [-28, -19, -40, -8, 11], [-42, -2, -42, 10, 12], [-40, -8, -56, 4, 11]],
+        formes: [[-10, 4, -23, 10, 10], [-23, 10, -32, 23, 12], [-32, 23, -29, 37, 12], [-29, 37, -46, 36, 11], [-14, -23, -28, -19, 9], [-28, -19, -40, -8, 11], [-42, -2, -42, 10, 12], [-40, -8, -56, 4, 11], [-28, -1, -22, -10, 4]],
       },
       {
         id: 'cabane', nom: 'Le chemin de la cabane', par: 'ouest', si: { un: ['g3+', 'f11+', 'f14+', 'f16+', 'f9+'] }, texte: 'On peut aller jusqu’à la cabane de Tancrède.',
         refus: 'Vers la cabane, la Blême est encore trop épaisse.',
-        formes: [[-56, 3, -65, 19, 11], [-70, 22, 14], [-65, 19, -62, 40, 12], [-62, 40, -48, 54, 14], [-48, 54, -38, 50, 11], [-38, 50, -29, 37, 11]],
+        formes: [[-56, 3, -65, 19, 11], [-70, 22, 14], [-65, 19, -62, 40, 12], [-62, 40, -48, 54, 14], [-48, 54, -38, 50, 11], [-38, 50, -29, 37, 11], [-51, 22, -45, 23, 6]],
       },
       {
         id: 'mare', nom: 'Le chemin de la mare', par: 'sous_bois', si: { un: ['g3+', 'f14+', 'f13+', 'f7+'] }, texte: 'La Blême recule loin au sud : le chemin de la mare est ouvert.',
         refus: 'Plus au sud, la Blême est encore trop épaisse.',
-        formes: [[15, 43, 12, 57, 11], [12, 57, 5, 69, 12], [-13, 67, 18], [4, 69, 3, 82, 9], [5, 69, -5, 52, 10], [-5, 52, -29, 40, 10]],
+        formes: [[15, 43, 12, 57, 11], [12, 57, 5, 69, 12], [-13, 67, 18], [4, 69, 3, 82, 9], [5, 69, -5, 52, 10], [-5, 52, -29, 40, 10], [-15, 36, 4]],
       },
       {
         id: 'terrier', nom: 'Le coin de Quatre-Heures', par: 'sous_bois', si: { un: ['f10+', 'f11+'] }, texte: 'La Blême recule au sud-est : des traces de pattes y mènent.',
         refus: 'Au sud-est, la Blême est encore trop épaisse.',
-        formes: [[29, 32, 41, 36, 13], [34, 24, 9], [25, 6, 33, 24, 8]],
+        formes: [[29, 32, 41, 36, 13], [34, 24, 9], [25, 6, 33, 24, 8], [21, 18, 6]],
       },
       {
         id: 'six_doigts', nom: 'Le creux des brigands', par: 'reserve', si: 'f5+', texte: 'La Blême recule tout à l’est : on voit la fumée des brigands.',
         refus: 'Tout à l’est, la Blême est encore trop épaisse.',
-        formes: [[27, -38, 42, -30, 11], [42, -30, 48, -12, 11], [48, -12, 51, 21, 11], [42, -30, 66, -22, 12], [68, -21, 17], [62, -1, 12], [72, -14, 76, 6, 9], [76, 6, 72, 24, 8]],
+        formes: [[27, -38, 42, -30, 11], [42, -30, 48, -12, 11], [48, -12, 51, 21, 11], [42, -30, 66, -22, 12], [68, -21, 17], [62, -1, 12], [72, -14, 76, 6, 9], [76, 6, 72, 24, 8], [63, 12, 66, 15, 4.5], [32, -20, 22, -11, 5]],
       },
       {
         id: 'taniere', nom: 'La tanière', par: 'ouest', si: 'f8+', texte: 'La Blême recule au nord-ouest, jusqu’à la tanière.',
         refus: 'Au nord-ouest, la Blême est encore trop épaisse.',
-        formes: [[-40, -8, -53, -22, 11], [-53, -22, -65, -37, 12], [-67, -40, 17], [-70, -8, 13], [-60, -20, 11], [-66, -44, -50, -58, 8], [-50, -58, -30, -62, 9], [-30, -62, -12, -57, 8]],
+        formes: [[-40, -8, -53, -22, 11], [-53, -22, -65, -37, 12], [-67, -40, 17], [-70, -8, 13], [-60, -20, 11], [-66, -44, -50, -58, 8], [-50, -58, -30, -62, 9], [-30, -62, -12, -57, 8], [-27, -51, -23, -44, 4.5], [-48, -47, -46, -38, 6], [-46, -38, -38, -27, 6]],
       },
       {
         id: 'pierres', nom: 'Les Pierres sourdes', par: 'bivouac', si: 'f12+', texte: 'La Blême recule au sud-est, jusqu’aux Pierres sourdes.',
         refus: 'Vers les Pierres sourdes, la Blême est encore trop épaisse.',
-        formes: [[51, 21, 53, 36, 10], [53, 36, 43, 46, 11], [50, 55, 14], [43, 46, 30, 61, 11], [30, 61, 5, 69, 10], [41, 36, 43, 46, 10]],
+        formes: [[51, 21, 53, 36, 10], [53, 36, 43, 46, 11], [50, 55, 14], [43, 46, 30, 61, 11], [30, 61, 5, 69, 10], [41, 36, 43, 46, 10], [9, 57, 4], [29, 44, 5], [20, 18, 37, 24, 6.5]],
       },
     ],
     meutes: [
       // Des bêtes seules ou par deux, à une dizaine de mètres des sentiers, chacune avec de la place autour d'elle : on peut les emmener.
-      // tout près : trois loups, un par peau ; puis trois renards. Une fois la palissade debout, presque plus rien.
-      { x: 19, z: 27, r: 5, n: 1, espece: 'loup', niveaux: [1, 1], jusqua: 'g1' },
+      // Tout près : trois loups, un par peau. La quête rendue, ils sont partis, et le sentier du sud n'a plus que trois renards, qu'on ne croise qu'une fois (`revient`).
+      // Une fois la palissade debout, il reste là-bas un loup et un renard : le premier contrat du Garde.
+      { x: 19, z: 27, r: 5, n: 1, espece: 'loup', niveaux: [1, 1], jusqua: 'f2' },
       { x: -4, z: 35, r: 5, n: 1, espece: 'loup', niveaux: [1, 1], jusqua: 'f2' },
-      { x: 24, z: 42.5, r: 5, n: 1, espece: 'loup', niveaux: [1, 1] },
-      { x: -16, z: 25, r: 5, n: 1, espece: 'renard', niveaux: [1, 1], des: 'f2', jusqua: 'f3' },
-      { x: 2, z: 50.5, r: 5, n: 1, espece: 'renard', niveaux: [1, 1], des: 'f2' },
-      { x: 31, z: 32.5, r: 4.6, n: 1, espece: 'renard', niveaux: [1, 2], des: 'f2', jusqua: 'f3' },
-      { x: 37, z: -4.4, r: 5, n: 1, espece: 'cerf', niveaux: [2, 2], des: 'g1+', jusqua: 'g1:0' },          // celui qui tient Colin dans son arbre
+      { x: 24, z: 42.5, r: 5, n: 1, espece: 'loup', niveaux: [1, 1], des: { un: ['!f2', 'g1'] } },          // absent tant que Perrine attend au bord de la route, à sept mètres de là
+      { x: -16, z: 25, r: 5, n: 1, espece: 'renard', niveaux: [1, 1], des: { un: ['f2', 'f3+'] }, jusqua: 'f3', revient: 'f3' },
+      { x: 2, z: 50.5, r: 5, n: 1, espece: 'renard', niveaux: [1, 1], des: { un: ['f2', 'f3+'] }, revient: 'g1' },
+      { x: 31, z: 32.5, r: 4.6, n: 1, espece: 'renard', niveaux: [1, 2], des: { un: ['f2', 'f3+'] }, jusqua: 'f3', revient: 'f3' },
+      { x: 37, z: -4.4, r: 5, n: 1, espece: 'cerf', niveaux: [2, 2], des: 'g1+', jusqua: 'g1:0' },          // celui qui tient Colin dans son arbre…
+      { x: 37, z: -4.4, r: 5, n: 1, espece: 'cerf', niveaux: [3, 3], des: { un: ['f7+', 'g3'] } },          // …et un autre, plus tard, au même arbre (Colin en a fait une affiche)
       // à mi-chemin
       { x: 6, z: -31, r: 5, n: 1, espece: 'loup', niveaux: [2, 2] },
-      { x: 32.5, z: -31, r: 4.6, n: 1, espece: 'brigand', niveaux: [2, 2] },
-      { x: 36, z: -50, r: 5, n: 1, espece: 'brigand', niveaux: [2, 2], groupe: 'reserve' },
-      { x: 42, z: -45, r: 4, n: 1, espece: 'brigand_archer', niveaux: [3, 3], groupe: 'reserve' },
-      { x: 62, z: 28, r: 5, n: 1, espece: 'brigand', niveaux: [2, 3], groupe: 'bivouac' },
-      { x: 55, z: 24, r: 4, n: 1, espece: 'brigand', niveaux: [2, 2], groupe: 'bivouac', jusqua: 'g2' },
+      { x: 32.5, z: -31, r: 4.6, n: 1, espece: 'brigand', niveaux: [2, 2], revient: 'f4' },
+      { x: 36, z: -50, r: 5, n: 1, espece: 'brigand', niveaux: [2, 2], groupe: 'reserve', revient: 'f4' },
+      { x: 42, z: -45, r: 4, n: 1, espece: 'brigand_archer', niveaux: [3, 3], groupe: 'reserve', revient: 'f4' },
+      { x: 62, z: 28, r: 5, n: 1, espece: 'brigand', niveaux: [2, 3], groupe: 'bivouac', revient: 'g2' },          // les deux gardiens de la cage : une fois battus, ils laissent Mahaut parler
+      { x: 55, z: 24, r: 4, n: 1, espece: 'brigand', niveaux: [2, 2], groupe: 'bivouac', jusqua: 'g2', revient: 'g2' },
       { x: -27, z: -32, r: 5, n: 1, espece: 'loup', niveaux: [2, 2] },
-      { x: -42, z: 8, r: 6, n: 2, espece: 'loup', niveaux: [2, 3] },
-      { x: -45, z: 36, r: 5.5, n: 2, espece: 'cerf', niveaux: [3, 3] },
+      { x: -42, z: 8, r: 6, n: 1, espece: 'loup', niveaux: [3, 3] },
+      { x: -16, z: 38.5, r: 5, n: 1, espece: 'loup', niveaux: [2, 3] },
+      { x: -45, z: 36, r: 5.5, n: 1, espece: 'cerf', niveaux: [3, 3] },
       // au bout des sentiers
       { x: -4, z: 60, r: 5, n: 1, espece: 'cerf', niveaux: [4, 4] },
       { x: -47, z: 61, r: 6, n: 1, espece: 'cerf', niveaux: [4, 5] },
       { x: 62, z: -1, r: 5, n: 1, espece: 'brigand', niveaux: [3, 3] },
       { x: 69, z: -21, r: 5, n: 1, espece: 'chef_brigand', niveaux: [4, 4], rang: 'elite' },
       { x: 50, z: 55, r: 6.5, n: 1, espece: 'loup', niveaux: [5, 5], rang: 'elite', nom: 'La Borgne' },
-      { x: -72, z: -6, r: 6, n: 1, espece: 'loup', niveaux: [4, 4] },
+      { x: -71, z: -5, r: 6, n: 1, espece: 'loup', niveaux: [4, 4] },
       { x: -66, z: -39, r: 7, n: 1, espece: 'croc_gris', niveaux: [5, 5], rang: 'chef' },
       // la première bête qui porte un nom, à mi-chemin de rien
       { x: 40, z: 35, r: 5.5, n: 1, espece: 'renard', niveaux: [3, 3], rang: 'elite', nom: 'Quatre-Heures' },
@@ -304,13 +311,14 @@ export const ZONES = {
       { id: 'mur_5', nom: 'Le rempart de l’est', action: 'Bâtir', x: 15.9, z: -7.2 },
     ],
     // De vieux poteaux au bord des sentiers : on y plante une lanterne, puis on y poste quelqu'un.
+    // Chacun a des bêtes à faire fuir (CAMP.ronde), et de chaque espèce qu'on nous demande il en reste une meute loin de tous : voir `chassee`, dans camp.js.
     relais: [
       { id: 'relais_sud', nom: 'Le relais du sous-bois', x: 8.6, z: 33.6, yaw: E },
       { id: 'relais_coupes', nom: 'Le relais des Coupes', x: 25.4, z: 8.4, yaw: N },
-      { id: 'relais_reserve', nom: 'Le relais de la réserve', x: 23.6, z: -37, yaw: E },
+      { id: 'relais_reserve', nom: 'Le relais de la réserve', x: 20.4, z: -25.5, yaw: O - 0.64 },
       { id: 'relais_nord', nom: 'Le relais de la butte', x: -14.4, z: -30.4, yaw: E },
       { id: 'relais_ouest', nom: 'Le relais de l’ouest', x: -34.4, z: 21, yaw: E },
-      { id: 'relais_cabane', nom: 'Le relais de la cabane', x: -58, z: 14, yaw: E },
+      { id: 'relais_cabane', nom: 'Le relais de la cabane', x: -58, z: 14, yaw: O - 0.5 },
       { id: 'relais_mare', nom: 'Le relais de la mare', x: 8.4, z: 66.6, yaw: O },
       { id: 'relais_bivouac', nom: 'Le relais du bivouac', x: 48.4, z: 23, yaw: E },
     ],
@@ -344,9 +352,10 @@ export const ZONES = {
     ],
     accessoires: [
       // ───── La Clairière du Guet : trois tentes, un feu éteint, un puits. Le reste vient avec toi (voir `evolutions`).
-      pose('feu_camp', -5, 4.6, 0, 1.1), pose('tronc_mort', -8, 5, 0.9, 0.7), pose('tronc_mort', -5.2, 7.4, 0.2, 0.6),
-      pose('tente', -9.2, -1.2, E + 0.3), pose('tente', -8, -5.9, E - 0.5), pose('tente', -1.2, -9.6, S + 0.2, 0.95),
-      pose('caisse', -10.8, -3.8, 0.4), pose('puits', 6.2, -7.6), pose('lanterne', 1.8, 11.2),
+      // (rien dans le passage : chaque chose est à plus de sa largeur, et un mètre, du milieu d'un sentier)
+      pose('feu_camp', -5, 4.6, 0, 1.1), pose('tronc_mort', -5, 7.1, 0.1, 0.6), pose('tronc_mort', -2.7, 4.6, 1.6, 0.6),
+      pose('tente', -5.1, 9.6, N, 0.95), pose('tente', -8.9, -6.3, E - 0.5), pose('tente', 1.3, -9.9, S + 0.1, 0.95),
+      pose('caisse', -11, -3.7, 0.4), pose('puits', 8.8, -5), pose('lanterne', 3.2, 11.4),
       // ───── Les Coupes
       pose('tas_rondins', 36.6, 0.8, 1.2), pose('tas_rondins', 28.4, -8.4, 0.3, 0.9), pose('tronc_mort', 29.4, 3.6, 0.7), pose('tronc_mort', 33.6, -7.6, -0.5, 0.9), pose('chevalet', 27.4, 0.4, 0.8),
       // ───── La Veilleuse et sa butte
@@ -385,17 +394,17 @@ export const ZONES = {
     ],
     // Ce qui change sous nos yeux. Chaque quête laisse une trace.
     evolutions: [
-      { id: 'feu', si: 'f1', allume: [[-5, 4.6]], props: [pose('tas_buches', -8.6, 2.2, 1.2)], texte: 'Le feu du camp a pris.' },
+      { id: 'feu', si: 'f1', allume: [[-5, 4.6]], props: [pose('tas_buches', -9.2, 6.6, -0.9)], texte: 'Le feu du camp a pris.' },
       { id: 'banniere', si: 'f1', props: [pose('banniere', -4.6, -1.6, E)] },
-      { id: 'peaux', si: 'f2', props: [pose('tas_peaux', -5.4, -5.7, 0.4), pose('sechoir', -3.2, -6.4, 0.5)], texte: 'Les peaux de loup sèchent à côté de Brune.' },
+      { id: 'peaux', si: 'f2', props: [pose('tas_peaux', -5, -5.2, 0.4), pose('sechoir', -6.1, -6.8, 0.5)], texte: 'Les peaux de loup sèchent à côté de Brune.' },
       // Perrine : sa charrette au bord de la route, puis sa cuisine au camp
-      { id: 'route', si: 'f2', jusqua: 'f3', traine: true, props: [pose('charrette', 19.6, 46.4, 0.9), pose('tonneau', 17.8, 47.4), pose('caisse', 21.6, 44.8, 0.6)] },
+      { id: 'route', si: { un: ['f2', 'f3+'] }, jusqua: 'f3', traine: true, props: [pose('charrette', 19.6, 46.4, 0.9), pose('tonneau', 17.8, 47.4), pose('caisse', 21.6, 44.8, 0.6)] },
       {
         id: 'cuisine', si: 'f3', texte: 'Perrine Taloche rejoint le camp, avec sa cuisine.',
-        props: [pose('marmite', -5, 4.6, 0.4), pose('etal', 9, -1.4, O + 0.15), pose('tonneau', 9.4, 2.4), pose('tonneau', 10.3, 2.9, 1, 0.9), pose('caisse', 10, -3.8, 0.3), pose('charrette', 11, 4.6, 2.9)],
+        props: [pose('marmite', -5, 4.6, 0.4), pose('etal', 8.2, 2.8, O), pose('tonneau', 8.3, 4.7), pose('tonneau', 8.9, 5.4, 1, 0.9), pose('caisse', 8.5, 1.05, 0.3), pose('charrette', 11, 3.6, 2.83)],
       },
       // le tableau : quand on nous le confie
-      { id: 'tableau', si: 'grade:1', props: [pose('panneau', 4.9, 6.6, N + 0.6)], texte: 'Le tableau du Guet est installé près du feu.' },
+      { id: 'tableau', si: { un: ['grade:1', 'contrat'] }, props: [pose('panneau', 0.8, -6, S)], texte: 'Le tableau du Guet est installé au milieu du camp.' },
       // la palissade : les piquets montrent où planter, puis chaque côté se dresse ; il s'en va quand le rempart d'en face est debout (sinon on se coince entre les deux)
       ...[[9.7, 7.9, 0.89], [-6.8, 10.5, -0.57], [-11.5, -5.1, -1.99], [0.4, -12.5, 3.1], [11, -6, 2.07]].map(([x, z, r], k) => ({ id: `piquet_${k + 1}`, si: 'g1:2', jusqua: `g1@pieu_${k + 1}`, props: [pose('piquet', x, z, r)] })),
       { id: 'palissade_1', si: 'g1@pieu_1', jusqua: 'g5@mur_1', props: arc('palissade', 0, 0, 13.4, 0.42, 1.36, 5) },
@@ -403,40 +412,44 @@ export const ZONES = {
       { id: 'palissade_3', si: 'g1@pieu_3', jusqua: 'g5@mur_3', props: arc('palissade', 0, 0, 13.4, -2.48, -1.5, 5) },
       { id: 'palissade_4', si: 'g1@pieu_4', jusqua: 'g5@mur_4', props: arc('palissade', 0, 0, 13.4, 2.76, 3.24, 3) },
       { id: 'palissade_5', si: 'g1@pieu_5', jusqua: 'g5@mur_5', props: arc('palissade', 0, 0, 13.4, 1.93, 2.22, 2) },
-      { id: 'bucheron', si: 'g1:1', props: [pose('chevalet', 9.4, 9.6, 0.7), pose('tas_rondins', 5.6, 11.4, 0.4, 0.8)], texte: 'Colin le bûcheron rejoint le camp.' },
+      { id: 'bucheron', si: 'g1:1', props: [pose('chevalet', 7.4, 8.6, 0.75), pose('tas_rondins', 4.9, 10, 0.45, 0.8)], texte: 'Colin le bûcheron rejoint le camp.' },
       { id: 'cage_mahaut', si: 'g2+', jusqua: 'g2:1', props: [pose('cage', 59.2, 34.8, 0.5, 1.35)] },
       { id: 'cage_ouverte', si: 'g2:1', props: [pose('cage_ouverte', 59.2, 34.8, 0.5, 1.35)] },
-      { id: 'forge', si: 'g2:2', props: [pose('forge', -7, 10.2, 2.55), pose('tonneau', -9.4, 8.6, 0.4, 0.9)], texte: 'Mahaut installe sa forge près du feu.' },
+      { id: 'forge', si: 'g2:2', props: [pose('forge', -9.8, -0.6, E), pose('tonneau', -10.2, 1.6, 0.4, 0.9)], texte: 'Mahaut installe sa forge à côté de Brune.' },
       {
         id: 'recrues', si: 'g3', texte: 'Trois recrues plantent leurs tentes contre la palissade.',
         props: [pose('tente', -6.2, 15.6, N - 0.36), pose('tente', -9.6, 13.7, N - 0.62), pose('tente', -12.6, 11, N - 0.86), pose('mannequin', 8.4, 14.8, N + 0.5), pose('mannequin', 10.6, 13.9, N + 0.64), pose('ratelier', 14.4, 8, N + 1.07)],
       },
       { id: 'piquet_tour', si: 'g3', jusqua: 'g4@chantier_tour', props: [pose('piquet', 1.6, -14.6, 0), pose('piquet', 1.6, -17, 0)] },
       { id: 'tour_guet', si: 'g4@chantier_tour', props: [pose('tour_guet', 1.6, -15.8, 0)], texte: 'La tour de guet est debout.' },
-      { id: 'huile', si: 'f5', props: [pose('tonneau', 2.6, -11, 0.3), pose('tonneau', 3.5, -10.8, 1.1), pose('caisse', 3.2, -9.7, 0.5)], texte: 'L’huile et les vivres volés reviennent au camp.' },
+      { id: 'huile', si: 'f5', props: [pose('tonneau', 3.6, -11.3, 0.3), pose('tonneau', 4.4, -10.8, 1.1), pose('caisse', 4.1, -9.8, 0.5)], texte: 'Les vivres volés reviennent au camp. Perrine les a tous reconnus.' },
       ...[[13, 11.6, 0.84], [-1.4, 17.4, -0.08], [-16.6, -5.4, -1.89], [6, -16.4, 2.79], [15.9, -7.2, 1.99]].map(([x, z, r], k) => ({ id: `cordeau_${k + 1}`, si: 'g5:0', jusqua: `g5@mur_${k + 1}`, props: [pose('piquet', x, z, r)] })),
       { id: 'rempart_1', si: 'g5@mur_1', props: arc('rempart', 0, 0, 19.4, 0.405, 1.245, 6) },
       { id: 'rempart_2', si: 'g5@mur_2', props: arc('rempart', 0, 0, 19.4, -0.94, -0.05, 6) },
-      { id: 'rempart_3', si: 'g5@mur_3', props: arc('rempart', 0, 0, 19.4, -2.37, -1.4, 7) },
-      { id: 'rempart_4', si: 'g5@mur_4', props: arc('rempart', 0, 0, 19.4, 2.74, 3.46, 5) },
+      { id: 'rempart_3', si: 'g5@mur_3', props: arc('rempart', 0, 0, 19.4, -2.48, -1.4, 7) },
+      { id: 'rempart_4', si: 'g5@mur_4', props: arc('rempart', 0, 0, 19.4, 2.74, 3.36, 5) },
       { id: 'rempart_5', si: 'g5@mur_5', props: arc('rempart', 0, 0, 19.4, 1.7, 2.28, 5) },
       {
         id: 'grand_camp', si: 'g5', rayon: 18.6, texte: 'Le camp a doublé de taille.',
-        props: [[0.18], [1.47], [2.51], [-2.6], [-1.17]].map(([t]) => pose('porte_rempart', Math.sin(t) * 19.4, Math.cos(t) * 19.4, t)),
+        props: [[0.18], [1.47], [2.51], [-2.7], [-1.17]].map(([t]) => pose('porte_rempart', Math.sin(t) * 19.4, Math.cos(t) * 19.4, t)),
       },
       {
         id: 'bannieres', si: 'g5',
-        props: [[0.18], [1.47], [2.51], [-2.6], [-1.17]].flatMap(([t]) => [pose('banniere', Math.sin(t + 0.19) * 18.2, Math.cos(t + 0.19) * 18.2, t)]),
+        props: [[0.18], [1.47], [2.51], [-2.7], [-1.17]].flatMap(([t]) => [pose('banniere', Math.sin(t + 0.19) * 18.2, Math.cos(t + 0.19) * 18.2, t)]),
       },
       // la Veilleuse brûle : ceux qui dormaient se lèvent, et le camp s'éclaire
       {
         id: 'reveil', si: 'f9', texte: 'Les gardes se réveillent. Le camp n’a jamais été aussi grand.',
-        props: [pose('hutte', -12.9, -10, E + 0.3, 0.8), pose('tente', 14.6, -2.4, O - 0.1), pose('lanterne', -4.8, 18), pose('lanterne', 17.6, -0.4), pose('lanterne', -9.2, -14.4), pose('lanterne', 9.2, -15), pose('lanterne', -15.4, 8.6)],
+        props: [pose('hutte', -12.9, -10, E + 0.3, 0.8), pose('tente', 14.4, -4.8, O - 0.3), pose('lanterne', -3, 16.6), pose('lanterne', 16.9, -1.2), pose('lanterne', -9.4, -13.4), pose('lanterne', 8, -14.4), pose('lanterne', -15.4, 8.6)],
       },
+      // plus loin dans l'histoire, le camp bouge encore : ce que les autres pays lui doivent
+      { id: 'poisson', si: 'm9', props: [pose('charrette', 14.8, 5, 1.9), pose('caisse', 13, 7.4, 0.5), pose('tonneau', 14, 7.2, 0.9, 0.9)], texte: 'Des gens de Tristelande ont apporté du poisson fumé. Perrine le regarde de travers.' },
+      // plantées dans le rempart, assez grandes pour dépasser : on les voit en rentrant du sud, et depuis le feu
+      { id: 'trois_feux', si: 'c9', props: [0.5, 0.75, 1].map((t) => pose('lanterne', Math.sin(t) * 19.4, Math.cos(t) * 19.4, t, 1.9)), texte: 'Trois lanternes brûlent sur le rempart : une par Veilleuse.' },
       // de petites choses, une par quête
       { id: 'borne', si: 'f6', props: [pose('pierre_levee', -1.4, 7.4, 0.5, 0.36)], texte: 'Tancrède a gravé une quatrième borne, à côté de lui.' },
-      { id: 'chandelles', si: 'f7', props: [pose('chandelles', -3.2, 2.2, 0.3), pose('chandelles', 6.2, 1.4, 1)], texte: 'Des chandelles brûlent autour du feu.' },
-      { id: 'saucisses', si: 'f10', props: [pose('chapelet', 9.6, -5.8, O + 0.3)], texte: 'Les saucisses de Perrine sèchent au vent. Sous surveillance.' },
+      { id: 'chandelles', si: 'f7', props: [pose('chandelles', -7.2, 5.8, 0.3), pose('chandelles', 4.4, 1.5, 1)], texte: 'Des chandelles brûlent autour du feu.' },
+      { id: 'saucisses', si: 'f10', props: [pose('chapelet', 7, 5.3, S - 0.3)], texte: 'Les saucisses de Perrine sèchent au vent. Sous surveillance.' },
       { id: 'gamelle', si: 'f16', props: [pose('gamelle', -1.7, 5.4, 0)], texte: 'Tancrède a posé une gamelle à ses pieds. Au cas où.' },
       { id: 'louve', si: 'f12', props: [pose('pierre_levee', -11.6, 1.8, 1.4, 0.4)], texte: 'Brune a fait dresser une petite pierre. Elle ne dit pas pour qui.' },
     ],
@@ -465,6 +478,9 @@ export const ZONES = {
       { id: 'isaure', x: 5.4, z: -49.4, yaw: O - 0.5 },
       { id: 'firmin', x: -12.8, z: -52.4, yaw: E },
       { id: 'hermance', x: -5.4, z: -60, yaw: S + 0.25 },
+      // derrière leurs volets jusqu'à ce que la Veilleuse brûle ; assis, chacun sur son billot (voir l'évolution « voisins »)
+      { id: 'basile', x: -5.2, z: -55.8, yaw: -0.83, des: 'm9' },
+      { id: 'nanon', x: -8.1, z: -56.6, yaw: 0.25, des: 'm9' },
     ],
     meutes: [
       { x: 19, z: -60, r: 5, n: 2, espece: 'grenouille', niveaux: [5, 5] },
@@ -607,11 +623,16 @@ export const ZONES = {
       pose('arche', 77.8, 15.4, E), pose('lanterne', 73.4, 10.6), pose('panneau', 72.6, 17.4, O + 0.4), pose('charrette', 68, 4.4, 0.5),
       pose('barque', -26, -18.6, 0.6), pose('barque', 24.6, 24, 2.2), pose('tronc_mort', 12.4, -6, 0.4), pose('tronc_mort', -47, -16, 0.8),
     ],
+    // Les Pilotis s'éveillent peu à peu : le bac, des bougies, deux volets ; puis deux voisins près du feu.
     evolutions: [
+      { id: 'bac', si: 'm2', props: [pose('barque', 11, -59.6, 0.5, 1.3), pose('lanterne', 9.2, -58.2)], texte: 'Le bac d’Isaure est de nouveau amarré. Les nœuds tiennent.' },
+      { id: 'bougies', si: 'm5', props: [pose('chandelles', -7.7, -61.2, 0.6), pose('chandelles', -8.3, -59.7, 1.8)], texte: 'Des bougies brûlent, tournées vers le cimetière. Personne ne dit qui les a mises.' },
+      { id: 'volets', si: 'm8', props: [pose('lanterne', 1.4, -57.2), pose('lanterne', -11.6, -59.6)], texte: 'Deux huttes ont rouvert leurs volets. Quelqu’un tousse. Quelqu’un râle.' },
+      { id: 'voisins', si: 'm9', props: [pose('billot', -5.2, -55.8, -0.83), pose('billot', -8.1, -56.6, 0.25)], texte: 'Basile et Nanon sont sortis s’asseoir près du feu. Lui râle, elle tousse.' },
       { id: 'remede', si: 'm4', props: [pose('marmite', -7.4, -53.8, 0.6)], texte: 'Firmin fait bouillir son remède sur le feu. Personne ne demande ce que c’est.' },
       { id: 'bouteilles', si: 'm7', props: [pose('bouteilles', -11.2, -57.6, E - 0.4)], texte: 'Une étagère de bouteilles luit près de Firmin.' },
       { id: 'cloche_bac', si: 'm10', props: [pose('cloche', 3.4, -47, O + 0.3)], texte: 'La cloche du bac a retrouvé sa place, à côté d’Isaure.' },
-      { id: 'pilotis_allumes', si: 'm9', props: [pose('lanterne', -11.6, -59.6), pose('lanterne', 1.4, -57.2), pose('lanterne', 0.6, -42.6), pose('banniere', -0.4, -62.4, S), pose('chandelles', -3.6, -58.2, 0.4)], texte: 'Une à une, les lanternes des Pilotis se rallument.' },
+      { id: 'pilotis_allumes', si: 'm9', props: [pose('lanterne', -4, -58.4), pose('lanterne', 1.2, -42.6), pose('lanterne', -16.6, -52.6), pose('lanterne', 2.2, -63.4), pose('banniere', -3.4, -63.6, S)], texte: 'Une à une, les lanternes des Pilotis se rallument.' },
     ],
     arbresPoses: [
       { x: -45.6, z: -3.4, type: 'saule', s: 1.9 },          // l'Arbre aux rubans
@@ -645,14 +666,14 @@ export const ZONES = {
       { x: -41, z: -19, r: 5.5, n: 2, espece: 'loup_blanc', niveaux: [10, 10] },
       { x: -28, z: -3, r: 5, n: 1, espece: 'cerf_givre', niveaux: [10, 11] },
       { x: -33, z: 34, r: 5, n: 2, espece: 'loup_blanc', niveaux: [10, 11] },
-      { x: -20, z: -29, r: 5.5, n: 2, espece: 'cerf_givre', niveaux: [11, 11] },
+      { x: -19, z: -26.5, r: 5.5, n: 2, espece: 'cerf_givre', niveaux: [11, 11] },
       { x: -4, z: 37, r: 5.5, n: 1, espece: 'cerf_givre', niveaux: [11, 12] },
       { x: -8, z: 13, r: 5.5, n: 2, espece: 'loup_blanc', niveaux: [11, 12] },
       // les yétis vivent seuls, chacun son coin de lac : deux à la fois, c'est trop
       { x: -29, z: 62, r: 5, n: 1, espece: 'yeti', niveaux: [11, 12] },
       { x: -8, z: 70, r: 5, n: 1, espece: 'yeti', niveaux: [12, 12] },
       { x: 12, z: 70, r: 5, n: 1, espece: 'yeti', niveaux: [12, 13] },
-      { x: -18, z: -52, r: 5.5, n: 2, espece: 'squelette_guerrier', niveaux: [12, 13] },
+      { x: -16.4, z: -53.4, r: 5.5, n: 2, espece: 'squelette_guerrier', niveaux: [12, 13] },
       { x: 16, z: 3, r: 5, n: 1, espece: 'garde_dechu', niveaux: [12, 13], groupe: 'route' },
       { x: 21, z: -1, r: 4, n: 1, espece: 'tireur_dechu', niveaux: [12, 13], groupe: 'route' },
       { x: 8, z: -58, r: 5, n: 1, espece: 'garde_dechu', niveaux: [12, 13], groupe: 'veille' },
@@ -661,7 +682,7 @@ export const ZONES = {
       { x: 26.5, z: 53, r: 5.5, n: 2, espece: 'squelette_guerrier', niveaux: [13, 14] },
       { x: -34, z: -69, r: 6, n: 1, espece: 'yeti', niveaux: [13, 13], rang: 'elite', nom: 'Vieux-Blanc' },
       { x: 55, z: 43, r: 8, n: 1, espece: 'vouivre', niveaux: [14, 14], rang: 'chef' },
-      { x: 49, z: -29, r: 7, n: 1, espece: 'capitaine', niveaux: [15, 15], rang: 'chef', jusqua: 'c8' },
+      { x: 49, z: -29, r: 7, n: 1, espece: 'capitaine', niveaux: [15, 15], rang: 'chef', des: 'c8+', jusqua: 'c8' },      // pas avant que Lise nous envoie l'arrêter : on pouvait le battre par hasard, trop tôt pour l'histoire
       { x: 6, z: -77, r: 4.5, n: 1, espece: 'crane_errant', niveaux: [14, 14], rang: 'elite', nom: 'Le Crieur' },        // tout au fond, derrière le campement du nord
     ],
     largeurSentier: 1.6,
@@ -800,11 +821,12 @@ export const ZONES = {
     ],
     evolutions: [
       { id: 'gamelle_cerise', si: 'c2', props: [pose('gamelle', -53.2, 17, 0, 1.4)], texte: 'Cerise a sa gamelle, au milieu du passage. C’est elle qui a choisi.' },
-      { id: 'insignes', si: 'c3', props: [pose('panneau', -65, 11.6, E)], texte: 'Éloi a cloué les insignes. Tout le monde peut les lire.' },
+      { id: 'insignes', si: 'c3', props: [pose('insignes', -65, 11.6, E)], texte: 'Éloi a cloué les insignes sur une planche. Tout le monde peut les lire.' },
+      { id: 'lanternes_du_col', si: 'c6', props: [pose('lanterne', -61.2, 19.6)], texte: 'Les lanternes du col brûlent. Barnabé les compte tous les soirs.' },
       { id: 'couvertures', si: 'c4', props: [pose('tas_peaux', -59.8, 6.8, 0.5)], texte: 'Des couvertures s’empilent devant la tente d’Éloi.' },
-      { id: 'meules', si: 'c5', props: [pose('tonneau', -54.4, 23.4, 0.4, 0.8), pose('caisse', -54, 22.4, 0.7)], texte: 'Les meules de tomme sont rentrées. Barnabé les compte à voix haute.' },
+      { id: 'meules', si: 'c5', props: [pose('tonneau', -59.4, 21.9, 0.4, 0.8), pose('caisse', -58.3, 22.3, 0.7)], texte: 'Les meules de tomme sont rentrées. Barnabé les compte à voix haute.' },
       { id: 'botte', si: 'c12', props: [pose('lanterne', -62.8, 17.2)], texte: 'Barnabé a accroché une lanterne, pour ceux qui cherchent le chemin.' },
-      { id: 'fete', si: 'c9', props: [pose('banniere', -53.4, 9.6, O), pose('banniere', -60.6, 11.8, E), pose('chandelles', -53.6, 19.4, 0.4), pose('lanterne', -52.6, 1.8)], texte: 'La montagne est dorée. Le relais a sorti ses bannières.' },
+      { id: 'fete', si: 'c9', props: [pose('banniere', -53.4, 9.6, O), pose('banniere', -60.6, 11.8, E), pose('chandelles', -52.8, 19.4, 0.4), pose('lanterne', -52.6, 1.8)], texte: 'La montagne est dorée. Le relais a sorti ses bannières.' },
     ],
     arbresPoses: [
       { x: -47.6, z: 24, type: 'sapin', s: 1.5 }, { x: -66, z: 20.8, type: 'sapin', s: 1.4 }, { x: 0.8, z: 5.6, type: 'sapin', s: 1.4 }, { x: 58, z: 12.4, type: 'mort', s: 1.2 },

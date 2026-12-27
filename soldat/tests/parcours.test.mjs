@@ -247,8 +247,8 @@ describe('dans le désordre', () => {
     assert.ok(chasses.length >= 10);
     for (const [id, b, i] of chasses) {
       const s = veille(id);
-      // en forêt, la Blême cache la bête jusqu'à ce qu'on nous l'ait demandée : il faut avoir pris la quête, puis y avoir renoncé
-      if (!enVie(s, b)) { assert.equal(QUETES[id].zone, 'foret'); R.prendQuete(s, id); attend(s, PAS); assert.ok(enVie(s, b), id); R.abandonneQuete(s, id); attend(s, PAS); }
+      // en forêt, la Blême cache la bête jusqu'à ce qu'on nous l'ait demandée : il faut avoir pris la quête, puis y avoir renoncé. Aux cols, le capitaine n'est là que pour c8
+      if (!enVie(s, b)) { assert.ok(QUETES[id].zone === 'foret' || id === 'c8', id); R.prendQuete(s, id); attend(s, PAS); assert.ok(enVie(s, b), id); R.abandonneQuete(s, id); attend(s, PAS); }
       const w = enVie(s, b);
       if (!w) { jamais.push(id); continue; }
       va(s, { x: w.homeX, z: w.homeZ }, 4);
@@ -263,7 +263,7 @@ describe('dans le désordre', () => {
       if (!R.butsDe(s, id)[i].ferme) { abat(s, enVie(s, b)); assert.equal(s.quetes.encours[id].compte[i], 1, id); }
       accomplit(s, id);
     }
-    assert.deepEqual(jamais, ['g1'], 'le cerf de Colin n’est là que pendant sa quête');
+    assert.deepEqual(jamais, ['g1', 'c8'], 'le cerf de Colin et le capitaine ne sont là que pendant leur quête');
   });
 
   test('tuer le chef pendant que la quête attend autre chose d’abord', () => {
@@ -652,12 +652,14 @@ describe('avoir de quoi manger', () => {
 });
 
 describe('la fin de l’histoire', () => {
-  test('Aubin Vaur arrêté ne se bat plus dans la cour, même en rouvrant le jeu ; avant, il revient comme les autres', () => {
+  test('Aubin Vaur n’est dans la cour que quand Lise nous envoie l’arrêter ; arrêté, il ne s’y bat plus, même en rouvrant le jeu', () => {
     let s = veille('c8');
     const la = () => s.mobs.filter((w) => w.espece === 'capitaine' && w.mode !== 'dead').length;
-    abat(s, enVie(s, { espece: 'capitaine' }));
+    assert.equal(la(), 0, 'on ne peut pas le battre par hasard, avant que l’histoire y arrive');
     R.prendQuete(s, 'c8'); attend(s, 1);
-    assert.equal(la(), 1, 'tué avant qu’on nous le demande : il revient');
+    assert.equal(la(), 1, 'il est là dès qu’on nous le demande');
+    s = rouvre(s); attend(s, 0.5);
+    assert.equal(la(), 1, 'et quand on rouvre le jeu');
     accomplit(s, 'c8');
     assert.ok(s.mobs.some((w) => w.espece === 'capitaine' && w.mode === 'dead'), 'il tombe sous nos yeux, il ne s’efface pas');
     s = rouvre(s); attend(s, 0.5);
@@ -667,9 +669,10 @@ describe('la fin de l’histoire', () => {
     s = rouvre(s); attend(s, 0.5);
     range(s, 'marais'); range(s, 'cols'); attend(s, 0.5);
     assert.equal(la(), 0);
-    // sauf si l'on a changé d'avis
+    // on a changé d'avis, puis on la reprend : il est de nouveau là
     s = veille('c8'); R.prendQuete(s, 'c8'); accomplit(s, 'c8'); R.abandonneQuete(s, 'c8'); s = rouvre(s); attend(s, 0.5);
-    assert.equal(la(), 1);
+    assert.equal(la(), 0);
+    va(s, ZONES.cols.pnj.findLast((p) => p.id === 'lise'), 2); R.prendQuete(s, 'c8'); attend(s, 0.5); assert.equal(la(), 1);
   });
 });
 

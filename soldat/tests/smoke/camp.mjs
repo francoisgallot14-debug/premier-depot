@@ -7,7 +7,7 @@ import { GRADES, ZONES } from '../../src/core/index.js';
 /** Ce que la page a le droit de coûter : au départ, puis au pire, camp entier (docs/CAMP.md). */
 const APPELS = 120, TRIANGLES_DEPART = 220000, TRIANGLES = 255000;
 /** Ce qui est à l'écran en jeu et ne doit jamais se marcher dessus (les grandes annonces, elles, passent par-dessus tout un instant, sans prendre le doigt). */
-const PIECES = '.cadre.soldat, .boussole, .btn-menu, .btn-sac, .btn-carte, .suivi-quete.la, .attaque, .action.la, .manger.la, .sort[data-sort], .manche, .aide.visible, .annonce.la:not(.grande)';
+const PIECES = '.cadre.soldat, .boussole, .btn-menu, .btn-sac, .btn-carte, .suivi-quete.la, .attaque, .action.la, .manger.la, .sort[data-sort], .manche, .aide.visible, .echange, .annonce.la:not(.grande)';
 
 export default async function camp(o) {
   const { appuie, voit, texte, ev, attends, avance, jusque, jusquEcran, capture, dit, devant, converse, debout } = o;
@@ -63,8 +63,20 @@ export default async function camp(o) {
   const feu = () => ev(() => { const f = __jeu.monde.decor.feux.filter((l) => l.genre === 'feu').sort((a, b) => Math.hypot(a.x + 5, a.z - 4.6) - Math.hypot(b.x + 5, b.z - 4.6))[0]; return f.force; });
   const braises = () => ev(() => { const m = __jeu.stage.scene.getObjectByName('braises'); return m.visible ? m.geometry.instanceCount : 0; });
   const bati = () => ev(() => __jeu.state.map.evolutions.slice());
-  /** Ce que le décor montre de ce que l'histoire a bâti. */
-  const montre = (type) => ev((type) => __jeu.state.map.constructions.filter((c) => c.type === type).length, type);
+  /** Ce que l'image montre de ce que l'histoire a bâti ; et ce qu'en savent les règles, qui n'attendent pas (jeu/regie.js). */
+  const montre = (type) => ev((type) => __jeu.monde.regie.carte.constructions.filter((c) => c.type === type).length, type);
+  const regles = (type) => ev((type) => __jeu.state.map.constructions.filter((c) => c.type === type).length, type);
+  /** Le camp rattrape son retard : on va voir ce qui attend, et tout se bâtit. */
+  const toutBati = async () => {
+    for (let i = 0; i < 60; i++) {
+      const [l, occupe] = await ev(() => [__jeu.monde.regie.restes.filter(Array.isArray), __jeu.monde.decor.occupe]);      // la Blême, elle, attend qu'on aille vers elle
+      if (!occupe) { if (!l.length) return; const [, x, z] = l[0][0].split(' ').map(Number); await regarde(x, z, 6); }
+      await vit(0.8);
+    }
+    assert.fail(`on est allé voir partout, et le camp attend encore : ${JSON.stringify(await ev(() => __jeu.monde.regie.restes))}`);
+  };
+  /** Se tient devant la Blême, et la regarde : elle ne recule que sous nos yeux. */
+  const versLaBleme = async () => { await ev(() => { const s = __jeu.state, h = s.hero, b = __jeu.monde.regie.carte.brume; let m = null; for (let a = 0; a < 6.28; a += 0.1) for (let r = 4; r < 60; r += 1) { const x = Math.sin(a) * r, z = Math.cos(a) * r; if (b.dist(x, z) > -9) { if (s.map.brume.dist(x, z) < -9 && (!m || r < m.r)) m = { r, x, z, a }; break; } } Object.assign(h, { x: m.x, z: m.z, yaw: m.a, vx: 0, vz: 0 }); __jeu.cam.snap(s); }); };
   const ouverts = () => ev(() => __jeu.state.camp.ouverts.slice()), grade = () => ev(() => __jeu.state.camp.grade);
   assert.deepEqual(await ev(() => { const s = __jeu.state; return [s.mobs.length, s.pnj.map((p) => p.id).sort(), !!s.map.brume, s.map.constructions.length]; }), [0, ['brune', 'tancrede'], true, 0], 'le tout début');
   assert.deepEqual([await ouverts(), await feu(), await grade()], [['clairiere'], 0, 0]);
@@ -98,7 +110,7 @@ export default async function camp(o) {
   assert.ok(await o.compte('quete_prete') > 0, 'quatre bûches');
   assert.deepEqual([await ev(() => __jeu.state.mobs.length), await o.compte('hit')], [0, 0], 'toujours rien à combattre');
   await suis('Parler'); await appuie('.action', 'Parler'); await attends(500); await avance(0.4); await converse('Plus tard', 'Au revoir');
-  await avance(2); assert.equal(await feu(), 1, 'le feu a pris'); assert.deepEqual(await bati(), ['feu', 'banniere']);
+  await vit(5); assert.equal(await feu(), 1, 'le feu a pris, même si l’on n’avait pas les yeux dessus'); assert.deepEqual(await bati(), ['feu', 'banniere']);
   const [rx, ry] = await o.milieu('.manche.droite'); await o.pose(2, rx, ry); await o.glisse(2, rx + 55, ry); await avance(1.2); await o.leve(2);
   // la Blême arrête, et dit pourquoi
   await o.videVus(); await devant({ x: 0, z: -21, yaw: Math.PI }, 0.1);
@@ -146,13 +158,13 @@ export default async function camp(o) {
 
   // ───── les peaux ─────
   await prends('brune', 'Des loups, forcément');
-  await avance(1.2); await attends(200); await capture('bleme-recule');
-  assert.deepEqual(await ouverts(), ['clairiere', 'sous_bois']);
+  assert.deepEqual(await ouverts(), ['clairiere', 'sous_bois'], 'les règles, elles, n’attendent pas');
+  await versLaBleme(); await avance(1.2); await attends(200); await capture('bleme-recule');
   assert.equal(await ev(() => __jeu.state.mobs.filter((m) => m.espece === 'loup').length), 3);
   await annonce('sous-bois');
   await enEst('f2', [3]); await rends('brune');
-  assert.ok((await bati()).includes('peaux'), 'les peaux sont là'); assert.equal(await montre('tas_peaux'), 1);
-  await regarde(-4.6, -5.8, 5.2); await vit(1.6); await annonce('Brune'); await photo('peaux');
+  assert.ok((await bati()).includes('peaux'), 'les peaux sont là'); assert.equal(await regles('tas_peaux'), 1);
+  await regarde(-4.6, -5.8, 5.2); await vit(1.6); assert.equal(await montre('tas_peaux'), 1); await annonce('Brune'); await photo('peaux');
   dit('le sous-bois s’ouvre, les peaux à côté de Brune : ok');
 
   // ───── la palissade, puis le premier grade ─────
@@ -162,6 +174,7 @@ export default async function camp(o) {
   /** Va à ce chantier, le dos au camp ou presque, et fait ce que dit le bouton. */
   const batis = async (id, mot) => { const p = lieu(id); await devant({ ...p, yaw: Math.atan2(-p.x, -p.z) }, 1.7); await attends(300); await appuie('.action', mot); await avance(0.4); };
   await batis('pieu_5', 'Planter'); await vit(2);
+  assert.equal(await regles('palissade'), 20); assert.ok(await montre('palissade') >= 2, 'le pan qu’on vient de planter est debout'); await toutBati();
   assert.equal(await montre('palissade'), 20, 'la palissade est debout'); assert.equal(await montre('piquet'), 0);
   await parle('brune'); await recoit(1, 'brevet-garde');
   await avance(1); assert.ok((await bati()).includes('tableau'), 'le tableau est à nous');
@@ -194,8 +207,9 @@ export default async function camp(o) {
   // ───── la tour, puis Bras droit : pierre et bleu ─────
   const col = await qui('colin'); assert.ok(col, 'Colin est au camp');
   await prends('colin', 'Voir plus loin');
-  await enEst('g4', [4, 1, 0]); await batis('chantier_tour', 'Bâtir'); await converse('Fermer'); await vit(2.5);
-  assert.equal(await montre('tour_guet'), 1);
+  await enEst('g4', [4, 1, 0]); await batis('chantier_tour', 'Bâtir'); await converse('Fermer');
+  for (let t = 0; t < 5 && !(await montre('tour_guet')); t += 0.5) await vit(0.5);      // un chantier commencé finit d'abord
+  assert.equal(await montre('tour_guet'), 1, `la tour monte sous nos yeux : ${JSON.stringify(await ev(() => [__jeu.ui.screen, __jeu.monde.decor.occupe, __jeu.monde.regie.restes]))}`); await vit(2);
   await calme(); await vueDuCamp(1.6, -15.8); await photo('tour');
   await parle('brune'); await recoit(4, 'brevet-bras-droit');
   await calme(); await ouvre('journal'); await appuie('.journal .bascule button', 'Le Guet'); await attends(500);
@@ -212,20 +226,22 @@ export default async function camp(o) {
   await passe('f5'); await avance(3); await prends('brune', 'On déborde');
   await enEst('g5', [4, 4], ['mur_1', 'mur_2', 'mur_3', 'mur_4']); await vit(5);
   await batis('mur_5', 'Bâtir'); await converse('Fermer'); await vit(2.5);
-  assert.deepEqual([await montre('rempart_pierre'), await montre('rempart')], [28, 0], 'en pierre, comme on l’a choisi'); assert.equal(await montre('palissade'), 0);
+  await toutBati();
+  assert.deepEqual([await montre('rempart_pierre'), await montre('rempart')], [29, 0], 'en pierre, comme on l’a choisi'); assert.equal(await montre('palissade'), 0);
   await rends('brune'); await vit(3);
   assert.equal(await ev(() => __jeu.state.map.refuge.r), 18.6);
   await calme(); await vueDuCamp(17, 2); await photo('remparts');
   dit('les remparts de pierre, le camp doublé : ok');
 
   // ───── la Blême levée, Émissaire ─────
-  await o.videVus(); await passe('f8', 'f9'); await vit(1.5); await attends(200); await capture('bleme-levee');
+  await o.videVus(); await passe('f8', 'f9'); await jusque((s, vus) => vus.some((e) => e.type === 'brume_levee'), 12, 'la Blême se lève'); await vit(1.5); await attends(200); await capture('bleme-levee');
   assert.equal(await o.compte('brume_levee'), 1); assert.equal(await ev(() => __jeu.state.map.brume), null);
   await vit(2); await parle('brune'); await recoit(5, 'brevet-emissaire');
   await calme();
   await ouvre('carte'); await attends(400);
   assert.doesNotMatch(await texte('.carte-compte'), /Blême/); await net('carte levée'); await capture('carte-levee'); await ferme();
-  // le camp entier, de partout : le pire de ce que le téléphone aura à dessiner
+  // le camp entier, de partout : le pire de ce que le téléphone aura à dessiner. Ce qui attendait d'être vu se bâtit d'abord
+  await toutBati();
   let pire = [0, 0];
   for (const [x, z] of [[0, 2], [0, 17], [14, -9]]) for (let k = 0; k < 8; k++) {
     const [a, t] = await ev(([x, z, k]) => { const s = __jeu.state, h = s.hero; Object.assign(h, { x, z, yaw: k * Math.PI / 4, vx: 0, vz: 0 }); __jeu.cam.snap(s); for (let i = 0; i < 6; i++) __jeu.step(1 / 60, i === 5); const r = __jeu.stage.renderer.info.render; return [r.calls, r.triangles]; }, [x, z, k]);
@@ -246,7 +262,7 @@ export default async function camp(o) {
   await appuie('.pe-titre .p-gros', 'Jouer'); await jusquEcran('jeu'); await avance(1.5);
   assert.equal(await braises(), 0, 'le téléphone s’en souvient');
   assert.deepEqual(await ev(() => ({ ...__jeu.state.camp, ouverts: __jeu.state.camp.ouverts.length })), garde, 'le camp revient tel quel');
-  assert.equal(await montre('rempart_pierre'), 28);
+  assert.equal(await montre('rempart_pierre'), 29); assert.equal(await ev(() => __jeu.monde.regie.attend), false, 'on ouvre la partie : tout est déjà là');
   await photo('rouvert');
   dit(`braises éteintes, partie rouverte : ok · ${releves.map(([n, a, t]) => `${n} ${a}/${Math.round(t / 1000)}k`).join(', ')}`);
 

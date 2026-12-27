@@ -7,9 +7,9 @@ import * as R from '../src/core/index.js';
 import { hurtMob } from '../src/core/mobs.js';
 import { hurtHero } from '../src/core/heros.js';
 import { creeBrume, distFormes } from '../src/core/brume.js';
-import { majCamp, ouRevenir, promeut, relaisUtile, renomDe, sousLanterne } from '../src/core/camp.js';
+import { majCamp, ouRevenir, promeut, refusBrume, relaisUtile, renomDe, sousLanterne } from '../src/core/camp.js';
 import { degage } from '../src/core/map.js';
-import { navDe } from './histoire.mjs';
+import { creeJoueur, navDe, partieA } from './histoire.mjs';
 
 const { ZONES, QUETES, ORDRE_QUETES, GRADES, CAMP, RECRUES, vrai } = R;
 const PAS = 1 / 60, Z = ZONES.foret, T = Z.territoires, RAYON = R.SOLDAT.rayon;
@@ -124,6 +124,9 @@ describe('« Est-ce que c’est vrai, maintenant ? »', () => {
     oui(undefined, null, [], 'f1', 'f1+', 'g1+', 'g1:0', 'g1@pieu_4', 'grade:0', 'grade:2', 'veilleuse:foret', 'poste:odon', 'mur:pierre');
     non('g1', 'f2', 'f2+', 'g1:1', 'g1:2', 'g1:3', 'g1@pieu_1', 'grade:3', 'veilleuse:marais', 'poste:ysolde', 'mur:chene', { un: [] });
   });
+  test('« contrat » : un contrat est en cours, ou l’on en a déjà rendu un', () => {
+    assert.deepEqual([{ quetes: { faites: ['f1'], encours: { f2: { compte: [0] } } } }, { quetes: { faites: [], encours: { kf1: { compte: [0] } } } }, { camp: { contrats: 1 } }, {}].map((o) => vrai(o, 'contrat')), [false, true, true, false]);
+  });
   test('une quête rendue garde vrais ses buts et ses lieux', () => oui('f1:0', 'f1@nimporte'));
   test('le contraire, tout à la fois, au moins un, et l’un dans l’autre', () => {
     oui('!f2', '!g1:1', '!grade:3', ['f1', 'g1+'], { un: ['f2', 'f1'] }, ['f1', { un: ['f2', ['g1:0', '!f3']] }]);
@@ -136,7 +139,7 @@ describe('« Est-ce que c’est vrai, maintenant ? »', () => {
       if (c == null) return;
       if (Array.isArray(c)) return c.forEach((x) => bon(x, ou));
       if (typeof c === 'object') return c.un.forEach((x) => bon(x, ou));
-      const t = c.replace(/^!/, ''), m = /^(?:grade:[1-5]|veilleuse:(foret|marais|cols)|poste:(\w+)|mur:(chene|pierre)|(\w+?)(?:\+|:(\d+)|@(\w+))?)$/.exec(t);
+      const t = c.replace(/^!/, ''), m = /^(?:contrat|grade:[1-5]|veilleuse:(foret|marais|cols)|poste:(\w+)|mur:(chene|pierre)|(\w+?)(?:\+|:(\d+)|@(\w+))?)$/.exec(t);
       assert.ok(m, `${ou} : « ${c} »`);
       if (m[2]) assert.ok(RECRUES.includes(m[2]), `${ou} : ${c}`);
       if (m[4]) assert.ok(QUETES[m[4]], `${ou} : ${c}`);
@@ -144,7 +147,7 @@ describe('« Est-ce que c’est vrai, maintenant ? »', () => {
       if (m[6]) assert.ok(lieux.has(m[6]) && QUETES[m[4]].buts.some((b) => (b.lieux || [b.lieu]).includes(m[6])), `${ou} : ${c}`);
     };
     for (const z of Object.values(ZONES)) {
-      for (const l of ['evolutions', 'territoires', 'pnj', 'meutes', 'points', 'coffres', 'caches', 'passages', 'objets']) for (const o of z[l] || []) for (const k of ['si', 'des', 'jusqua']) bon(o[k], `${z.id}.${l} ${o.id || o.espece || o.objet}`);
+      for (const l of ['evolutions', 'territoires', 'pnj', 'meutes', 'points', 'coffres', 'caches', 'passages', 'objets']) for (const o of z[l] || []) for (const k of ['si', 'des', 'jusqua', 'revient']) bon(o[k], `${z.id}.${l} ${o.id || o.espece || o.objet}`);
       bon(z.tableau.si, z.id); bon(z.toutOuvert, z.id);
     }
     for (const g of GRADES) bon(g.si, g.nom);
@@ -202,6 +205,39 @@ describe('La Blême', () => {
     const l = passe(s, 6, { avance: 1 }).filter((e) => e.type === 'brume');
     assert.equal(l.length, 1);
     assert.equal(l[0].texte, T.find((t) => t.id === 'sous_bois').refus);
+  });
+  test('de chaque côté de la clairière, elle dit la phrase du coin vers lequel on pousse, même en marchant de biais', () => {
+    const s = partie(['f1']), h = s.hero;
+    for (const [id, x, z] of [['sous_bois', 11, 32], ['ouest', -23, 10], ['coupes', 25, 5], ['butte', -14, -23], ['reserve', 18, -26]]) {
+      const l = Math.hypot(x, z), t = T.find((o) => o.id === id);
+      pose(s, x / l * 23, z / l * 23); h.yaw = Math.atan2(x, z);
+      assert.equal(refusBrume(s), t.refus, `${id}, en regardant`);
+      h.yaw += Math.PI; h.vx = x / l * 3; h.vz = z / l * 3;
+      assert.equal(refusBrume(s), t.refus, `${id}, à reculons`);
+    }
+    // là où il n'y aura jamais de sentier : une phrase qui ne promet rien
+    s.camp.ouverts = T.map((t) => t.id); assert.ok(!T.some((t) => t.refus === refusBrume(s)));
+  });
+  test('dans quelque ordre que la forêt s’ouvre, aucun îlot de Blême ne reste au milieu', () => {
+    const facons = [], n = 111, vus = [];
+    (function suite(k, l) { if (k === T.length) return facons.push(l); suite(k + 1, l); if (l.includes(T[k].par)) suite(k + 1, [...l, T[k].id]); })(1, ['clairiere']);
+    assert.ok(facons.length > 300);
+    for (const l of facons) {
+      if (l.includes('six_doigts') && !l.includes('coupes')) continue;            // f5 vient après f4, qui ouvre les Coupes
+      const { grille } = creeBrume(T.filter((t) => l.includes(t.id)).flatMap((t) => t.formes)), vu = new Uint8Array(n * n), noye = (q) => grille[q] > -RAYON;
+      for (let q = 0; q < n * n; q++) {
+        if (vu[q] || !noye(q)) continue;
+        let bord = false;                                                          // elle touche le bout de la forêt : ce n'est pas un îlot
+        const pile = [q]; vu[q] = 1;
+        while (pile.length) {
+          const p = pile.pop(), i = p % n, j = (p / n) | 0;
+          if (Math.hypot(i * 2 - 110, j * 2 - 110) > Z.rayon - 1) { bord = true; continue; }
+          for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const v = p + a * n + b; if (!vu[v] && noye(v)) { vu[v] = 1; pile.push(v); } }
+        }
+        if (!bord) vus.push(`${l} : ${(q % n) * 2 - 110}, ${((q / n) | 0) * 2 - 110}`);
+      }
+    }
+    assert.deepEqual(vus.slice(0, 5), []);
   });
   test('quand un coin s’ouvre, une seule annonce, et on y va à pied depuis le camp', () => {
     for (const id of ['f2', 'g1', 'f4', 'g2', 'g3', 'f5', 'f8']) {
@@ -337,7 +373,7 @@ describe('La carte de la partie', () => {
     ...PIEUX.flatMap((p, k) => [[`g1 : ${k + 1} côtés`, avant('g1'), pieux(PIEUX.slice(0, k + 1))], [`g1 : ${p} seul`, avant('g1'), pieux([p])]]),
     ...MURS.flatMap((p, k) => [[`g5 : ${k + 1} côtés`, G4, murs(MURS.slice(0, k + 1))], [`g5 : ${p} seul`, G4, murs([p])], [`g5 : tous sauf ${p}`, G4, murs(MURS.filter((x) => x !== p))]]),
     ['la cage de Mahaut ouverte', avant('g2'), { g2: { compte: [1, 1, 0] } }], ['la forge', avant('g3'), {}], ['la tour', avant('g4'), { g4: { compte: [4, 1, 1], vus: ['chantier_tour'] } }],
-    ['tout', ORDRE_QUETES.filter((id) => QUETES[id].zone === 'foret'), {}],
+    ['tout', ORDRE_QUETES.filter((id) => QUETES[id].zone === 'foret'), {}], ['après m9', avant('c1'), {}], ['après toute l’histoire', HISTOIRE, {}], ['vraiment tout', ORDRE_QUETES, {}],
   ];
   test(`à chacune des ${ETAPES.length} étapes, gens, points, objets, coffres et bêtes sont à portée de pied, et aucune poche ne se ferme`, () => {
     for (const [nom, faites, encours] of ETAPES) {
@@ -375,6 +411,37 @@ describe('La carte de la partie', () => {
       for (const p of gens) assert.ok(pres(p.x, p.z, 1.6), `${nom} : ${p.id} hors d'atteinte`);
       assert.deepEqual(poches(18), [], `${nom} : quelqu'un bouche un passage`);
     }
+  });
+  test('se tenir devant quelqu’un, c’est lui parler : personne d’autre, ni le tableau, n’est plus près', () => {
+    for (const zone in ZONES) for (const [nom, faites, encours] of zone === 'foret' ? ETAPES : [['pendant m1', avant('m1'), {}], ['pendant c1', avant('c1'), {}], ['à la fin', ORDRE_QUETES, {}]]) {
+      const s = partie(faites, encours, { zone, camp: { grade: 5 } });
+      for (const p of s.pnj) for (const d of [1.5, 1.9]) {
+        Object.assign(s.hero, { x: p.x + Math.sin(p.yaw) * d, z: p.z + Math.cos(p.yaw) * d }); s.monde.change = true;
+        const o = R.interactionProche(s);
+        if (o?.id !== 'cage_forge') assert.equal(o?.id, p.id, `${zone}, ${nom} : devant ${p.id}, on parle à ${o?.id}`);      // Mahaut dans sa cage : le cadenas d'abord
+      }
+    }
+  });
+  test('au camp, à chaque étape : rien n’est posé sur un sentier, ni dans un pan de palissade ou de rempart', () => {
+    const pan = (p) => /^(palissade|rempart)/.test(p.type), porte = (p) => p.type.startsWith('porte_') || p.evolution === 'bannieres';
+    const ronds = (p) => { const c = Math.cos(p.rot), n = Math.sin(p.rot); return R.ACCESSOIRES[p.type].ronds.map(([x, z, r]) => ({ x: p.x + (x * c + z * n) * p.s, z: p.z + (z * c - x * n) * p.s, r: r * p.s })); };
+    const vus = new Set();
+    for (const [nom, faites, encours] of ETAPES) {
+      const m = partie(faites, encours, { camp: { grade: 5 } }).map, l = [...m.props, ...m.constructions].filter((p) => Math.hypot(p.x, p.z) < 21), murs = l.filter(pan).flatMap(ronds);
+      for (const p of l) {
+        if (pan(p) || porte(p)) continue;
+        const ou = `${nom} : ${p.type} (${p.evolution || 'au départ'}) en ${p.x}, ${p.z}`, d = m.trailDistance(p.x, p.z), large = R.ACCESSOIRES[p.type].l * p.s + 1;
+        assert.ok(d >= large, `${ou}, à ${d.toFixed(2)} m du sentier (${large.toFixed(2)} au moins)`);
+        if (p.evolution !== 'trois_feux') for (const o of ronds(p)) for (const q of murs) assert.ok(ecart(o, q) > o.r + q.r, `${ou}, dans un pan`);      // les trois feux, eux, sont plantés dans le rempart exprès
+        vus.add(p.evolution);
+      }
+    }
+    for (const id of ['tableau', 'forge', 'cuisine', 'bucheron', 'recrues', 'huile', 'reveil']) assert.ok(vus.has(id), id);
+  });
+  test('ce que Brune nous annonce est sous nos yeux : le tableau et la forge, à quelques pas d’elle', () => {
+    const b = Z.pnj.find((p) => p.id === 'brune'), prop = (id, type) => Z.evolutions.find((e) => e.id === id).props.find((p) => p.type === type);
+    for (const [p, d] of [[prop('forge', 'forge'), 5], [prop('tableau', 'panneau'), 8]]) assert.ok(ecart(b, p) < d, `${p.type} à ${ecart(b, p).toFixed(1)} m`);
+    assert.deepEqual([prop('tableau', 'panneau').x, prop('tableau', 'panneau').z], [Z.tableau.x, Z.tableau.z]);
   });
   test('Mahaut est devant son enclume, et la regarde', () => {
     const s = partie(avant('g3')), p = s.pnj.find((q) => q.id === 'mahaut'), f = s.map.constructions.find((c) => c.type === 'forge');
@@ -422,6 +489,16 @@ describe('La carte de la partie', () => {
       const w = R.poseMob(s, 'loup', ...Object.values(ici(p, g * wx, wz)), { niveau: 2 }); R.collide(m, w, w.rayon); w.mode = 'chase';
       let t = 0; for (; t < 4 && !w.bite; t += PAS) { h.hp = h.maxHp; R.update(s, {}, PAS); }
       assert.ok(w.bite, `un loup reste coincé à la porte en ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+    }
+  });
+  test('un battant ouvert arrête : on ne passe pas au travers, et le long du mur on repart', () => {
+    const s = partie([...G4, 'g5']), h = s.hero, m = s.map; s.mobs = []; s.monde.attend = false;
+    for (const p of m.constructions.filter((q) => q.type === 'porte_rempart')) for (const g of [1, -1]) {
+      const u = (x, z) => ({ x: p.x + x * Math.cos(p.rot) + z * Math.sin(p.rot), z: p.z + z * Math.cos(p.rot) - x * Math.sin(p.rot) }), but = u(g * 2.85, 0.57);
+      const d = u(g * 2.85, 3); pose(s, d.x, d.z); R.collide(m, h, RAYON); h.yaw = Math.atan2(but.x - h.x, but.z - h.z);
+      passe(s, 1.2, { avance: 1 });
+      assert.ok(ecart(h, but) > RAYON + 0.1 && ecart(h, but) < 1.2, `à ${ecart(h, but).toFixed(2)} m du battant`);
+      const q = { x: h.x, z: h.z }; h.yaw += Math.PI; passe(s, 0.8, { avance: 1 }); assert.ok(ecart(h, q) > 2);
     }
   });
   test('ce qui sort de terre sous ses pieds ne l’enferme jamais', () => {
@@ -535,6 +612,14 @@ describe('Les grades', () => {
     for (const [q, id] of [['couleur', 'rose'], ['grade', '5'], ['rempart', 'bleu'], ['__proto__', 'x']]) assert.equal(R.choisitCamp(s, q, id).ok, false);
     assert.equal(s.camp.grade, 4);
   });
+  test('un grade attend, mais on a mis une autre quête devant : le cap la suit ; relâchée, il revient à Brune', () => {
+    const s = partie(avant('f4'), { f6: {} }), { epingles } = s.quetes;
+    assert.equal(R.cap(s).quoi, 'promotion');
+    epingles.push('f6'); s.monde.change = true; passe(s, PAS);
+    assert.deepEqual([R.cap(s).quoi, R.cap(s).id], ['quete', 'f6']);
+    epingles.length = 0; s.monde.change = true; passe(s, PAS);
+    assert.equal(R.cap(s).quoi, 'promotion');
+  });
   test('Brune annonce le grade avant tout le reste, et le cap mène à elle', () => {
     const s = partie(avant('f4'));
     assert.equal(R.cap(s).quoi, 'promotion');
@@ -590,6 +675,56 @@ describe('Le camp au fil de l’histoire', () => {
 
 // ───────────────────────── Les relais ─────────────────────────
 
+describe('Après la forêt', () => {
+  const evolutions = (faites, zone) => partie(faites, {}, { zone, camp: { grade: 5 } }).map.evolutions;
+  test('le camp bouge encore : m9, puis c9', () => {
+    const [f9, m9, c9] = [FORET, avant('c1'), HISTOIRE].map((f) => evolutions(f, 'foret'));
+    assert.deepEqual(m9.filter((id) => !f9.includes(id)), ['poisson']);
+    assert.deepEqual(c9.filter((id) => !m9.includes(id)), ['trois_feux']);
+    // trois lanternes, une par Veilleuse, assez grandes pour dépasser du rempart où elles sont plantées
+    const m = partie(HISTOIRE, {}, { camp: { grade: 5 } }).map, l = m.constructions.filter((p) => p.evolution === 'trois_feux');
+    assert.equal(l.length, 3);
+    for (const p of l) { assert.ok(R.ACCESSOIRES.lanterne.h * p.s > R.ACCESSOIRES.rempart.h + 0.6); assert.ok(m.constructions.some((q) => q.type === 'rempart' && ecart(p, q) < 1.8), 'à côté du rempart'); }
+  });
+  test('Tristelande s’éveille à chaque pas de l’histoire, les cols aussi, et chaque chose arrive avec sa phrase', () => {
+    const quand = { marais: { m2: 'bac', m5: 'bougies', m8: 'volets', m9: 'voisins', m4: 'remede', m7: 'bouteilles', m10: 'cloche_bac' }, cols: { c3: 'insignes', c6: 'lanternes_du_col', c9: 'fete', c2: 'gamelle_cerise', c4: 'couvertures', c5: 'meules', c12: 'botte' } };
+    for (const [zone, l] of Object.entries(quand)) {
+      for (const [q, id] of Object.entries(l)) { const f = ORDRE_QUETES.slice(0, ORDRE_QUETES.indexOf(q)); assert.ok(!evolutions(f, zone).includes(id), `${id} avant ${q}`); assert.ok(evolutions([...f, q], zone).includes(id), `${id} après ${q}`); }
+      const E = ZONES[zone].evolutions;
+      assert.equal(new Set(E.map((e) => e.id)).size, E.length);
+      for (const e of E) { assert.ok(e.texte && e.texte.length < 100, `${e.id} : « ${e.texte} »`); for (const p of e.props) assert.ok(R.ACCESSOIRES[p.type], `${e.id} : ${p.type}`); }
+    }
+  });
+  test('aux Pilotis, deux voisins sortent près du feu quand la Veilleuse brûle, chacun sur son billot', () => {
+    assert.deepEqual(partie(avant('m9'), {}, { zone: 'marais', camp: { grade: 5 } }).pnj.map((p) => p.id), ['isaure', 'firmin', 'hermance']);
+    const s = partie(avant('c1'), {}, { zone: 'marais', camp: { grade: 5 } }), feu = s.map.props.find((p) => p.type === 'feu_camp' && ecart(p, ZONES.marais.refuge) < 13);
+    for (const id of ['basile', 'nanon']) {
+      const p = s.pnj.find((q) => q.id === id), b = s.map.constructions.find((q) => q.type === 'billot' && ecart(p, q) < 0.01);
+      assert.ok(b && Math.abs(R.angleDiff(b.rot, p.repos)) < 0.01, `${id} : pas de siège`);
+      assert.ok(ecart(p, feu) < 3.2 && Math.abs(R.angleDiff(p.repos, Math.atan2(feu.x - p.x, feu.z - p.z))) < 0.5, `${id} ne regarde pas le feu`);
+    }
+  });
+  test('à chaque étape, dans les deux refuges : on rejoint tout le monde, personne n’est dans le passage ni à portée d’une bête, rien n’est sur le sentier, aucune poche', () => {
+    for (const zone of ['marais', 'cols']) for (const faites of [...HISTOIRE.filter((id) => QUETES[id].zone === zone).map(avant), HISTOIRE, ORDRE_QUETES]) {
+      const nom = `${zone}, après ${faites.at(-1)}`, s = partie(faites, {}, { zone, camp: { grade: 5 } }), m = s.map, c = m.refuge, gens = s.pnj.filter((p) => ecart(p, c) < c.r + 2);
+      assert.ok(gens.length >= (zone === 'marais' ? 3 : 2), nom);
+      // la même carte, vue depuis le milieu du refuge ; les gens y comptent comme des poteaux
+      const ici = { radius: 99, brume: null, base: { ouvert: (x, z) => m.base.ouvert(x + c.x, z + c.z) }, forNear(x, z, r, cb) { m.forNear(x + c.x, z + c.z, r, (o) => cb({ x: o.x - c.x, z: o.z - c.z, r: o.r })); for (const p of gens) cb({ x: p.x - c.x, z: p.z - c.z, r: 0.95 - RAYON }); } };
+      const { pres, poches } = aPied(ici, { D: 26 });
+      for (const p of gens) {
+        assert.ok(pres(p.x - c.x, p.z - c.z, 1.6), `${nom} : ${p.id} hors d'atteinte`);
+        m.forNear(p.x, p.z, 2, (o) => assert.ok(ecart(o, p) - o.r > 0.28, `${nom} : ${p.id} est dans ${o.accessoire || 'un arbre'}`));
+        assert.ok(m.estRefuge(p.x, p.z), `${nom} : ${p.id} est hors du refuge`);
+        for (const w of ZONES[zone].meutes) assert.ok(ecart(p, w) > w.r + 9, `${nom} : ${p.id} à portée de ${w.espece}`);
+        for (const q of [...gens, { id: 'tableau', ...ZONES[zone].tableau }]) if (q.id !== p.id) assert.ok(ecart(p, q) > 2, `${nom} : ${p.id} et ${q.id} se marchent dessus`);
+      }
+      for (const id of ['basile', 'nanon']) { const p = gens.find((q) => q.id === id); if (p) assert.ok(m.trailDistance(p.x, p.z) > 1.6, `${id} est au milieu du sentier`); }
+      for (const p of m.constructions) if (R.ACCESSOIRES[p.type].ronds.length) assert.ok(m.trailDistance(p.x, p.z) > 1.2, `${nom} : ${p.evolution} (${p.type}) est sur le sentier`);
+      assert.deepEqual(poches(18), [], `${nom} : poches`);
+    }
+  });
+});
+
 describe('Les relais', () => {
   const vigie = (grade = 3, o = {}) => partie(avant('g4'), {}, { camp: { grade, ...o } }), codes = (s, id) => R.choixRelais(s, id)?.choix.map((c) => c.code) ?? null;
   test('rien avant Vigie ; Vigie plante et reprend ; Chef de ronde poste', () => {
@@ -632,6 +767,47 @@ describe('Les relais', () => {
     const s = vigie();
     va(s, Z.relais[0], 2.5); appuie(s, 'relais', 'relais_sud');
   });
+  test('trois lanternes plantées : devant un quatrième poteau, le bouton est là quand même, et la feuille n’a rien à proposer', () => {
+    const s = vigie(2);
+    va(s, Z.relais[0], 2.5); assert.equal(R.interactionProche(s).action, 'Planter');
+    for (const id of ['relais_nord', 'relais_coupes', 'relais_ouest']) R.agitRelais(s, id, 'planter');
+    passe(s, PAS); assert.equal(R.interactionProche(s).action, 'Regarder');
+    appuie(s, 'relais', 'relais_sud');
+    assert.deepEqual([R.choixRelais(s, 'relais_sud').reste, codes(s, 'relais_sud')], [0, []]);
+  });
+  test('on bute dans un poteau de relais, une fois Vigie ; avant, on ne le voit pas', () => {
+    for (const grade of [1, 2]) {
+      const s = partie(FORET, {}, { camp: { grade } }); s.mobs = []; s.monde.attend = false;
+      for (const r of Z.relais) {
+        const c = { x: r.x + Math.sin(r.yaw) * 2, z: r.z + Math.cos(r.yaw) * 2 };
+        pose(s, c.x, c.z); s.hero.yaw = r.yaw + Math.PI;
+        let d = 9; for (let k = 0; k < 60; k++) { passe(s, PAS, { avance: 1 }); d = Math.min(d, ecart(s.hero, r)); }
+        assert.ok(grade < 2 ? d < 0.45 : d > RAYON + 0.15, `grade ${grade}, ${r.id} : ${d.toFixed(2)} m`);
+      }
+    }
+  });
+  test('poster quelqu’un ne ramène jamais une bête, nulle part ; chaque relais sert à quelque chose ; et la feuille dit vrai', () => {
+    const meutes = (s) => Z.meutes.filter((m) => R.existe(s, 'foret', m));
+    for (const faites of [avant('g4'), avant('g5'), FORET, ORDRE_QUETES.filter((id) => QUETES[id].zone === 'foret')]) {
+      const s = partie(faites, {}, { camp: { grade: 5 } }), l = Z.relais.filter((r) => s.map.ouvert(r.x, r.z)).map((r) => r.id);
+      for (const a of [null, ...l]) for (const b of l) {
+        if (a === b) continue;
+        s.camp.relais = a ? { [a]: 'odon', [b]: 'lanterne' } : { [b]: 'lanterne' };
+        const nom = `${faites.at(-1)}, ${a} puis ${b}`, la = meutes(s), dit = R.choixRelais(s, b).choix.find((c) => c.code === 'poster:ysolde').detail;
+        assert.ok(R.agitRelais(s, b, 'poster:ysolde').ok);
+        const reste = meutes(s);
+        assert.ok(reste.every((m) => la.includes(m)), nom);
+        assert.equal(dit, reste.length < la.length ? 'Les bêtes s’éloignent de ce coin.' : 'Le coin est déjà calme.', nom);
+        if (!a && faites.length > FORET.length) assert.ok(reste.length < la.length, `${b} ne sert à rien`);
+      }
+    }
+    // déjà postée ailleurs, ou à la place de quelqu'un : on dit ce que ça change
+    const s = vigie(); for (const id of ['relais_sud', 'relais_nord']) R.agitRelais(s, id, 'planter');
+    const mot = (id, code) => R.choixRelais(s, id).choix.find((c) => c.code === code).detail;
+    R.agitRelais(s, 'relais_sud', 'poster:odon');
+    assert.equal(mot('relais_nord', 'poster:odon'), 'En ce moment\u00a0: le relais du sous-bois.');
+    assert.equal(mot('relais_sud', 'poster:ysolde'), 'Odon rentre au camp.');
+  });
   test('là où quelqu’un veille, les bêtes s’en vont ; une lanterne seule n’y change rien ; et elles reviennent', () => {
     const faites = ORDRE_QUETES.filter((id) => QUETES[id].zone === 'foret'), s = partie(faites, {}, { camp: { grade: 5 } }), r = Z.relais.find((x) => x.id === 'relais_nord');
     pose(s, 0, 0); passe(s, 0.3);
@@ -656,7 +832,9 @@ describe('Les relais', () => {
   test('on se relève au plus près : au refuge, ou à la lanterne', () => {
     const s = vigie(2), l = Z.relais[0];
     R.agitRelais(s, l.id, 'planter');
-    pose(s, l.x + 6, l.z + 8); assert.deepEqual(ouRevenir(s), { x: l.x, z: l.z });
+    pose(s, l.x + 6, l.z + 8); assert.ok(Math.abs(ecart(ouRevenir(s), l) - 1.3) < 0.01, 'au pied du poteau, pas dedans');
+    for (const r of Z.relais) { s.camp.relais = { [r.id]: 'odon' }; const p = ouRevenir(s, r); assert.ok(s.map.trailDistance(p.x, p.z) < s.map.trailDistance(r.x, r.z) + 0.05, `${r.id} : du côté du sentier`); assert.ok(ecart(p, R.placePnj(s, 'odon')) > 1, `${r.id} : pas sur les pieds d'Odon`); }
+    s.camp.relais = { [l.id]: 'lanterne' };
     pose(s, 5, 5); assert.deepEqual(ouRevenir(s), { x: s.map.refuge.x, z: s.map.refuge.z });
     va(s, { x: l.x + 2, z: l.z + 14 }, 5);
     hurtHero(s, 1e9, null); R.update(s, {}, PAS);
@@ -665,6 +843,15 @@ describe('Les relais', () => {
     R.revive(s);
     assert.ok(s.hero.alive && ecart(s.hero, l) < 4, 'relevé à la lanterne');
     assert.ok(ecart(R.collide(s.map, { x: s.hero.x, z: s.hero.z }, RAYON), s.hero) < 0.05);
+  });
+  test('le jeu fermé sur l’écran de mort, ou en plein danger : on reprend là où l’on se serait relevé', () => {
+    const r = Z.relais.find((o) => o.id === 'relais_mare'), s = partie(FORET, {}, { camp: { grade: 5, relais: { relais_mare: 'lanterne' } } });
+    va(s, { x: 9, z: 58 }, 4); hurtHero(s, 1e9, null); R.update(s, {}, PAS); assert.equal(s.hero.alive, false);
+    let t = R.reprend(R.sauvePartie(s)); assert.ok(t.hero.alive && ecart(t.hero, r) < 2, `en ${t.hero.x}, ${t.hero.z}`);
+    // vivant, mais une bête tout près : la lanterne si elle est plus proche que le camp, sinon le camp
+    const w = Z.meutes.find((m) => m.x === -4 && m.z === 60), u = partie(FORET, {}, { camp: { grade: 5, relais: { relais_mare: 'lanterne' } } });
+    va(u, w, 6); t = R.reprend(R.sauvePartie(u)); assert.ok(ecart(t.hero, r) < 2, `en ${t.hero.x}, ${t.hero.z}`);
+    R.agitRelais(u, 'relais_mare', 'reprendre'); t = R.reprend(R.sauvePartie(u)); assert.ok(Math.hypot(t.hero.x, t.hero.z) < 2);
   });
   test('sous une lanterne, rien n’attaque', () => {
     const s = partie(avant('g4'), {}, { camp: { grade: 2, relais: { relais_sud: 'lanterne' } } }), l = Z.relais[0];
@@ -812,6 +999,44 @@ describe('La sauvegarde du camp', () => {
     assert.ok(!s.map.evolutions.includes('peaux') && s.camp.ouverts.includes('sous_bois'));
     finit(s, 'f2 en cours');
   });
+  test('f2 et f3 en cours à la fois, ou f3 toute seule : chacune mène quelque part, et l’histoire se finit', () => {
+    for (const encours of [['f3', 'f2'], ['f3']]) {
+      const s = vieille(['f1'], encours);
+      for (const q of R.suivi(s)) assert.ok(q.ou.zone === 'foret' && q.ou.nom && q.ou.but === 0, `${encours} : ${q.id} ne mène nulle part`);
+      finit(s, `${encours} en cours`);
+    }
+    const s = vieille(['f1', 'f6'], ['f2', 'f3'], { quetes: { faites: ['f1', 'f6'], encours: { f2: { compte: [1] }, f3: { compte: [4] } } } });
+    const p = R.placePnj(s, 'perrine'), q = R.suivi(s).find((o) => o.id === 'f3');
+    assert.ok(p && q.prete && q.ou.x === p.x && q.ou.z === p.z, 'Perrine attend ses saucisses'); rends(s, 'f3');
+  });
+  test('un contrat pris avant le camp : le tableau est là, il le reprend, n’en propose pas d’autre, et ne s’envole pas', () => {
+    assert.equal(R.placePnj(partie(['f1']), Z.tableau.id), null, 'pas de tableau, pas de repère');
+    for (const n of [0, QUETES.kf1.buts[0].n]) {
+      const s = vieille(['f1'], [], { quetes: { faites: ['f1'], encours: { kf1: { compte: [n] } } } });
+      assert.equal(s.camp.grade, 0); assert.ok(s.map.evolutions.includes('tableau'));
+      assert.deepEqual(R.quetesDuPnj(s, Z.tableau.id).proposees, []);
+      va(s, Z.tableau, 3); appuie(s, 'pnj', Z.tableau.id);
+      if (!n) continue;
+      const q = R.suivi(s)[0]; assert.deepEqual([q.prete, q.ou.x, q.ou.z], [true, Z.tableau.x, Z.tableau.z]);
+      rends(s, 'kf1'); passe(s, 0.3); assert.ok(s.map.evolutions.includes('tableau'), 'il ne disparaît pas sous nos yeux');
+    }
+  });
+  test('ce qui a été rattrapé se dit une fois, reste noté, et f2 ou f3 sautée donne quand même ce qu’elle devait', () => {
+    assert.equal(partie(['f1']).monde.rattrape, null); assert.equal(R.createGame({ seed: 7 }).monde.rattrape, null);
+    assert.deepEqual(vieille(['f1']).monde.rattrape, { grade: 0, ajoutees: [], debut: true, donne: [] });
+    const s = vieille(['f1', 'f2', 'f4'], ['f5'], { niveau: 2, xp: 0 }), g = s.monde.rattrape;
+    assert.deepEqual([g.grade, [...g.ajoutees].sort(), g.debut], [s.camp.grade, ['f3', 'g1', 'g2', 'g3', 'g4'], false]);
+    assert.deepEqual(s.camp.rattrapees, g.ajoutees);
+    assert.deepEqual([s.sac.length, s.hero.xp], [1, R.xpDe(s, 'f3')], 'l’expérience et l’objet de f3');
+    assert.deepEqual(g.donne, [{ id: 'f3', xp: R.xpDe(s, 'f3'), objet: s.sac[0] }], 'et l’écran sait le dire');
+    assert.ok(R.peutPorter ? R.peutPorter('soldat', R.OBJETS[s.sac[0].base]) : true);
+    const t = R.reprend(R.sauvePartie(s));
+    assert.equal(t.monde.rattrape, null); assert.deepEqual(t.camp.rattrapees, s.camp.rattrapees);
+    assert.deepEqual([t.sac.length, t.hero.xp], [1, s.hero.xp], 'une seule fois');
+    // rien de sauté parmi les vieilles quêtes : rien de donné ; une liste abîmée ne garde que ce qui est fait
+    assert.equal(vieille(['f1', 'f2', 'f3', 'f4'], ['f5']).sac.length, 0);
+    assert.deepEqual(partie(['f1', 'f2'], {}, { camp: { rattrapees: ['f2', 'g5', 7, null] } }).camp.rattrapees, ['f2']);
+  });
   test('f5 faite : palissade, forge, recrues, tour sont là, grade Bras droit sans cérémonie, gens présents', () => {
     const s = vieille(['f1', 'f2', 'f4', 'f5']);
     assert.equal(s.camp.grade, 4);
@@ -884,6 +1109,56 @@ describe('L’histoire de la forêt', () => {
     assert.ok(choix.g1 >= 2 && choix.g3 > choix.g1 && choix.g4 >= choix.g2, JSON.stringify(choix));
     assert.equal(s.camp.grade, 5);
     assert.ok(R.disponible(s, 'm1') && R.prochainPas(s).id === 'm1', 'nommé Émissaire, puis envoyé à Tristelande');
+  });
+  test('personne à qui l’on doit parler n’est à portée d’une bête, à aucune étape, dans aucune région', () => {
+    let vus = 0;
+    for (const id of HISTOIRE) for (let k = 0; k <= QUETES[id].buts.length; k++) {
+      const s = partie(avant(id), { [id]: { compte: QUETES[id].buts.map((b, i) => (i < k ? b.n || 1 : 0)) } }, { camp: { grade: 5 } });
+      for (const z in ZONES) for (const p of [...new Set([ZONES[z].tableau.id, ...ZONES[z].pnj.map((o) => o.id)])]) {
+        const o = R.placePnj(s, p);
+        if (o?.zone !== z || !['prete', 'nouvelle'].includes(R.marqueur(s, p))) continue;
+        vus++;
+        for (const m of ZONES[z].meutes) {
+          if (!R.existe(s, z, m) || (m.revient && !vrai(s, m.revient))) continue;       // les gardiens de la cage : il a fallu les battre pour lui parler, et ils ne reviennent pas (essai suivant)
+          const reste = ecart(o, m) - m.r - R.BESTIAIRE[m.espece].vision;
+          assert.ok(reste > 3, `${id}, but ${k} : ${p} est à ${reste.toFixed(1)} m de ce que voit ${m.espece} (${m.x}, ${m.z})`);
+        }
+      }
+    }
+    assert.ok(vus > 300, `${vus}`);
+  });
+  test('battus, ceux du début ne reviennent pas tant que la quête n’est pas rendue ; rendue, il y a de quoi remplir un contrat', () => {
+    const tue = (s) => { for (const w of vivants(s)) if (w.meute.revient) hurtMob(s, w, 1e7, 'auto'); passe(s, 1); }, la = (s) => vivants(s).filter((w) => w.meute.revient && !vrai(s, w.meute.revient)).length;
+    // f3 : le sentier du sud n'a que ses trois renards, une seule fois
+    let s = partie(avant('f3')); prend(s, 'f3'); pose(s, 0, 0); passe(s, 0.5);
+    assert.deepEqual(vivants(s).map((w) => w.espece), ['renard', 'renard', 'renard']);
+    s.quetes.encours.f3.compte[0] = QUETES.f3.buts[0].n; s.monde.change = true; tue(s); pose(s, 0, 0); passe(s, 150);
+    assert.deepEqual(vivants(s).map((w) => w.espece), []);
+    // la réserve, puis la cage de Mahaut : elle raconte son histoire sans personne dans le dos
+    for (const [id, compte] of [['f4', [2, 0]], ['g2', [2, 1, 0]]]) {
+      s = partie(avant(id), { [id]: { compte } }); pose(s, 0, 0); passe(s, 0.5); assert.ok(la(s) > 0, id);
+      tue(s); passe(s, 150); assert.equal(la(s), 0, id);
+      s = partie([...avant(id), id]); passe(s, 0.5); assert.ok(vivants(s).filter((w) => w.meute.revient === id).length > 0, `${id} rendue`);
+    }
+    s = partie([...avant('g1'), 'g1'], {}, { camp: { grade: 1 } });
+    for (const id of R.quetesDuPnj(s, Z.tableau.id).proposees) { prend(s, id); accomplit(s, id); rends(s, id); }
+  });
+  test('jusqu’à la forge, peu de combats : un par bête au pire, aucun loup sur le chemin des saucisses, et personne ne tombe', () => {
+    for (const classe of Object.keys(R.CLASSES)) for (const graine of [7, 2]) {
+      const s = partieA('foret', { classe, graine }), robot = creeJoueur(s, { classe, joueur: 'maladroit' }), n = {}, loups = [];
+      let etape = 'f1';
+      robot.onEv = (e) => {
+        if (e.type === 'quete_prise' && QUETES[e.id].histoire) etape = e.id;
+        if (e.type === 'combat' && e.on) n[etape] = (n[etape] || 0) + 1;
+        if (e.type === 'mob_mort' && e.espece === 'loup') loups.push(etape);
+        if (e.type === 'quete_rendue' && e.id === 'g2') throw 'fin';
+      };
+      try { robot.joue(['foret'], 14); assert.fail('g2 jamais rendue'); } catch (e) { if (e !== 'fin') throw e; }
+      const nom = `${classe}, graine ${graine} : ${JSON.stringify(n)}`, tout = Object.values(n).reduce((a, b) => a + b, 0);
+      assert.ok((n.f1 || 0) === 0 && n.f2 <= 3 && n.f3 <= 4 && n.g1 <= 2 && tout <= 14, nom);
+      assert.ok(!loups.includes('f3') && !loups.includes('g1'), `${nom}, loups pendant ${loups}`);
+      assert.equal(robot.morts, 0, nom);
+    }
   });
   test('tout près de ce qu’une quête attend, le bouton le propose, de quelque côté qu’on vienne', () => {
     let essais = 0;

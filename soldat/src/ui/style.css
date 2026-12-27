@@ -395,9 +395,11 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .ui:not(.debout) .avec-cible > .aide:not(.aide-cible, .aide-attaque, .aide-butin) { left: calc(var(--sg) + 14px); top: auto; bottom: calc(var(--sb) + 168px); transform: none; max-width: calc(50vw - var(--sg) - 50px); }
 /* celles d'un bouton se posent juste au-dessus de lui */
 .ui:not(.debout) .jeu > .aide.aide-attaque, .ui .jeu > .aide:is(.aide-cible, .aide-butin) { left: auto; right: calc(var(--sd) + 54px); top: auto; bottom: calc(var(--ab) + var(--a) + 12px); transform: none; max-width: 290px; }
+@media (max-height: 380px) { .ui:not(.debout) .jeu > .aide:is(.aide-attaque, .aide-cible, .aide-butin) { bottom: calc(var(--ab) + var(--a) + 2px); } }      /* au plus bas : au-dessus, il y a l'ennemi et la boussole */
 .ui.debout .jeu > .aide.aide-cible {      /* celle du bouton Attaque reste en haut : ici, elle cacherait le combat */
   right: calc(var(--sd) + 12px); bottom: calc(var(--ab) + var(--a) + 67px); }
 .ui.debout .jeu > .aide.aide-butin { right: auto; left: calc(var(--sg) + 12px); bottom: calc(var(--ab) + 14px); max-width: calc(100vw - var(--sg) - var(--sd) - var(--a) - 36px); }
+@media (max-height: 700px) { .ui.debout .avec-cible > .aide:not(.aide-cible, .aide-butin) { left: calc(var(--sg) + 12px); transform: none; max-width: calc(100vw - var(--sg) - var(--sd) - 92px); } }      /* petit écran : à côté du bouton de l'ennemi suivant */
 .ui .barre .aide { left: 50%; top: auto; bottom: calc(100% + 2px); transform: translateX(-50%); max-width: calc(100vw - 40px); pointer-events: none; }
 .ui.debout .barre .aide-fiche { width: max-content; max-width: calc(100vw - 16px); padding: 7px 16px 8px; font-size: 13px; }      /* debout, sur une ligne : elle passe entre les joysticks et la barre */
 .ui.debout .barre .aide-fiche br { display: none; }
@@ -407,7 +409,7 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 @keyframes appelle { to { transform: scale(1.14); box-shadow: 0 0 0 5px rgba(255, 217, 138, .55); } }
 
 /* ───────── Boussole ───────── */
-.boussole { position: absolute; right: calc(var(--sd) + 58px); top: calc(var(--sh) + 12px); width: 116px; }
+.boussole { position: absolute; right: calc(var(--sd) + 58px); top: calc(var(--sh) + 12px); width: 116px; transition: opacity .2s; }
 .ui:not(.debout) .boussole { right: calc(var(--sd) + 105px); }       /* la carte est entre elle et le menu */
 .boussole-fenetre { position: relative; height: 26px; overflow: hidden; border-radius: 13px; background: rgba(24, 18, 13, .5); box-shadow: inset 0 0 0 1.5px rgba(247, 236, 210, .4), inset 0 0 9px rgba(10, 8, 5, .6); -webkit-mask: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); mask: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent); }
 .ruban, .repere { position: absolute; left: 50%; top: 0; }
@@ -444,7 +446,7 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 .debout .avec-cible .suivi { top: calc(var(--sh) + 156px); }
 @media (max-height: 740px) { .avec-cible .suivi-quete:nth-child(n + 2) { display: none !important; } }     /* petit écran : en combat, l'image d'abord */
 @media (max-height: 700px) { .suivi-quete:nth-child(3) { display: none !important; } }                    /* et deux quêtes au calme */
-.grand-moment .suivi { opacity: 0; pointer-events: none; }
+.grand-moment .suivi, .ui:not(.debout) .grand-moment .boussole { opacity: 0; pointer-events: none; }      /* couché, une grande annonce passe sur la boussole */
 .grand-moment .suivi button { pointer-events: none; }
 .ui .suivi-tete { position: relative; flex: none; width: 44px; height: 44px; margin: 0 -7px 0 -6px; padding: 9px 13px 13px 9px; }     /* la flamme seule, mais de quoi poser un doigt */
 .ui .suivi-tete svg { width: 22px; height: 22px; filter: drop-shadow(0 1px 2px rgba(10, 8, 5, .7)); }
@@ -1208,7 +1210,7 @@ textarea, input { -webkit-user-select: text; user-select: text; -webkit-touch-ca
   .ui:not(.debout) .guet-tete { gap: 0 9px; }
   .ui:not(.debout) .guet-tete .fanion { width: 46px; height: 57px; padding: 7px 5px 0; }
   .ui:not(.debout) .guet-tete h3 { font-size: 24px; }
-  .ui:not(.debout) .renom p { font-size: 11.5px; }
+  .ui:not(.debout) .renom p { gap: 0 3px; font-size: 11.2px; }
   .ui:not(.debout) .renom b { font-size: 16px; }
   .ui:not(.debout) .guet-suite { margin-top: 4px; font-size: 13px; line-height: 1.25; }
   .ui:not(.debout) .couleurs button { height: 44px; }

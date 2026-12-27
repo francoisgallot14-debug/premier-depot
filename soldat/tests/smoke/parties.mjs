@@ -8,7 +8,7 @@ const TENUES = {
 };
 const SPE = { soldat: 'rempart', rodeur: 'traqueur', mage: 'braise' };
 
-/** Le tout début de l'histoire : le sous-bois est ouvert et des loups y vivent, Perrine est au camp, rien n'est encore bâti autour. */
+/** Le tout début de l'histoire : le sous-bois est ouvert, Perrine est au camp, rien n'est encore bâti autour. Les loups de f2 ne sont plus là ; il en revient une fois la palissade plantée (g1). */
 export const DEBUT = ['f1', 'f2', 'f3'];
 /** Au milieu : la forêt est ouverte presque partout, les grands remparts ne sont pas encore là. */
 export const MILIEU = [...DEBUT, 'g1', 'f4', 'g2', 'g3', 'g4', 'f5'];

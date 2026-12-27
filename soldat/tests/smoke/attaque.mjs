@@ -5,7 +5,7 @@ import { DEBUT, partie } from './parties.mjs';
 
 export default async function attaque(o) {
   const { appuie, voit, texte, ev, attends, avance, jusque, jusquEcran, capture, dit, touche, pose, glisse, leve, W, H } = o;
-  await o.range([partie({ niveau: 8, faites: DEBUT })]);
+  await o.range([partie({ niveau: 8, faites: [...DEBUT, 'g1'] })]);
   await o.ouvre(); await avance(0.3);
   await appuie('.pe-titre .p-gros', 'Jouer'); await jusquEcran('jeu');
   // une clairière dégagée, un loup docile à onze mètres, les autres au loin

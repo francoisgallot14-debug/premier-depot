@@ -48,7 +48,7 @@ const LISTE = [
     textes: {
       propose: [
         'Ah, tu ouvres les yeux ! Doucement, Bertrand. … Tu n’es pas Bertrand ? Ce n’est pas grave, c’était un bon nom.',
-        'La Veilleuse s’est éteinte cette nuit. Toute la patrouille dort, et ce n’est pas un vrai sommeil. Personne d’autre n’a rouvert les yeux.',
+        'La Veilleuse s’est éteinte cette nuit. Toute la patrouille dort, et ce n’est pas un vrai sommeil. Il n’y a que Brune et toi qui avez rouvert les yeux.',
         'La Blême descend déjà entre les arbres. Il nous faut un feu, même petit. Tu veux bien ramasser du bois ?',
       ],
       encours: 'Un feu, ça commence par une bûche. Regarde au bord de la clairière.',
@@ -61,7 +61,7 @@ const LISTE = [
     buts: [{ type: 'butin', objet: 'peau', espece: 'loup', n: 3, chance: 1, texte: 'Rapporter des peaux de loup, au sud' }],
     textes: {
       propose: [
-        'Toi. Debout, avec toutes tes jambes. Félicitations, c’est une promotion.',
+        'Toi. Debout, avec toutes tes jambes. C’est déjà plus que moi.',
         'Les loups viennent jusqu’aux tentes. La nuit où ils arrivent, la Veilleuse s’éteint. Je ne crois pas aux coïncidences.',
         'Il y en a trois, sur le sentier du sud. Trois peaux, et mes dormeurs auront chaud. Regarde-les bien dans les yeux. Enfin, après.',
       ],
@@ -134,7 +134,7 @@ const LISTE = [
         'Ils ont un bivouac à l’est, après les Coupes. Si tu trouves une dame très en colère dans une cage, ouvre la cage. Et recule.',
       ],
       encours: 'À l’est, au bout du sentier des Coupes. Cherche une cage. Ou des gros mots.',
-      rendu: ['Mahaut est arrivée ? Je l’ai entendue. On l’a tous entendue.', 'Elle a posé son enclume près du feu et elle a demandé qui commandait. J’ai dit : moi. Elle a dit : on verra. Je l’aime beaucoup.'],
+      rendu: ['Mahaut est arrivée ? Je l’ai entendue. On l’a tous entendue.', 'Elle a posé son enclume à côté de moi et elle a demandé qui commandait. J’ai dit : moi. Elle a dit : on verra. Je l’aime beaucoup.'],
     },
     recompense: { choix: ['arme', 'torse', 'mains'], rarete: 'soigne' },
   },
@@ -200,20 +200,6 @@ const LISTE = [
     recompense: { objets: 1, rarete: 'soigne' },
   },
   {
-    id: 'f14', zone: 'foret', titre: 'La ronde', niveau: 4, requiert: ['g3'], donneur: 'brune', rend: 'brune', part: 0.12,
-    buts: [
-      { type: 'atteindre', lieu: 'tour_chenebrume', n: 1, texte: 'Passer par la tour, au nord' },
-      { type: 'atteindre', lieu: 'cabane', n: 1, texte: 'Passer par la cabane, à l’ouest' },
-      { type: 'atteindre', lieu: 'mare', n: 1, texte: 'Passer par la Mare aux Lunes, au sud' },
-    ],
-    textes: {
-      propose: ['La nuit où tout s’est éteint, personne n’a fait la ronde. C’est peut-être pour ça qu’on en est là.', 'La tour, au nord. La cabane de Tancrède, à l’ouest. La Mare aux Lunes, au sud. Tu passes, tu regardes, tu reviens.', { si: 'f8', t: 'C’était la ronde d’Aubin. Tout seul, toutes les nuits. Je n’ai pas encore réussi à la donner à quelqu’un d’autre. Alors, juste une fois, fais-la pour lui.', sinon: 'D’habitude, c’est le capitaine qui s’en charge. Tout seul, toutes les nuits. Il n’est pas sous les tentes. Il a dû partir chercher de l’aide.' }],
-      encours: ['La tour, la cabane, la mare. Dans l’ordre que tu veux.', { si: 'f8', t: 'Aubin, lui, finissait toujours par la mare.', sinon: 'Le capitaine, lui, finit toujours par la mare.' }],
-      rendu: ['Rien à signaler ? Une forêt sans un bruit, moi, j’appelle ça un signalement.', { si: 'f8', t: 'Vingt ans qu’il faisait cette ronde. Il disait que ça lui vidait la tête. Et moi, je n’ai jamais demandé de quoi elle était pleine.', sinon: 'Et aucune trace du capitaine. … Vingt ans qu’il fait cette ronde. Il dit que ça lui vide la tête. Elle devait être bien pleine, ces temps-ci.' }],
-    },
-    recompense: { choix: ['pieds', 'jambes', 'dos'], rarete: 'soigne' },
-  },
-  {
     id: 'f11', zone: 'foret', titre: 'Un goût d’ail des ours', niveau: 4, requiert: ['f6', 'g3'], donneur: 'perrine', rend: 'perrine', part: 0.1,
     buts: [
       { type: 'ramasser', objet: 'herbe_ours', n: 4, texte: 'Cueillir l’ail des ours, au pied des vieux chênes' },
@@ -247,7 +233,7 @@ const LISTE = [
       { type: 'activer', lieu: 'terrier', nom: 'Tronc creux', n: 1, enfin: true, texte: 'Fouiller son tronc creux' },
     ],
     textes: {
-      propose: ['Trois saucisses sur quarante-deux. Il m’en manque trente-neuf, et je sais qui les a.', 'Un renard gros comme un mouton. Il passe tous les jours à quatre heures, alors je l’appelle Quatre-Heures. Avant, il me chipait une croûte et il filait, tout content. Cette fois, il a tout pris sans même me regarder.', 'Il vit au sud-est, avant les Pierres sourdes. Loin des sentiers. Cherche un tronc creux.'],
+      propose: ['Trois saucisses sur quarante-deux. Il m’en manque trente-neuf, et je sais qui les a.', 'Un renard gros comme un mouton. Il suivait ma roulotte depuis l’automne. Tous les jours, à quatre heures, il me chipait une croûte, tout content. Alors je l’appelle Quatre-Heures.', 'La nuit où tout s’est éteint, il a tout pris. Sans même me regarder.', 'Il vit au sud-est, avant les Pierres sourdes. Loin des sentiers. Cherche un tronc creux.'],
       encours: 'Au sud-est, avant les Pierres sourdes. Un tronc creux, et une odeur de saucisse. On ne peut pas se tromper.',
       rendu: ['Rangées par taille ? … Il ne savait plus à quoi ça sert. Mais il savait encore que c’était précieux.', 'J’ai retrouvé trente-neuf saucisses et je n’ai pas envie de rire. C’est malin.', 'J’en ai posé une au bord du sentier. Il est bientôt quatre heures. On ne sait jamais.'],
     },
@@ -272,7 +258,7 @@ const LISTE = [
     ],
     textes: {
       propose: ['Les brigands obéissent à Renart Six-Doigts. Il en a cinq, comme tout le monde, mais il compte mal.', 'Ta fumée, c’est son camp, tout à l’est, dans un creux. Il a des cages, à ce qu’on dit. Regarde s’il y a quelqu’un dedans. Et trouve qui l’a payé.'],
-      encours: 'À l’est, dans le creux. Éclaircis ses hommes d’abord, un par un. Lui, il appellera à l’aide. Il n’est pas fier.',
+      encours: 'À l’est, dans le creux. À mi-combat, il sifflera de l’aide. Il n’est pas fier.',
       rendu: ['Cette bourse… C’est Perrine qui les coud. Pour le Guet. Rien que pour le Guet.', 'Et qu’a-t-il dit, avant de tomber ? « Il n’a pas marchandé. Il pleurait. » … Je n’aime pas ça du tout.'],
     },
     recompense: { choix: ['arme', 'torse', 'tete'], rarete: 'soigne' },
@@ -286,11 +272,11 @@ const LISTE = [
     textes: {
       propose: [
         'Compte les tentes. Maintenant, compte la place. Voilà. On déborde.',
-        'On pousse les murs. Un vrai rempart, avec des portes. Colin a le bois, le petit Luc a les bras. Il manque le fer.',
+        'On pousse les murs. Un vrai rempart, avec des portes. Colin a le bois. Pour les bras, le petit Luc en vaut quatre. Il manque le fer.',
         'Le camp de Six-Doigts est plein de ferrures. Prends-en quatre, il ne s’en servira plus. Ensuite, suis les piquets et monte les cinq côtés.',
       ],
       encours: 'Quatre ferrures, chez Six-Doigts. Puis les cinq côtés. Les piquets montrent où.',
-      rendu: ['J’ai fait le tour. Assise sur les épaules du petit Luc. Ne dis rien.', 'Trois tentes et un feu froid. Tu t’en souviens ? Moi, oui. Je suis contente qu’on soit deux.'],
+      rendu: [{ si: 'poste:petit_luc', t: 'J’ai fait le tour. J’ai fait revenir le petit Luc de son relais, exprès pour ses épaules. Il est déjà reparti. Ne dis rien.', sinon: 'J’ai fait le tour. Assise sur les épaules du petit Luc. Ne dis rien.' }, 'Trois tentes et un feu froid. Tu t’en souviens ? Moi, oui. Je suis contente qu’on soit deux.'],
     },
     recompense: { choix: ['torse', 'mains', 'dos'], rarete: 'soigne' },
   },
@@ -303,6 +289,20 @@ const LISTE = [
       rendu: ['Trente écus. Il n’en a pas dépensé un seul.', 'Et un mot : « On ne dépense pas l’argent d’un homme qui pleure. J’aurais dû lui demander pourquoi. »', 'Un brigand qui a des remords. Il ne manquait plus que ça. … Je garde la lettre. Ne le répète à personne.'],
     },
     recompense: { objets: 1, rarete: 'soigne' },
+  },
+  {
+    id: 'f14', zone: 'foret', titre: 'La ronde', niveau: 4, requiert: ['f5'], donneur: 'brune', rend: 'brune', part: 0.12,
+    buts: [
+      { type: 'atteindre', lieu: 'tour_chenebrume', n: 1, texte: 'Passer par la tour, au nord' },
+      { type: 'atteindre', lieu: 'cabane', n: 1, texte: 'Passer par la cabane, à l’ouest' },
+      { type: 'atteindre', lieu: 'mare', n: 1, texte: 'Passer par la Mare aux Lunes, au sud' },
+    ],
+    textes: {
+      propose: ['Tu commandes la ronde, et tu ne l’as jamais faite. Ça me chiffonne. La nuit où tout s’est éteint, personne ne l’a faite non plus.', 'Tour, cabane, mare. Tu connais la route. Cette fois, personne à ramener : tu passes, tu regardes, tu reviens.', { si: 'f8', t: 'C’était la ronde d’Aubin. Tout seul, toutes les nuits. Je n’ai pas encore réussi à la donner à quelqu’un d’autre. Alors, juste une fois, fais-la pour lui.', sinon: 'D’habitude, c’est le capitaine qui s’en charge. Tout seul, toutes les nuits. Il n’est pas sous les tentes. Il a dû partir chercher de l’aide.' }],
+      encours: ['La tour, la cabane, la mare. Dans l’ordre que tu veux.', { si: 'f8', t: 'Aubin, lui, finissait toujours par la mare.', sinon: 'Le capitaine, lui, finit toujours par la mare.' }],
+      rendu: ['Rien à signaler ? Une forêt sans un bruit, moi, j’appelle ça un signalement.', { si: 'f8', t: 'Vingt ans qu’il faisait cette ronde. Il disait que ça lui vidait la tête. Et moi, je n’ai jamais demandé de quoi elle était pleine.', sinon: 'Et aucune trace du capitaine. … Vingt ans qu’il fait cette ronde. Il dit que ça lui vide la tête. Elle devait être bien pleine, ces temps-ci.' }],
+    },
+    recompense: { choix: ['pieds', 'jambes', 'dos'], rarete: 'soigne' },
   },
   {
     id: 'f8', zone: 'foret', histoire: true, titre: 'Le plus vieux loup', niveau: 5, requiert: ['g5'], donneur: 'brune', rend: 'brune', part: 0.28,
@@ -339,7 +339,7 @@ const LISTE = [
       { type: 'activer', lieu: 'veilleuse', nom: 'Veilleuse', n: 1, enfin: true, texte: 'Rallumer la Veilleuse de Chênebrume' },
     ],
     textes: {
-      propose: ['Un insigne, une bourse, de l’huile volée… Je ne comprends pas tout. Mais je sais rallumer un feu.', 'Il faut quatre jarres d’huile. Les brigands en ont gardé. Et il faut une braise : toutes celles de la tour ont disparu. Toutes, sauf une.', 'Adèle laissait toujours sa lanterne allumée dans notre cabane, à l’ouest. Elle disait : « Au cas où. » Je n’ai jamais demandé au cas où quoi.'],
+      propose: ['Un insigne, une bourse, de l’huile volée… Je ne comprends pas tout. Mais je sais rallumer un feu.', 'Il faut quatre jarres d’huile. Ce qu’on a repris à Six-Doigts suffit pour nos lampes, pas pour elle. Les brigands en ont gardé.', 'Et il faut une braise : toutes celles de la tour ont disparu. Toutes, sauf une.', 'Adèle laissait toujours sa lanterne allumée dans notre cabane, à l’ouest. Elle disait : « Au cas où. » Je n’ai jamais demandé au cas où quoi.'],
       encours: 'De l’huile, la lanterne, et la tour, au nord. Je t’attends ici. Mes genoux n’aiment pas les marches.',
       rendu: ['Elle brûle. Tu sens ? L’air a de nouveau un goût.', 'Merci, {nom}. Tu vois, ton nom, je le tiens bien. C’est drôle… c’est le mien que je cherche, à présent.', 'Ne fais pas cette tête. Il finira par revenir. Il fait chaud, et quelqu’un m’apporte toujours de la soupe.', 'Va voir Brune. Elle regarde vers le sud. Quand elle regarde quelque part, quelqu’un fait ses bagages.'],
     },
@@ -349,7 +349,7 @@ const LISTE = [
   // ═════════════════════════ Marais de Tristelande ═════════════════════════
   {
     id: 'm1', zone: 'marais', histoire: true, titre: 'La marmite qui luisait', niveau: 5, requiert: ['f9'], si: 'grade:5', donneur: 'brune', rend: 'isaure', part: 0.08,
-    buts: [{ type: 'parler', pnj: 'isaure', n: 1, texte: 'Trouver Isaure, la passeuse', repliques: ['Une pièce par tête. … Toi, tu cherches quelqu’un. Ça se voit à tes pieds.'] }],
+    buts: [{ type: 'parler', pnj: 'isaure', n: 1, texte: 'Trouver Isaure, la passeuse', repliques: ['Une pièce par tête. … Émissaire du Guet ? Il y a encore un Guet, là-haut ? Alors demi-tarif. Comme les chèvres.', 'Toi, tu cherches quelqu’un. Ça se voit à tes pieds.'] }],
     textes: {
       propose: ['Ta première mission, {grade}. Un de nos dormeurs a vu Aubin partir vers le sud, la nuit où tout s’est éteint. Il portait une marmite de fer, et elle luisait.', 'Nos braises. Il va vers Tristelande. Là-bas, il y a un village sur pilotis, et personne ne traverse le marais sans Isaure, la passeuse. Commence par elle.', 'Écoute les gens, donne un coup de main. Ici, on tiendra : tu as bien construit. Et… ramène-le, {nom}. Entier, si possible. C’est mon ami.'],
       encours: 'La porte de Tristelande est tout au sud, après la mare. La Blême s’est écartée, on peut passer.',
@@ -386,7 +386,7 @@ const LISTE = [
     textes: {
       propose: ['Cinq feuilles. Le bac, le carrefour, le cimetière, l’arbre, l’abbaye. J’ai regardé où elles tombaient. C’est tout ce que j’ai fait.', 'Porte-les à Hermance, au refuge. Elle sait lire. Elle lit même ce qu’on ne lui montre pas.'],
       encours: 'Le bac, à l’est. Le carrefour, au milieu. Le cimetière et l’arbre, à l’ouest. L’abbaye, plus bas.',
-      rendu: ['Donne. … Oui. … Oui, c’est bien ça. Il a fini par comprendre, le petit Aubin.', 'Les Veilleuses ne vivent pas de bois, {nom}. Elles mangent la mémoire de celui qui les garde. Un souvenir par-ci, un nom par-là.', 'Tancrède, moi, les autres. Et quand il ne reste rien, on nous remplace.', 'À Chênebrume, la suivante devait être Lise. Sa fille.'],
+      rendu: ['Alors c’est toi qu’envoie Brune. Il paraît que chez vous, il y a un rempart, et de la soupe. Ici, on a des pontons, et Firmin.', 'Donne. … Oui. … Oui, c’est bien ça. Il a fini par comprendre, le petit Aubin.', 'Les Veilleuses ne vivent pas de bois, {nom}. Elles mangent la mémoire de celui qui les garde. Un souvenir par-ci, un nom par-là.', 'Tancrède, moi, les autres. Et quand il ne reste rien, on nous remplace.', 'À Chênebrume, la suivante devait être Lise. Sa fille.'],
     },
     recompense: { choix: ['arme', 'cou', 'dos'], rarete: 'soigne' },
   },
@@ -405,7 +405,7 @@ const LISTE = [
   },
   {
     id: 'm12', zone: 'marais', titre: 'Vingt-deux noms', niveau: 7, requiert: ['m3'], donneur: 'hermance', rend: 'hermance', part: 0.12,
-    buts: [{ type: 'activer', zone: 'foret', lieu: 'registre', nom: 'Registre', n: 1, texte: 'Lire le registre, à la tour de Chênebrume' }],
+    buts: [{ type: 'activer', zone: 'foret', lieu: 'registre', nom: 'Registre', n: 1, texte: 'Lire le registre, au pied de la tour' }],
     textes: {
       propose: ['Il existe un registre, à Chênebrume, dans une caisse au pied de la tour. Vingt-deux gardiens, depuis le tout premier feu.', 'Aubin l’a lu, et il n’a plus dormi. Moi, je ne l’ai jamais vu. J’aimerais savoir qui est à côté de moi sur la liste.', 'C’est une longue marche. Mais la forêt a changé, tu verras. Et lis le début. Personne ne lit jamais le début.'],
       encours: 'La forêt, la tour, la caisse. Et commence par le début.',
@@ -501,7 +501,7 @@ const LISTE = [
   },
   {
     id: 'm14', zone: 'marais', titre: 'La tarte aux prunes', niveau: 9, requiert: ['m7'], donneur: 'firmin', rend: 'firmin', part: 0.1,
-    buts: [{ type: 'parler', pnj: 'perrine', n: 1, texte: 'Faire écouter la bouteille à Perrine, à Chênebrume', repliques: [
+    buts: [{ type: 'parler', pnj: 'perrine', n: 1, texte: 'Faire écouter la bouteille à Perrine', repliques: [
       'Une bouteille ? Vide ? … Attends. Remets-la au début.',
       '« Deux œufs, et on ne dit rien à ton père. » C’est ma mère. Je ne savais plus sa voix. Je ne savais même pas que je ne la savais plus.',
       'Assieds-toi, on la fait, cette tarte. Et tu en portes la moitié à celui qui l’a trouvée.',
@@ -572,7 +572,7 @@ const LISTE = [
     id: 'c4', zone: 'cols', titre: 'Des couvertures', niveau: 11, requiert: ['c1'], donneur: 'eloi', rend: 'eloi', part: 0.1,
     buts: [{ type: 'butin', objet: 'toison', espece: 'cerf_givre', n: 4, chance: 0.85, texte: 'Rapporter des toisons de givre' }],
     textes: {
-      propose: ['Pardon. Éloi. Garde Éloi. Ceux de la patrouille qu’on trouve dans la neige, certains respirent encore. J’en ai redescendu deux cette nuit.', 'Sans couvertures, ils ne passeront pas la prochaine. Les cerfs de givre ont une laine épaisse. Rapporte-moi quatre toisons, et je couds. Je couds mieux que je ne me bats.'],
+      propose: [{ si: '!c3+', t: 'Pardon. Éloi. Garde Éloi. … Émissaire ? Du Guet ? Alors il reste quelqu’un, en bas.', sinon: '' }, 'Ceux de la patrouille qu’on trouve dans la neige, certains respirent encore. J’en ai redescendu deux cette nuit.', 'Sans couvertures, ils ne passeront pas la prochaine. Les cerfs de givre ont une laine épaisse. Rapporte-moi quatre toisons, et je couds. Je couds mieux que je ne me bats.'],
       encours: 'Quand ils chargent, ils laissent de la glace derrière eux. J’ai glissé deux fois. Trois.',
       rendu: ['Voilà. C’est un peu de travers, mais c’est chaud.', 'Thomas a ouvert un œil. Il m’a demandé si c’était l’heure de sa garde. J’ai dit non. J’ai dit : dors.'],
     },
@@ -580,7 +580,7 @@ const LISTE = [
   },
   {
     id: 'c11', zone: 'cols', titre: 'Trois minutes, pas plus', niveau: 11, requiert: ['m7', 'm9'], donneur: 'firmin', rend: 'eloi', part: 0.1,
-    buts: [{ type: 'ramasser', objet: 'fleur_givre', n: 5, texte: 'Cueillir des fleurs de givre, dans les cols' }],
+    buts: [{ type: 'ramasser', objet: 'fleur_givre', n: 5, texte: 'Cueillir des fleurs de givre, au pied des cristaux' }],
     textes: {
       propose: ['Tu montes à Givrelune ? Formidable ! Il y pousse une fleur que je n’ai vue qu’en dessin. La fleur de givre. Elle s’ouvre au pied des grands cristaux bleus.', 'En tisane, elle rend leurs rêves aux gens que la Blême a figés. C’est écrit dans un très vieux livre, juste à côté d’une tache.', 'Cueilles-en cinq, et donne-les à quelqu’un qui soigne, là-haut. Trois minutes d’infusion, pas plus. Après, on voit des canards.'],
       encours: 'Cinq fleurs de givre, au pied des grands cristaux. Doucement, elles cassent.',
@@ -615,7 +615,7 @@ const LISTE = [
     id: 'c3', zone: 'cols', histoire: true, titre: 'Les noms du Guet', niveau: 12, requiert: ['c1'], donneur: 'eloi', rend: 'eloi', part: 0.3,
     buts: [{ type: 'butin', objet: 'insigne', espece: ['garde_dechu', 'tireur_dechu'], n: 6, chance: 1, texte: 'Rapporter les insignes des gardes déchus' }],
     textes: {
-      propose: ['On était neuf à suivre le capitaine. Quand la Blême est tombée, moi, j’ai couru.', 'Six des nôtres sont encore là-haut, sur la vieille route. Ils montent la garde. Ils ne savent plus pourquoi.', 'Rapporte-moi leurs insignes. S’il te plaît. Que quelqu’un dise leurs noms.'],
+      propose: [{ si: '!c4+', t: 'Pardon. Éloi. Garde Éloi. … Émissaire ? Du Guet ? Alors il reste quelqu’un, en bas.', sinon: '' }, 'On était neuf à suivre le capitaine. Quand la Blême est tombée, moi, j’ai couru.', 'Six des nôtres sont encore là-haut, sur la vieille route. Ils montent la garde. Ils ne savent plus pourquoi.', 'Rapporte-moi leurs insignes. S’il te plaît. Que quelqu’un dise leurs noms.'],
       encours: 'Ils parent bien. Martin surtout. C’est lui qui m’a appris.',
       rendu: ['Martin. Odile. Le grand Paul. Le petit Paul. Suzon. Et… Anselme.', 'Je l’ai dit à voix haute. Tu crois que ça compte ?', 'Je vais garder la porte, maintenant. Et cette fois, je reste.'],
     },
@@ -653,7 +653,7 @@ const LISTE = [
   },
   {
     id: 'c13', zone: 'cols', titre: 'Le rapport d’Éloi', niveau: 13, requiert: ['c15'], donneur: 'eloi', rend: 'eloi', part: 0.14,
-    buts: [{ type: 'parler', pnj: 'brune', n: 1, texte: 'Porter le rapport à Brune, à Chênebrume', repliques: [
+    buts: [{ type: 'parler', pnj: 'brune', n: 1, texte: 'Porter le rapport à la sergente Brune', repliques: [
       'Un rapport, et cinq lettres ? Donne. … Martin. Odile. Les deux Paul. Suzon. Anselme.',
       '« J’ai couru. » Il l’a écrit tout petit. Mais je sais lire.',
       'Dis-lui que courir, parfois, c’est ce qui permet de prévenir les autres. Et dis-lui de dormir. C’est un ordre.',
@@ -730,8 +730,8 @@ const LISTE = [
   {
     id: 'c18', zone: 'cols', titre: 'Toutes les pages', niveau: 15, requiert: ['c14'], donneur: 'lise', rend: 'lise', part: 0.14,
     buts: [
-      { type: 'ramasser', zone: 'foret', objet: 'page', n: 2, texte: 'Retrouver deux pages à Chênebrume' },
-      { type: 'ramasser', objet: 'page', n: 2, texte: 'Retrouver deux pages dans les cols' },
+      { type: 'ramasser', zone: 'foret', objet: 'page', n: 2, texte: 'Trouver deux pages, à la tour et chez Six-Doigts' },
+      { type: 'ramasser', objet: 'page', n: 2, texte: 'Trouver deux pages, près des tombes et au fort' },
     ],
     textes: {
       propose: ['Tu as cinq pages de son carnet. Je les ai lues trois fois. Elles commencent au milieu, et elles s’arrêtent avant la fin.', 'Il en manque quatre. Deux à Chênebrume : à la tour, je pense, et là où il a payé ce brigand.', 'Et deux dans la neige. Près des vieilles tombes, il s’y arrêtait toujours. Et au fort. Prends ton temps. Il n’y a rien là-dedans qui ne puisse pas attendre.'],
@@ -744,7 +744,7 @@ const LISTE = [
     id: 'c9', zone: 'cols', histoire: true, titre: 'Ce qu’on garde', niveau: 15, requiert: ['c8'], donneur: 'lise', rend: 'lise', part: 0.4, ordre: true, chapitre: true,
     buts: [
       { type: 'parler', pnj: 'vaur', n: 1, texte: 'Écouter Aubin Vaur', repliques: [
-        'C’est toi, la recrue de deux jours ? Ta tente, la toute dernière du camp… c’était exprès. Pour qu’on t’oublie un peu. Pour que tu ne risques rien.',
+        'C’est toi, la recrue de deux jours ? Lise me dit : Émissaire. … Ta tente, la toute dernière du camp, c’était exprès. Pour qu’on t’oublie un peu. Pour que tu ne risques rien.',
         'J’ai cru qu’en réunissant toutes les braises ici, dans la première tour, elles brûleraient sans personne. Elles se sont éteintes dans mes mains. Un feu qui ne coûte rien, ça n’existe pas.',
         'Alors ce sera moi. Pas elle. Pas un vieil homme qu’on n’a pas prévenu. Moi, parce que je le veux bien. Allume.',
       ] },
@@ -855,9 +855,9 @@ function faisable(state, id) {
   const { zone, buts: [b] } = QUETES[id];
   return ZONES[zone].meutes.reduce((n, m) => n + (!m.nom && concerne(b, m.espece) && existe(state, zone, m) ? m.n : 0), 0) >= Math.min(A_LA_RONDE, quantite(b));
 }
-/** Les contrats à l'affiche dans une zone, deux au plus : les premiers de la file qui conviennent au niveau du personnage. Rien tant que le tableau n'est pas là ; un seul tant que presque toute la forêt est sous la Blême. */
+/** Les contrats à l'affiche dans une zone, deux au plus : les premiers de la file qui conviennent au niveau du personnage. Rien avant d'être Garde ; un seul tant que presque toute la forêt est sous la Blême. */
 function affiche(state, zone) {
-  if (!vrai(state, ZONES[zone].tableau.si)) return [];
+  if (zone === 'foret' && !vrai(state, 'grade:1')) return [];
   const file = CONTRATS_ZONE[zone], n = file.length, depuis = state.quetes.tableau[zone] || 0, out = [];
   const pris = file.filter((id) => state.quetes.encours[id]);
   for (const large of [1, 99]) {
@@ -934,10 +934,11 @@ const change = (state) => { state.monde.change = true; };   // monde.js remettra
 const RAISONS = { pas_finie: 'Ce n’est pas encore fini', indisponible: 'Ce n’est plus possible' };
 const refus = (code) => ({ ok: false, code, reason: RAISONS[code] });
 
+/** Le niveau des objets que donne une quête, prise maintenant. */
+const niveauLot = (state, q) => (q.contrat ? borne(state.hero.niveau, q.niveau, ZONES[q.zone].niveaux[1]) : Math.max(q.niveau, Math.min(state.hero.niveau, q.niveau + 1)));
 /** Tire les objets que donnera une quête, et les note dans `e`. */
 function tireRecompense(state, q, e) {
-  const r = q.recompense;
-  const niveau = q.contrat ? borne(state.hero.niveau, q.niveau, ZONES[q.zone].niveaux[1]) : Math.max(q.niveau, Math.min(state.hero.niveau, q.niveau + 1));
+  const r = q.recompense, niveau = niveauLot(state, q);
   // un mage n'a que faire d'un bouclier : dans ce cas, une autre pièce, au hasard
   const tire = (emplacement) => tireObjet(state, { niveau, rarete: r.rarete, emplacement, classe: state.hero.classe }) || (emplacement && tire(null));
   if (r?.choix) e.choix = r.choix.map(tire).filter(Boolean);
@@ -951,8 +952,10 @@ export function verifieRecompenses(state) {
 /** Accepte une quête. */
 export function prendQuete(state, id) {
   if (!disponible(state, id)) return refus('indisponible');
-  const q = QUETES[id], e = { compte: q.buts.map(() => 0) };
-  tireRecompense(state, q, e);
+  const q = QUETES[id], e = { compte: q.buts.map(() => 0) }, { lots } = state.quetes, lot = lots[id];
+  // déjà prise, puis laissée : les mêmes objets l'attendent. Recommencer ne sert donc à rien (sauf si l'on a grandi depuis : ils sont alors de notre niveau)
+  if (lot?.niveau === niveauLot(state, q)) { if (lot.choix) e.choix = lot.choix; if (lot.objets) e.objets = lot.objets; } else tireRecompense(state, q, e);
+  delete lots[id];
   if (q.buts.some((b) => b.type === 'ramasser')) e.pris = [];
   state.quetes.encours[id] = e;
   q.buts.forEach((b, i) => { if (b.objet === 'page') e.compte[i] = Math.min(quantite(b), pagesDe(state, b.zone || q.zone).length); });     // les pages déjà trouvées comptent
@@ -983,13 +986,26 @@ export function rendQuete(state, id, choix = 0) {
   return { ok: true, xp, objets, auSol };
 }
 
-/** Laisse tomber une quête : on pourra la reprendre du début. */
+/** Laisse tomber une quête : on pourra la reprendre du début, pour la même récompense. */
 export function abandonneQuete(state, id) {
-  if (!state.quetes.encours[id]) return refus('indisponible');
+  const e = state.quetes.encours[id];
+  if (!e) return refus('indisponible');
+  if (e.choix || e.objets) state.quetes.lots[id] = { niveau: niveauLot(state, QUETES[id]), choix: e.choix, objets: e.objets };
   delete state.quetes.encours[id];
   change(state);
   emit(state, 'quete_abandonnee', { id });
   return { ok: true };
+}
+
+/** Une partie d'avant le camp a pu sauter f2 ou f3, comptées depuis comme faites (voir initCamp) : ce qu'elles donnaient n'est pas perdu. L'expérience, et l'objet qui nous sert le plus. Rend ce qui a été donné : [{ id, xp, objet }]. */
+export function paieSautees(state, ids) {
+  return ids.filter((id) => id === 'f2' || id === 'f3').map((id) => {
+    const e = {}, mieux = (o) => o.score - (state.equipement[baseDe(o).emplacement]?.score || 0), xp = gagneXp(state, xpDe(state, id), 'quete');
+    tireRecompense(state, QUETES[id], e);
+    const [objet] = (e.choix || e.objets).sort((a, b) => mieux(b) - mieux(a));
+    donneObjet(state, objet);
+    return { id, xp, objet };
+  });
 }
 
 // ───────────────────────── Avancer ─────────────────────────
@@ -1100,7 +1116,7 @@ const d2 = (h, p) => (p.x - h.x) ** 2 + (p.z - h.z) ** 2;
 export function placePnj(state, pnj) {
   const zone = PNJS[pnj]?.zone, Z = ZONES[zone];
   if (!Z) return null;
-  if (PNJS[pnj].tableau) return { zone, x: Z.tableau.x, z: Z.tableau.z };
+  if (PNJS[pnj].tableau) return vrai(state, Z.tableau.si) ? { zone, x: Z.tableau.x, z: Z.tableau.z } : null;
   const p = posteDe(state, pnj) || Z.pnj.find((o) => o.id === pnj && present(state, o));
   return p ? { zone, x: p.x, z: p.z } : null;
 }
@@ -1162,13 +1178,14 @@ export function refaitSuivi(state) {
   const ids = Object.keys(encours).sort((a, b) => rang(a) - rang(b)), h = ids.findIndex((id) => QUETES[id].histoire);
   if (h > 1) ids.splice(1, 0, ids.splice(h, 1)[0]);      // l'histoire garde toujours une des deux premières lignes : téléphone couché, on n'en voit que deux
   ids.length = Math.min(ids.length, MONTRE);
-  return ids.map((id) => ({ id, titre: QUETES[id].titre, histoire: !!QUETES[id].histoire, contrat: !!QUETES[id].contrat, prete: estPrete(state, id), rend: PNJS[QUETES[id].rend].nom, buts: butsDe(state, id), ou: {} }));
+  return ids.map((id) => ({ id, titre: QUETES[id].titre, histoire: !!QUETES[id].histoire, contrat: !!QUETES[id].contrat, prete: estPrete(state, id), rend: PNJS[QUETES[id].rend].nom, buts: butsDe(state, id), ou: { but: null } }));
 }
-/** Remet à jour les repères du suivi : le but ouvert le plus proche. Ne crée rien. */
+/** Remet à jour les repères du suivi : le but ouvert le plus proche, et son numéro dans `ou.but` (null : la quête est prête, ou il n'y a nulle part où aller). Ne crée rien. */
 export function vaOu(state, suivi) {
   for (const s of suivi) {
     const q = QUETES[s.id], e = state.quetes.encours[s.id];
     if (!e) continue;
+    s.ou.but = null;
     if (s.prete) { vise(state, s.id, -1, s.ou); continue; }
     const ax = s.ou.x, az = s.ou.z;
     let best = Infinity, but = -1;
@@ -1177,11 +1194,11 @@ export function vaOu(state, suivi) {
       const d = Math.sqrt(d2(state.hero, s.ou)) - (s.ou.x === ax && s.ou.z === az ? FIDELE : 0) + (s.ou.ici ? 0 : 1e3);          // d'abord ce qui se fait ici, puis la porte
       if (d < best) { best = d; but = i; }
     }
-    if (but >= 0) vise(state, s.id, but, s.ou, ax, az);
+    if (but >= 0) { vise(state, s.id, but, s.ou, ax, az); s.ou.but = but; }
   }
 }
 
-/** Les quêtes à montrer pendant le jeu (3 au plus) : [{ id, titre, histoire, contrat, prete, rend, buts, ou: { zone, x, z, r, nom, ici } (vide : nulle part où aller en ce moment) }]. Toujours la même liste tant que rien ne change. */
+/** Les quêtes à montrer pendant le jeu (3 au plus) : [{ id, titre, histoire, contrat, prete, rend, buts, ou: { zone, x, z, r, nom, ici, but } (sans zone : nulle part où aller en ce moment ; but : le numéro de celui où l'on va, ou null) }]. Toujours la même liste tant que rien ne change. */
 export const suivi = (state) => state.monde.suivi;
 
 /** Garde une quête en haut du suivi, ou la relâche. */
@@ -1235,11 +1252,11 @@ function debloque(q, e, pages) {
 /** Remet d'aplomb les quêtes venues d'une sauvegarde : ce qui n'existe plus est retiré, le reste est gardé. */
 export function rangeQuetes(brut) {
   const o = brut && typeof brut === 'object' ? brut : {}, tab = (t) => (Array.isArray(t) ? t : []);
-  const faites = [...new Set(tab(o.faites).filter((id) => QUETES[id] && !QUETES[id].contrat))], encours = {};
+  const faites = [...new Set(tab(o.faites).filter((id) => QUETES[id] && !QUETES[id].contrat))], encours = {}, lots = {};
+  const objets = (t) => tab(t).filter((x) => x && typeof x === 'object' && baseDe(x) && Number.isFinite(x.score));
   for (const [id, e] of Object.entries(o.encours && typeof o.encours === 'object' ? o.encours : {})) {
     const q = QUETES[id];
     if (!q || faites.includes(id) || !e || typeof e !== 'object') continue;
-    const objets = (t) => tab(t).filter((x) => x && typeof x === 'object' && baseDe(x) && Number.isFinite(x.score));
     encours[id] = { compte: q.buts.map((b, i) => borne(Math.round(Number(tab(e.compte)[i])) || 0, 0, quantite(b))) };
     if (e.choix) encours[id].choix = objets(e.choix);
     if (e.objets) encours[id].objets = objets(e.objets);
@@ -1248,10 +1265,15 @@ export function rangeQuetes(brut) {
     if (Number.isFinite(e.rate)) encours[id].rate = borne(Math.round(e.rate), 0, 99);       // la malchance déjà eue compte toujours
     debloque(q, encours[id], tab(o.pages));
   }
+  for (const [id, l] of Object.entries(o.lots && typeof o.lots === 'object' ? o.lots : {})) {
+    if (!QUETES[id] || faites.includes(id) || encours[id] || !Number.isFinite(l?.niveau)) continue;
+    const cle = l.choix ? 'choix' : 'objets', t = objets(l[cle]);
+    if (t.length) lots[id] = { niveau: l.niveau, [cle]: t };
+  }
   const tableau = {};
   for (const z in CONTRATS_ZONE) tableau[z] = borne(Math.round(Number(o.tableau?.[z])) || 0, 0, CONTRATS_ZONE[z].length - 1);
   return {
-    encours, faites, tableau,
+    encours, faites, tableau, lots,
     pages: [...new Set(tab(o.pages).filter((n) => Number.isInteger(n) && PAGES[n]))],
     epingles: tab(o.epingles).filter((id) => encours[id]).slice(0, MONTRE),
   };

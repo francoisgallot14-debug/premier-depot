@@ -11,6 +11,8 @@ import { rangeRepas } from './repas.js';
 import { XP_NIVEAUX } from './niveaux.js';
 import { ZONES } from './zones.js';
 import { exporteMonde, lieuSur } from './monde.js';
+import { refaitSuivi, vaOu } from './quetes.js';
+import { ouRevenir } from './camp.js';
 import { collide, degage } from './map.js';
 import { createGame } from './game.js';
 
@@ -57,23 +59,24 @@ export function charge(texte) {
 }
 
 // ───────────────────────── Reprendre où l'on était ─────────────────────────
-const CALME = 16;                 // un monstre plus près que ça (m) : l'endroit n'est pas sûr, on reprend au refuge
+const CALME = 16;                 // un monstre plus près que ça (m) : l'endroit n'est pas sûr, on reprend au refuge (ou à une lanterne, si elle est plus proche)
 
-/** Comme sauve(), avec l'endroit où il se tient et la date (millisecondes). */
+/** Comme sauve(), avec l'endroit où il se tient (tombé : celui où il va se relever) et la date (millisecondes). */
 export function sauvePartie(state, date = 0) {
-  const h = state.hero, r = (v) => Math.round(v * 100) / 100;
-  return JSON.stringify({ ...JSON.parse(sauve(state)), lieu: h.alive ? { x: r(h.x), z: r(h.z), yaw: r(h.yaw) } : null, date });
+  const h = state.hero, r = (v) => Math.round(v * 100) / 100, p = h.alive ? h : ouRevenir(state);
+  return JSON.stringify({ ...JSON.parse(sauve(state)), lieu: { x: r(p.x), z: r(p.z), yaw: r(h.yaw) }, date });
 }
 
-/** Texte → la partie, prête à jouer : sur place si l'endroit est sûr, sinon au refuge. null si le texte ne dit rien. */
+/** Texte → la partie, prête à jouer : sur place si l'endroit est sûr, sinon là où l'on se relève. null si le texte ne dit rien. */
 export function reprend(texte, opts = {}) {
   const lu = charge(texte);
   if (!lu) return null;
   const state = createGame({ seed: 7, ...opts, ...lu }), { lieu } = JSON.parse(texte), { depart } = ZONES[state.zone], { refuge } = state.map, h = state.hero;
-  const bon = estObjet(lieu) && Number.isFinite(lieu.x) && Number.isFinite(lieu.z) && state.map.ouvert(lieu.x, lieu.z)
+  const dit = estObjet(lieu) && Number.isFinite(lieu.x) && Number.isFinite(lieu.z), bon = dit && state.map.ouvert(lieu.x, lieu.z)
     && (lieuSur(state, lieu.x, lieu.z) || state.mobs.every((m) => Math.hypot(m.x - lieu.x, m.z - lieu.z) > CALME));
-  const p = degage(state.map, collide(state.map, bon ? { x: lieu.x, z: lieu.z } : { x: refuge.x, z: refuge.z }, SOLDAT.rayon), SOLDAT.rayon);     // on a pu bâtir ici depuis
+  const p = degage(state.map, collide(state.map, bon ? { x: lieu.x, z: lieu.z } : ouRevenir(state, dit ? lieu : refuge), SOLDAT.rayon), SOLDAT.rayon);     // on a pu bâtir ici depuis
   h.x = p.x; h.z = p.z; h.yaw = bon && Number.isFinite(lieu.yaw) ? lieu.yaw : depart.yaw;
   state.monde.sur.x = h.x; state.monde.sur.z = h.z;
+  vaOu(state, state.monde.suivi = refaitSuivi(state));                       // les repères ont été choisis avant qu'il soit à sa place
   return state;
 }

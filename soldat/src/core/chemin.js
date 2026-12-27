@@ -11,12 +11,13 @@ export const BRAISES = 14;                        // au plus
 const versQui = (quoi, pas) => ({ quoi, id: pas.pnj, x: pas.x, z: pas.z, r: 2, nom: pas.nom, ici: pas.ici });
 /**
  * Vers quoi aller : { quoi: 'promotion' | 'quete' | 'pas', id, x, z, r, nom, ici }, ou null. La même chose que la première ligne de l'écran (relisSuivi, ui.js) :
- * un grade qui nous attend ici ; ce que le joueur a mis en tête ; la suite de l'histoire, si elle attend qu'on aille voir quelqu'un ; la première quête du suivi ; n'importe qui d'autre à voir.
+ * ce que le joueur a mis en tête ; un grade qui nous attend ici ; la suite de l'histoire, si elle attend qu'on aille voir quelqu'un ; la première quête du suivi ; n'importe qui d'autre à voir.
  */
 export function cap(state) {
   const pas = prochainPas(state), s = state.monde.suivi.find((q) => Number.isFinite(q.ou.x));     // une quête qui ne mène nulle part en ce moment laisse sa place
-  if (pas?.promotion && pas.ici) return versQui('promotion', pas);
-  if (s && !(pas?.histoire && histoireAttend(state) && !state.quetes.epingles.includes(s.id))) return { quoi: 'quete', id: s.id, x: s.ou.x, z: s.ou.z, r: s.ou.r, nom: s.ou.nom, ici: s.ou.ici };
+  const choisie = !!s && state.quetes.epingles.includes(s.id);
+  if (pas?.promotion && pas.ici && !choisie) return versQui('promotion', pas);
+  if (s && (choisie || !(pas?.histoire && histoireAttend(state)))) return { quoi: 'quete', id: s.id, x: s.ou.x, z: s.ou.z, r: s.ou.r, nom: s.ou.nom, ici: s.ou.ici };
   return pas ? versQui('pas', pas) : null;
 }
 

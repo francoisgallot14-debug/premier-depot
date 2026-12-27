@@ -3,6 +3,7 @@
 //   'g1:2'      son but numéro 2 est atteint      'g1@pieu_4'  ce lieu-là vient d'être touché pour elle      (ou elle est rendue)
 //   'grade:3'   le grade 3 est atteint            'veilleuse:foret'  cette Veilleuse brûle
 //   'poste:odon'  cette recrue garde un relais    'mur:pierre'  de quoi sont faits les remparts
+//   'contrat'   un contrat du Guet est en cours, ou l'on en a déjà rendu un
 //   '!f3'       le contraire
 //   ['a', 'b']  tout ça à la fois                 { un: ['a', 'b'] }  au moins un
 // Ce fichier n'a besoin d'aucun autre : tous peuvent s'en servir.
@@ -19,6 +20,7 @@ export function vrai(state, c) {
   if (c.endsWith('+')) { const id = c.slice(0, -1); return faites.includes(id) || !!encours[id]; }
   const lieu = c.indexOf('@');
   if (lieu > 0) { const id = c.slice(0, lieu); return faites.includes(id) || !!encours[id]?.vus?.includes(c.slice(lieu + 1)); }
+  if (c === 'contrat') return (state.camp?.contrats || 0) > 0 || Object.keys(encours).some((id) => QUETES[id].contrat);
   const p = c.indexOf(':');
   if (p < 0) return faites.includes(c);
   const a = c.slice(0, p), b = c.slice(p + 1);

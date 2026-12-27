@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { createRng } from '../core/rng.js';
 import { shared } from './materials.js';
-import { AIR, BLEME, BORD_GLSL, QUALITES, poserBleme, poserBord, teindreBleme } from './scene.js';
+import { AIR, BLEME, BORD_GLSL, HEURE_BLEME, QUALITES, battement, poserBleme, poserBord, teindreBleme } from './scene.js';
 
 const DUREE = 3.2;            // secondes : elle recule de l'ancien bord au nouveau
 const PARTOUT = -14;          // quand elle s'en va pour de bon : tout est ouvert, à cette distance du bord (m)
@@ -77,8 +77,8 @@ function creerVoiles() {
       void main() {
         float t = uBl[0].w * 0.16 + aP.w * 40.0, s = aN.w * clamp(distance(uEye, aP.xyz) / 14.0, 0.5, 1.0), u = uBl[0].y, va = aN.z > 0.5 && aN.z < 1.5 ? 1.0 : 0.0, vient = aN.z > 1.5 ? 1.0 : 0.0;
         // elle va et vient au ras du bord ; quand la brume recule, elle file avec et se déchire
-        vec3 w = aP.xyz; w.xz += aN.xy * (0.7 * sin(t * 1.3) + va * 11.0 * u * u) + vec2(-aN.y, aN.x) * 1.3 * sin(t * 0.7);
-        vec2 e = position.xy * s * vec2(1.0 + va * u * 0.7, (0.52 + 0.05 * sin(t * 2.1)) * (1.0 + va * u * 0.5));
+        vec3 w = aP.xyz; w.xz += aN.xy * (0.7 * sin(t * ${battement(166, 0.16)}) + va * 11.0 * u * u) + vec2(-aN.y, aN.x) * 1.3 * sin(t * ${battement(89, 0.16)});
+        vec2 e = position.xy * s * vec2(1.0 + va * u * 0.7, (0.52 + 0.05 * sin(t * ${battement(267, 0.16)})) * (1.0 + va * u * 0.5));
         vec3 vers = uEye - w; float d = length(vers); vers /= max(d, 0.01);
         vec3 cote = normalize(vec3(vers.z, 0.0, -vers.x)), haut = normalize(mix(vec3(0.0, 1.0, 0.0), cross(vers, cote), 0.55));
         w.y += 0.14 * s + 0.45 + va * u * 1.4;
@@ -158,7 +158,7 @@ export function createBleme(scene, map, { quality = 'belle', theme = 'foret' } =
     update(dt, state) {
       if (!presence) return;
       const { x, z } = state.hero;
-      heure = (heure + dt) % 4000;
+      heure = (heure + dt) % HEURE_BLEME;
       if (recul < 1 && (recul = Math.min(1, recul + dt / DUREE)) === 1) {
         places = places.filter((p) => p.sorte !== 1); for (const p of places) p.sorte = 0;
         if (!brume) { presence = 0; apres = null; }

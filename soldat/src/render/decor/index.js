@@ -32,9 +32,10 @@ const DUREE_FLAMME = 4.5;         // secondes pour qu'une Veilleuse rallumée ch
  * @param {object} map
  * @param {{quality?: 'belle'|'economie', theme?: 'foret'|'marais'|'cols', stage?: object}} [o]
  *   stage : la scène (createStage). S'il est donné, le décor règle lui-même le ciel, la brume et la lumière de la zone.
+ *   montre : ce que l'histoire laisse déjà voir (regie.carte), un peu en retard sur la carte des règles. Rien : la carte elle-même.
  * update(dt, heroX, heroZ, camera?) : à chaque image, après avoir placé la caméra.
  */
-export function createDecor(map, { quality = 'belle', theme = map.zone?.theme || 'foret', stage = null } = {}) {
+export function createDecor(map, { quality = 'belle', theme = map.zone?.theme || 'foret', stage = null, montre = map } = {}) {
   const T = THEMES[theme] || THEMES.foret, C = palette(T.couleurs), R = map.radius, zone = map.zone || {};
   if (stage) stage.setTheme(T.id, { rayon: R }); else bordDuMonde(R);
   const S = SOLEIL.clone(), axes = axesSoleil(S), [AXE_X, AXE_Y] = axes;
@@ -220,12 +221,13 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
   const cam2 = new THREE.PerspectiveCamera(75, 1.9, 0.2, 170), frustum = new THREE.Frustum(), VP = new THREE.Matrix4();
   const oeil = new THREE.Vector3(1e9, 0, 0), regard = new THREE.Vector3(), e2 = new THREE.Vector3(), r2 = new THREE.Vector3();
   let hx0 = 1e9, hz0 = 1e9, ox0 = 1e9, oz0 = 1e9, fov0 = 0, asp0 = 0;
-  let version = -1;                                   // map.version la dernière fois : la Blême a pu reculer
+  let version = -1;                                   // montre.version la dernière fois : la Blême a pu reculer
   let plafond = Infinity;                             // les arbres plus loin que ça n'ont pas droit au modèle détaillé
   let recul = 0;                                      // de combien l'œil est plus loin du héros que dans la vue proche
+  const BATI = 40;                                    // m : voir decouper
   const MARGE = 1.6, NOYE = 10, proches = new Float32Array(16);
   const vue = (x, y, z, r) => {
-    if (map.brume && map.brume.dist(x, z) > NOYE + r) return false;      // au fond de la Blême : elle le cache tout entier
+    if (montre.brume && montre.brume.dist(x, z) > NOYE + r) return false;      // au fond de la Blême : elle le cache tout entier
     const pl = frustum.planes;
     for (let k = 0; k < 4; k++) { const p = pl[k]; if (p.normal.x * x + p.normal.y * y + p.normal.z * z + p.constant < -r - MARGE) return false; }
     return true;
@@ -243,10 +245,12 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
       m.visible = d < loin || c > 50;
       if (d > 27 + recul * 0.5) m.geometry.setDrawRange(fin, total - fin); else m.geometry.setDrawRange(0, fin);
     }
-    for (const l of [paquets, camp.paquets]) for (const p of l) {
+    // les petites choses ne se dessinent plus au loin. Celles que l'histoire a bâties (bougies, caisses, insignes) attendent bien plus : c'est notre avancement, il se voit même du ciel
+    const petits = belle ? 24 : 12;
+    for (const [l, pres] of [[paquets, petits], [camp.paquets, BATI]]) for (const p of l) {
       const d = hypot(p.x - oeil.x, p.z - oeil.z) - p.r, de = p.debut || 0;      // debut : le chantier ne dessine plus ce qui est déjà rangé
       p.m.visible = p.total > de && d < loin && (vue(p.x, p.y, p.z, p.r) || hypot(p.x - hx, p.z - hz) < p.r + 6);
-      p.geo.setDrawRange(de, max(0, (d > (belle ? 24 : 12) - min(4, recul) ? p.gros : p.total) - de));
+      p.geo.setDrawRange(de, max(0, (d > pres - min(4, recul) ? p.gros : p.total) - de));
       p.m.castShadow = Q.ombres && d < 14 + recul * 0.3;
     }
     for (const l of lots) { l.trier(vue, oeil.x, oeil.z, loin); if (l.arbre) l.cimer(dt, oeil.x, oeil.y, oeil.z); }
@@ -339,10 +343,10 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
     poserRecul(recul = max(0, e2.distanceTo(shared.uHero.value) - 7.7));
     regleRond(r2.x, r2.z);
     const bati = camp.update(dt, heroX, heroZ);          // quelque chose vient d'être bâti ou rangé : la découpe est à refaire
-    const bouge = map.version !== version || bati || e2.distanceToSquared(oeil) > 0.36 || r2.dot(regard) < 0.9995 || hypot(heroX - hx0, heroZ - hz0) > 0.6 || abs(cam.projectionMatrix.elements[5] - fov0) > 0.02 || cam.projectionMatrix.elements[0] !== asp0 && abs(cam.projectionMatrix.elements[0] - asp0) > 0.02;
+    const bouge = montre.version !== version || bati || e2.distanceToSquared(oeil) > 0.36 || r2.dot(regard) < 0.9995 || hypot(heroX - hx0, heroZ - hz0) > 0.6 || abs(cam.projectionMatrix.elements[5] - fov0) > 0.02 || cam.projectionMatrix.elements[0] !== asp0 && abs(cam.projectionMatrix.elements[0] - asp0) > 0.02;
     if (bouge) {
       const saut = e2.distanceToSquared(oeil) > 9;     // l'œil a changé d'endroit d'un coup (une porte, un relevé) : pas de fondu, tout est déjà en place
-      version = map.version; oeil.copy(e2); regard.copy(r2); hx0 = heroX; hz0 = heroZ;
+      version = montre.version; oeil.copy(e2); regard.copy(r2); hx0 = heroX; hz0 = heroZ;
       fov0 = cam.projectionMatrix.elements[5]; asp0 = cam.projectionMatrix.elements[0];
       decouper(cam, heroX, heroZ, saut ? 1 : dt);
     } else for (const l of lots) if (l.arbre && l.cimer(dt, e2.x, e2.y, e2.z)) garnir(l);
@@ -375,6 +379,8 @@ export function createDecor(map, { quality = 'belle', theme = map.zone?.theme ||
     group, theme: T.id, update, setQuality, dispose, setVeilleuse, setFeu, setPassage,
     /** Met le camp d'accord avec la partie (constructions, bannières, relais, feux rallumés). anime : sous nos yeux. */
     setCamp: camp.maj,
+    /** Un chantier est en cours : quelque chose monte, descend, ou le sol n'a pas fini de suivre. */
+    get occupe() { return camp.occupe; },
     poserCoffre: tresors.poserCoffre, retirerCoffre: tresors.retirerCoffre, setCoffre: tresors.setCoffre,
     poserObjet: tresors.poserObjet, retirerObjet: tresors.retirerObjet, synchroniser: tresors.synchroniser,
     /** Repères pour les effets et les sons : toutes les lumières { genre, x, y, z, taille, force, k (0 à 1, l'instant présent) }. */

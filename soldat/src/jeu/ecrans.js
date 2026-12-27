@@ -28,7 +28,7 @@ export function createEcrans(racine, jeu, { commence, sauve, tenueChangee, pret 
 
   // ───────── Titre ─────────
   const titre = createTitre(racine, {
-    parties: parties.liste, portrait,
+    parties: parties.liste, abimee: parties.abimee, portrait,
     surJoue(id) {
       // un autre onglet a pu la faire avancer : dans ce cas, on la relit
       const state = id === jeu.id && jeu.state && parties.aJour(id) ? jeu.state : parties.ouvre(id);

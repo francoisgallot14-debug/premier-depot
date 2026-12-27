@@ -18,18 +18,18 @@ const RECIT = {
   g5: 'Trois tentes et un feu froid : c’était nous. Il y a un rempart, maintenant, et des portes à fermer le soir. Brune en a fait le tour sur les épaules du petit Luc. Je n’ai rien dit.',
   f8: 'Croc-Gris gardait la tour mieux que nous. Il a mordu celui qui éteignait le feu. Sur l’insigne tordu, deux lettres : A. V. Aubin Vaur, notre capitaine.',
   f9: 'La lanterne d’Adèle a suffi. La Veilleuse de Chênebrume brûle. Tancrède se souvient de mon nom. C’est le sien qu’il cherche.',
-  m1: 'Aubin est parti vers le sud avec nos braises dans une marmite. La passeuse l’a vu. Elle ne dira rien : il a payé pour ça.',
+  m1: 'Aubin est parti vers le sud avec nos braises dans une marmite. La passeuse l’a vu. Elle ne dira rien : il a payé pour ça. Moi, elle me fait demi-tarif, comme aux chèvres.',
   m2: 'Isaure a parlé quand même. Il avait les mains brûlées, et il répétait à sa marmite : « Pas elle. »',
   m3: 'Les Veilleuses ne vivent pas de bois. Elles mangent la mémoire de celui qui les garde. À Chênebrume, la suivante devait être Lise, sa fille.',
-  m5: 'La cloche du cimetière a sonné. Les noyés ont retrouvé leur porte. Hermance l’a écoutée jusqu’au bout.',
+  m5: 'La cloche du cimetière a sonné. Les noyés ont retrouvé leur porte. Le soir, des bougies brûlaient aux Pilotis. Personne n’a dit qui les avait mises.',
   m8: 'Un champignon grand comme une maison couvait nos braises. Il devait avoir peur du noir, lui aussi.',
-  m9: 'Hermance a choisi ce qu’elle donnait au feu : tous ses lundis. Personne ne lui avait jamais dit qu’on pouvait choisir. Tristelande brûle.',
+  m9: 'Hermance a choisi ce qu’elle donnait au feu : tous ses lundis. Personne ne lui avait jamais dit qu’on pouvait choisir. Tristelande brûle, et deux voisins se sont enfin dit leurs noms.',
   c1: 'Lise est vivante, et très en colère. Son père a éteint trois feux pour qu’elle n’en garde aucun. Personne ne lui a demandé son avis.',
   c3: 'Martin. Odile. Le grand Paul. Le petit Paul. Suzon. Anselme. Éloi a dit leurs noms à voix haute. Il garde la porte, maintenant.',
   c6: 'Les quatre lanternes de la vieille route sont rallumées. Là-haut, quelque chose a bougé. Il a vu.',
   c7: 'La Vouivre dormait sur les braises. Elle avait froid, c’est tout. Ici, tout le monde a froid.',
   c8: 'J’ai arrêté le capitaine dans la cour du fort. Ses yeux étaient bleus. Il respire encore.',
-  c9: 'Aubin a donné sa mémoire au feu, parce qu’il le voulait bien. Il ne connaît plus Lise. Elle lui raconte qui il était, un souvenir par soir.',
+  c9: 'Aubin a donné sa mémoire au feu, parce qu’il le voulait bien. Il ne connaît plus Lise. Elle lui raconte qui il était, un souvenir par soir. À Chênebrume, trois lanternes brûlent au rempart.',
 };
 const VUES = [['encours', 'En cours'], ['faites', 'Faites'], ['histoire', 'L’histoire'], ['guet', 'Le Guet']];
 
@@ -47,12 +47,14 @@ export function conseil(R, state, id) {
 export function reperes(R, state, ...ids) {
   const l = R.refaitSuivi(state);                     // refait : en pause, le suivi du jeu n'a pas encore appris ce qu'on vient d'y épingler
   for (const id of ids) if (state.quetes.encours[id] && !l.some((s) => s.id === id)) l.push({ id, titre: R.QUETES[id].titre, prete: R.estPrete(state, id), buts: R.butsDe(state, id), ou: {} });
+  for (const s of l) s.ou = { ...state.monde.suivi.find((v) => v.id === s.id)?.ou };       // le repère du moment : entre deux buts aussi proches, on montre celui que suivent les braises
   R.vaOu(state, l);
-  for (const s of l) s.ou ||= {};
   return l;
 }
-/** Le premier but qu'on peut faire maintenant, dans une ligne du suivi. */
+/** Ce qu'il faut faire maintenant, dans une ligne du suivi : le but où mènent les braises (`ou.but`, voir vaOu) ; s'il n'y a nulle part où aller, le premier qu'on peut faire. */
 export function butOuvert(s) {
+  const vise = s.buts[s.ou?.but];
+  if (vise && !vise.fait) return vise;
   for (const b of s.buts) if (!b.fait && !b.ferme) return b;
   return null;
 }
@@ -156,16 +158,17 @@ export function createJournal({ regles: R, surCarte, surSuit }) {
     }
     if (!ids.includes(choisie)) choisie = debout && !enCours ? null : ids[0];
     const ou = enCours ? Object.fromEntries(reperes(R, etat, ...ids).map((s) => [s.id, s.ou])) : {};
+    const sansToi = etat.camp.rattrapees || [];      // une partie d'avant le camp : comptées comme faites sans avoir été jouées
     let region = null;
     for (const id of ids) {
-      const q = R.QUETES[id], prete = enCours && R.estPrete(etat, id), but = enCours && !prete ? butOuvert({ buts: R.butsDe(etat, id) }) : null, c = conseil(R, etat, id);
+      const q = R.QUETES[id], prete = enCours && R.estPrete(etat, id), but = enCours && !prete ? butOuvert({ buts: R.butsDe(etat, id), ou: ou[id] }) : null, c = conseil(R, etat, id);
       if (!enCours && q.zone !== region) {
         region = q.zone;
         const combien = ids.filter((x) => R.QUETES[x].zone === region).length;
         liste.append(el('h4', 'journal-region', {}, `${propre(R.ZONES[region].nom)}<small>${combien}${nb}quête${combien > 1 ? 's' : ''}</small>`));
       }
       const loin = ou[id]?.zone && !ou[id].ici ? `<small class="ailleurs">${propre(R.ZONES[ou[id].zone].nom)}</small>` : '';
-      const b = bouton(`journal-quete${id === choisie ? ' choisie' : ''}`, q.titre, `<i>${enCours ? icones.flamme(prete ? 'bleue' : 'doree') : icones.icone('coche')}</i><span><b>${propre(q.titre)}</b><small>${propre(!enCours ? `Pour ${R.quiCest(q.donneur)}` : prete ? R.vaVoir(q.rend, 'Retourne') : but?.texte)}</small>${loin}</span>${enCours ? `<em>${but?.n > 1 ? `${but.compte}/${but.n}` : ''}<small class="conseil" data-ecart="${c.ecart}">niv.${nb}${c.niveau}</small></em>` : ''}`);
+      const b = bouton(`journal-quete${id === choisie ? ' choisie' : ''}`, q.titre, `<i>${enCours ? icones.flamme(prete ? 'bleue' : 'doree') : icones.icone('coche')}</i><span><b>${propre(q.titre)}</b><small>${propre(!enCours ? (sansToi.includes(id) ? 'Faite sans toi' : `Pour ${R.quiCest(q.donneur)}`) : prete ? R.vaVoir(q.rend, 'Retourne') : but?.texte)}</small>${loin}</span>${enCours ? `<em>${but?.n > 1 ? `${but.compte}/${but.n}` : ''}<small class="conseil" data-ecart="${c.ecart}">niv.${nb}${c.niveau}</small></em>` : ''}`);
       b.dataset.id = id;
       b.setAttribute('aria-expanded', String(id === choisie));
       auToucher(b, () => { choisie = debout && choisie === id ? null : id; detail.scrollTop = 0; montre(id); });

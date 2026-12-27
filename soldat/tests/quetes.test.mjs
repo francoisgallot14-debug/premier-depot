@@ -9,6 +9,7 @@ import * as Q from '../src/core/quetes.js';
 import { FIN_CHAPITRE, INTRO, LECTURES, PAGES, PNJS, bavardage, tenueDe } from '../src/core/dialogues.js';
 import { fr } from '../src/core/outils.js';
 import { valide } from '../src/core/perso.js';
+import { reprend, sauvePartie } from '../src/core/sauvegarde.js';
 import { desert } from './balance.mjs';
 
 const { QUETES, ORDRE_QUETES } = Q;
@@ -71,6 +72,7 @@ describe('le catalogue', () => {
   /** Les conditions d'une donnée, une par une (voir conditions.js) : chacune parle-t-elle de quelque chose qui existe ? */
   const atomes = (c) => (c == null ? [] : Array.isArray(c) ? c.flatMap(atomes) : typeof c === 'object' ? c.un.flatMap(atomes) : [c.replace(/^!/, '')]);
   function sens(c) {
+    if (c === 'contrat') return true;
     if (/^\w+\+?$/.test(c)) return !!QUETES[c.replace('+', '')];
     const [, a, signe, b] = /^(\w+)([:@])(\w+)$/.exec(c) || [];
     if (signe === '@') return !!QUETES[a]?.buts.some((k) => k.lieux?.includes(b));
@@ -80,7 +82,7 @@ describe('le catalogue', () => {
     const l = [];
     for (const z of Object.values(ZONES)) {
       l.push([`${z.id}.tableau`, z.tableau.si], [`${z.id}.toutOuvert`, z.toutOuvert]);
-      for (const quoi of ['pnj', 'meutes', 'evolutions', 'territoires']) for (const [k, o] of (z[quoi] || []).entries()) for (const c of ['si', 'des', 'jusqua']) l.push([`${z.id}.${quoi}.${o.id || k}.${c}`, o[c]]);
+      for (const quoi of ['pnj', 'meutes', 'evolutions', 'territoires']) for (const [k, o] of (z[quoi] || []).entries()) for (const c of ['si', 'des', 'jusqua', 'revient']) l.push([`${z.id}.${quoi}.${o.id || k}.${c}`, o[c]]);
     }
     for (const q of toutes) l.push([q.id, q.si]);
     const voit = (o, ou) => { if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) if (k === 'si' || k === 'apres') l.push([`${ou}.${k}`, v]); else voit(v, `${ou}.${k}`); };
@@ -173,8 +175,46 @@ describe('les textes', () => {
     assert.ok(FIN_CHAPITRE.texte.length <= 3 && lignes <= 5, `${FIN_CHAPITRE.texte.length} paragraphes, ${lignes} lignes`);
     for (const l of [INTRO, FIN_CHAPITRE.texte]) assert.ok(l.some((t) => t.includes('une arme, une gamelle, et la dernière tente')));
   });
-  test('la première mission dit qui trouver ; l’endroit, l’écran l’ajoute', () => {
-    assert.ok(!QUETES.m1.buts[0].texte.includes('Tristelande') && ZONES.marais.nom.includes('Tristelande'));
+  test('un but dans une autre région dit qui ou quoi trouver ; la région, l’écran l’ajoute', () => {
+    const NOMS = ['Chênebrume', 'Tristelande', 'Givrelune'];
+    for (const n of NOMS) assert.ok(Object.values(ZONES).some((z) => z.nom.includes(n)));
+    let loin = 0;
+    for (const q of toutes) for (const b of q.buts) if (zoneDuBut(q, b) !== zoneDuPnj(q.donneur)) { loin++; for (const n of NOMS) assert.ok(!b.texte.includes(n), `${q.id} : « ${b.texte} »`); }
+    assert.ok(loin >= 8, `${loin} buts`);
+  });
+  test('ce que chacun dit suit l’histoire : le piège oublié, le relais gardé, l’Émissaire reconnu', () => {
+    const dit = (faites, id, o = {}) => { const s = partie({ quetes: { faites, encours: o.encours || {} }, camp: { grade: 5, relais: o.relais || {} } }); return [...new Set([0, 1, 2, 3, 4, 5].map((t) => bavardage(s, id, t)))].join(' / '); };
+    const HISTOIRE = ORDRE_QUETES.filter((id) => QUETES[id].histoire), jusqua = (id) => HISTOIRE.slice(0, HISTOIRE.indexOf(id) + 1);
+    // au camp depuis cinq minutes, on ne parle plus du cerf ni de la cage
+    assert.match(dit(avant('g1'), 'colin', { encours: { g1: { compte: [1, 0, 0, 0] } } }), /cerf/);
+    assert.doesNotMatch(dit(avant('g1'), 'colin', { encours: { g1: { compte: [1, 1, 2, 0] } } }), /cerf|coincé/);
+    assert.match(dit(avant('g2'), 'mahaut', { encours: { g2: { compte: [1, 1, 0] } } }), /cage/);
+    assert.doesNotMatch(dit(avant('g2'), 'mahaut', { encours: { g2: { compte: [1, 1, 1] } } }), /cage|clé/);
+    // une recrue à son relais parle de son relais, du premier jour à la fin
+    for (const id of ['odon', 'ysolde', 'petit_luc']) for (const f of [jusqua('g3'), jusqua('f9'), jusqua('m9'), HISTOIRE]) assert.notEqual(dit(f, id, { relais: { relais_sud: id } }), dit(f, id), `${id} après ${f.at(-1)}`);
+    // au camp, chacun a du neuf après chaque Veilleuse
+    for (const id of ['tancrede', 'brune', 'perrine', 'colin', 'mahaut', 'odon', 'ysolde', 'petit_luc', 'berthe', 'anselme']) { const l = ['f9', 'm9', 'c9'].map((q) => dit(jusqua(q), id)); assert.equal(new Set(l).size, 3, id); }
+    // et là-bas aussi, au milieu de l'histoire
+    for (const [id, qs] of Object.entries({ isaure: ['m1', 'm2', 'm5', 'm9', 'c9'], hermance: ['m2', 'm3', 'm5', 'm9', 'c9'], firmin: ['m5', 'm8', 'm9'], basile: ['m9', 'c9'], nanon: ['m9', 'c9'], barnabe: ['c1', 'c3', 'c6', 'c9'], eloi: ['c1', 'c3', 'c6', 'c9'], lise: ['c1', 'c6', 'c7', 'c9'] })) assert.equal(new Set(qs.map((q) => dit(jusqua(q), id))).size, qs.length, id);
+    // personne n'annonce la fin avant qu'on la raconte ; Cerise n'est pas là tant qu'elle boude
+    assert.doesNotMatch(dit(HISTOIRE, 'brune'), /Aubin est vivant/); assert.match(dit([...HISTOIRE, 'c19'], 'brune'), /Aubin est vivant/);
+    for (const f of [jusqua('c3'), jusqua('c6'), HISTOIRE]) assert.doesNotMatch(dit(f, 'barnabe'), /Cerise/);
+    // on parle au nom du Guet : chacun, là-bas, le remarque la première fois
+    for (const [t, qui] of [[QUETES.m1.buts[0].repliques, 'Isaure'], [QUETES.m3.textes.rendu, 'Hermance'], [Q.textesDe({ quetes: { faites: [] } }, 'c3', 'propose'), 'Éloi'], [Q.textesDe({ quetes: { faites: [] } }, 'c4', 'propose'), 'Éloi'], [QUETES.c9.buts[0].repliques, 'Aubin']]) assert.match(t[0], /Guet|Émissaire|Brune/, qui);
+    // Éloi ne se présente qu'une fois
+    assert.doesNotMatch(Q.textesDe({ quetes: { faites: ['c3'] } }, 'c4', 'propose')[0], /Garde Éloi/); assert.doesNotMatch(Q.textesDe({ quetes: { faites: ['c4'] } }, 'c3', 'propose')[0], /Garde Éloi/);
+    // Brune ne monte pas sur les épaules de quelqu'un qui garde un relais
+    const rempart = (relais) => Q.textesDe({ quetes: { faites: [] }, camp: { relais } }, 'g5', 'rendu')[0];
+    assert.match(rempart({}), /Assise sur les épaules/); assert.match(rempart({ relais_mare: 'petit_luc' }), /revenir de son relais|de son relais/);
+  });
+  test('la ronde vient quand on la commande, et pas tout de suite après le même tour', () => {
+    assert.ok(ORDRE_QUETES.indexOf('f14') > ORDRE_QUETES.indexOf('f5') && QUETES.f14.requiert.includes('f5'));
+  });
+  test('une réplique tient dans son papier, sur un téléphone étroit : six lignes au plus', () => {
+    const lignes = (t) => { let n = 1, l = 0; for (const mot of t.split(' ')) { if (l && l + 1 + mot.length > 36) { n++; l = 0; } l += mot.length + (l ? 1 : 0); } return n; };
+    const voit = (o, ou) => { if (typeof o === 'string') { if (/[ ]/.test(o)) assert.ok(lignes(o) <= 6, `${ou} : ${lignes(o)} lignes, « ${o} »`); } else if (o && typeof o === 'object') for (const k in o) voit(o[k], `${ou}.${k}`); };
+    for (const q of toutes) { voit(q.textes, q.id); for (const b of q.buts) voit(b.repliques, q.id); }
+    for (const id in PNJS) voit(PNJS[id].bavarde.map((g) => g.t), id);
   });
   test('chacun a un visage que le créateur de personnages permet', () => {
     for (const [id, p] of Object.entries(PNJS)) if (p.perso) { const v = valide(p.perso); for (const k in p.perso) assert.equal(v[k], p.perso[k], `${id} : ${k}`); }
@@ -274,6 +314,55 @@ describe('jouer les quêtes', () => {
     assert.equal(Q.rendQuete(s, 'f1', 0).ok, false);
     assert.ok(Q.abandonneQuete(s, 'f1').ok);
     assert.equal(Q.marqueur(s, 'tancrede'), 'nouvelle', 'abandonnée, elle se reprend');
+  });
+
+  test('laissée puis reprise, une quête garde sa récompense : recommencer ne la retire pas au sort', () => {
+    for (const id of ['kf1', 'f6']) {
+      let s = partie({ niveau: 3, quetes: { faites: avant('g4') } });
+      const lot = () => { const { choix, objets } = s.quetes.encours[id]; return JSON.stringify([choix, objets]); };
+      assert.ok(Q.prendQuete(s, id).ok); const vu = lot(); assert.ok(vu.length > 20, vu);
+      for (let k = 0; k < 6; k++) {
+        assert.ok(Q.abandonneQuete(s, id).ok);
+        if (k === 3) s = reprend(sauvePartie(s), { graineButin: 99 });              // fermer le jeu n'y change rien non plus
+        assert.ok(Q.prendQuete(s, id).ok); assert.equal(lot(), vu, `${id}, ${k + 1} fois`);
+      }
+      assert.deepEqual(s.quetes.lots, {});
+      // on a grandi entre-temps : la récompense suit, elle ne reste pas celle d'un niveau d'avant
+      Q.abandonneQuete(s, id); s.hero.niveau = 5; Q.prendQuete(s, id); if (QUETES[id].contrat) assert.notEqual(lot(), vu);
+    }
+    // une fois rendu, un contrat donne autre chose la fois d'après
+    const s = partie({ niveau: 3, quetes: { faites: avant('g4') } }), vus = new Set();
+    for (let k = 0; k < 8; k++) { s.quetes.tableau.foret = 0; Q.prendQuete(s, 'kf1'); vus.add(JSON.stringify(s.quetes.encours.kf1.choix || s.quetes.encours.kf1.objets)); accomplit(s, 'kf1'); Q.rendQuete(s, 'kf1', 0); s.sac.length = 0; }
+    assert.ok(vus.size >= 6, `${vus.size} récompenses différentes`);
+    // un texte abîmé ne casse rien
+    for (const lots of [null, 7, { zz: { niveau: 1 } }, { kf1: null }, { kf1: { niveau: 3, objets: ['x', { base: 'rien' }] } }]) assert.deepEqual(partie({ quetes: { faites: ['f1'], lots } }).quetes.lots, {});
+  });
+
+  test('le repère dit quel but il montre : celui où il mène, jamais un but fait ni fermé ; aucun quand tout est prêt', () => {
+    for (const id of ORDRE_QUETES.filter((q) => QUETES[q].histoire || QUETES[q].buts.length > 1)) {
+      const q = QUETES[id], n = q.buts.length;
+      for (let masque = 0; masque < 1 << n; masque++) {
+        if (q.ordre && (masque & (masque + 1))) continue;                          // dans l'ordre : on n'a pas fait la suite avant le début
+        const s = partie({ niveau: 15, zone: q.zone, veilleuses: ['foret', 'marais', 'cols'].filter((z) => z !== q.zone), camp: { grade: 5 }, quetes: { faites: avant(id), encours: { [id]: { compte: q.buts.map((b, i) => (masque >> i & 1 ? b.n || 1 : 0)) } } } });
+        const v = Q.suivi(s).find((x) => x.id === id);
+        if (v.prete) { assert.equal(v.ou.but, null, id); continue; }
+        const b = v.buts[v.ou.but], ouverts = v.buts.filter((o) => !o.fait && !o.ferme);
+        assert.ok(b ? ouverts.includes(b) : !v.ou.zone, `${id}, fait ${masque.toString(2)} : ${v.ou.but}`);
+        if (b && v.ou.ici && q.buts[v.ou.but].type === 'parler') assert.equal(v.ou.nom, PNJS[q.buts[v.ou.but].pnj].nom);
+      }
+    }
+    // deux buts possibles : c'est le plus près de nous qui est montré, et pas le premier de la liste
+    const s = partie({ camp: { grade: 3 }, quetes: { faites: avant('g3'), encours: { g3: { compte: [0, 0, 0] } } } }), vus = new Set();
+    for (const [x, z] of [[0, 0], [-20, 58], [-60, 30], [60, 25], [0, -50]]) { s.hero.x = x; s.hero.z = z; s.monde.change = true; update(s, {}, 0.3); vus.add(Q.suivi(s)[0].ou.but); }
+    assert.ok(vus.size >= 2, [...vus].join());
+  });
+  test('en rouvrant une partie, le repère part de là où l’on est, pas du camp', () => {
+    const s = partie({ quetes: { faites: avant('f3'), encours: { f3: { compte: [0] } } }, camp: {} });
+    s.hero.x = 13.5; s.hero.z = 38;
+    const u = reprend(sauvePartie(s)), { x, z } = Q.suivi(u)[0].ou, de = (o) => (a, b) => Math.hypot(a.x - o.x, a.z - o.z) - Math.hypot(b.x - o.x, b.z - o.z);
+    assert.ok(Math.hypot(u.hero.x - 13.5, u.hero.z - 38) < 1);
+    const l = ZONES.foret.meutes.filter((m) => m.espece === 'renard' && existe(u, 'foret', m)).sort(de(u.hero));
+    assert.equal(l.length, 3); assert.deepEqual({ x, z }, { x: l[0].x, z: l[0].z }); assert.notEqual(l.sort(de(ZONES.foret.refuge))[0].x, x, 'l’essai serait sans objet');
   });
 
   test('le tableau : deux contrats, un rendu laisse la place au suivant, cela ne finit jamais', () => {

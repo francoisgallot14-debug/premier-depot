@@ -97,6 +97,8 @@ export function poserBord(avant, apres) {
   for (let i = 0, j = 0; i < avant.length; i++) { d[j++] = demi(avant[i]); d[j++] = demi(apres[i]); }
   t.needsUpdate = true;
 }
+/** Son horloge revient à zéro toutes les 5000 s. Tout ce qui en dépend a fait alors un nombre entier de tours : elle ne saute pas. battement(n) : la vitesse d'un sinus qui en fait n. */
+export const HEURE_BLEME = 5000, battement = (n, vitesse = 1) => ((n * 2 * Math.PI) / (HEURE_BLEME * vitesse)).toFixed(7);
 /** presence 0 : plus de Blême, et plus rien à calculer. recul : 0 = le bord d'avant, 1 = celui d'après. dechire : 0 à 1, pendant qu'elle s'en va. */
 export function poserBleme(presence, recul = 1, dechire = 0, heure = 0) { const u = BLEME.uBl.value; u[0] = presence; u[1] = recul; u[2] = dechire; u[3] = heure; }
 /** jour, creux : ses deux couleurs, telles qu'à l'écran. haut : la hauteur de son dessus (m). */
@@ -124,7 +126,7 @@ export const BLEME_GLSL = /* glsl */`
   }
   vec3 teinteBleme(vec2 n, vec3 dir, vec3 air) {
     vec3 c = mix(uBl[2].rgb, uBl[1].rgb, clamp(n.x * 0.75 + (n.y - 0.5) * 1.5 + 0.12, 0.0, 1.0));
-    c = mix(c, vec3(0.42, 0.74, 0.86), 0.55 * smoothstep(0.42, 0.16, n.x) * (0.55 + 0.45 * sin(uBl[0].w * 0.8 + n.y * 14.0)));      // une lueur froide respire dans les creux
+    c = mix(c, vec3(0.42, 0.74, 0.86), 0.55 * smoothstep(0.42, 0.16, n.x) * (0.55 + 0.45 * sin(uBl[0].w * ${battement(636)} + n.y * 14.0)));      // une lueur froide respire dans les creux
     return mix(air, c, uBl[2].w * smoothstep(0.62, 0.14, dir.y));      // au-dessus, le ciel revient
   }
   // c : ce qu'on verrait sans elle ; w : ce point dans le monde

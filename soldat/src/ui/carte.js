@@ -46,15 +46,15 @@ export function createBoussole() {
   };
   return {
     e,
-    /** yaw : où regarde la caméra. objectif, refuge : { x, z } ou null. prete : l'objectif est quelqu'un à qui rendre une quête (flamme bleue). */
-    met(yaw, x, z, objectif, refuge, prete) {
+    /** yaw : où regarde la caméra. objectif, refuge : { x, z } ou null. prete : l'objectif est quelqu'un à qui rendre une quête (flamme bleue). loin : à combien il est, tel que le suivi l'écrit (rien quand on y est). */
+    met(yaw, x, z, objectif, refuge, prete, loin) {
       let y = yaw % TOUR;
       if (y > Math.PI) y -= TOUR; else if (y < -Math.PI) y += TOUR;
       glisse(Math.round(y * PX_RADIAN * 2));
       const d = pose(but, objectif, y, x, z), chezSoi = pose(maison, refuge, y, x, z);
       but.la(d < Infinity);
       maison.la(chezSoi >= 12 && chezSoi < Infinity && (d === Infinity || Math.abs(maison.ou - but.ou) > 30));       // jamais l'un sur l'autre
-      metres(d < 5 || d === Infinity ? '' : `${d > 40 ? Math.round(d / 2) * 2 : Math.round(d)}${nb}m`);
+      metres(loin);
       teinte(!!prete);
     },
   };
@@ -473,7 +473,7 @@ const VEILLEUSES = [
   { zone: 'marais', nom: 'Tristelande', x: 128, y: 206, mot: 'Un marais où l’eau monte sans bruit. On y passe en barque.' },
   { zone: 'cols', nom: 'Givrelune', x: 262, y: 176, mot: 'Les cols du levant, sous la neige. Le premier Guet y dort.' },
   { nom: 'Le Sud', x: 106, y: 326, mot: 'Un feu brûle encore par là-bas. On le voit les nuits claires.' },
-  { nom: 'Le bout des terres', x: 238, y: 316, mot: 'La plus vieille des cinq. Elle veille sur la mer.' },
+  { nom: 'Le bout des terres', x: 238, y: 316, mot: 'La plus lointaine des cinq. Elle veille sur la mer.' },
 ];
 const arbreR = (x, y) => `<path d="M${x} ${y}V${y - 4}M${x - 6} ${y - 5}A4 4 0 0 1 ${x - 3} ${y - 11}A4.6 4.6 0 0 1 ${x + 5} ${y - 11}A4 4 0 0 1 ${x + 6} ${y - 5}Z"/>`;
 const montR = (x, y, s = 1) => `<path d="M${x - 15 * s} ${y}L${x - 3 * s} ${y - 20 * s}L${x + 2 * s} ${y - 15 * s}L${x + 7 * s} ${y - 25 * s}L${x + 20 * s} ${y}"/><path d="M${x + 8 * s} ${y - 20 * s}L${x + 12 * s} ${y - 9 * s}M${x + 12 * s} ${y - 14 * s}L${x + 16 * s} ${y - 5 * s}M${x - 2 * s} ${y - 16 * s}L${x} ${y - 7 * s}" stroke-width=".9"/>`;

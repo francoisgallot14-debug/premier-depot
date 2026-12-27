@@ -223,6 +223,20 @@ describe('L’image suit l’histoire (jeu/vivants.js)', () => {
   test('toutes les espèces de la zone attendent, cachées, avant qu’on en ait besoin', () => {
     for (const zone in R.ZONES) { const { V, scene, s } = monde({ zone, niveau: 3 }), vues = V.vues.size + V.gens.size; assert.ok(scene.children.length >= vues + new Set(R.ZONES[zone].meutes.map((m) => m.espece)).size, zone); assert.ok(scene.children.every((o) => !o.visible)); assert.ok(s.mobs.length >= 0); V.vide(); assert.equal(scene.children.length, 0, zone); }
   });
+  test('ceux que l’histoire fera venir sont habillés d’avance, et personne deux fois : jamais une image arrêtée pour ça', () => {
+    for (const [zone, faites, encours, suite] of [['foret', ['f1'], { f2: {} }, ['f2', 'f3', 'g1', 'f4', 'g2', 'g3', 'g4', 'f5', 'g5', 'f8', 'f9']], ['marais', R.ORDRE_QUETES.filter((q) => R.QUETES[q].zone === 'foret'), {}, R.ORDRE_QUETES.filter((q) => R.QUETES[q].zone === 'marais')]]) {
+      const { s, V, image, scene } = monde({ zone, quetes: { faites, encours } }), corps = new Set([...V.reserve.values(), ...V.gens.values()].map((g) => g.f)); s.mobs.length = 0; image(3);
+      assert.ok(V.reserve.size >= 2 && [...V.reserve.values()].every((g) => !g.f.group.parent), 'hors de la scène, elles ne coûtent rien');
+      for (const q of suite) { s.quetes.encours = {}; s.quetes.faites.push(q); s.monde.change = true; image(3); for (let i = 0; i < 90; i++) image(1); for (const g of V.gens.values()) assert.ok(corps.has(g.f), `${q} : ${g.id} habillé en plein jeu`); }
+      assert.equal(V.gens.size, s.pnj.length);
+      if (zone === 'foret') for (const code of ['planter', 'poster:ysolde', 'poster:odon', 'rappeler', 'poster:petit_luc', 'rappeler']) { s.camp.grade = 5; assert.ok(R.agitRelais(s, 'relais_coupes', code).ok, code); image(100); for (const g of V.gens.values()) assert.ok(corps.has(g.f), `${code} : ${g.id}`); }
+      V.vide(); assert.equal(V.reserve.size, 0); assert.equal(scene.children.length, 0);
+    }
+  });
+  test('un corps caché ne recalcule pas ses os ; dès qu’on le voit, il est à jour', () => {
+    const { V, scene, image } = monde({ quetes: g2 }); image(2); scene.updateMatrixWorld(); const v = [...V.vues.values()].find((q) => !q.group.visible); let os = null; v.group.traverse((o) => { if (o.isBone) os ??= o; });
+    const avant = os.matrixWorld.elements[12]; v.group.position.x += 5; scene.updateMatrixWorld(); assert.equal(os.matrixWorld.elements[12], avant); v.group.visible = true; scene.updateMatrixWorld(); assert.ok(Math.abs(os.matrixWorld.elements[12] - avant - 5) < 1e-4); V.vide();
+  });
   test('tout près on y va à pied, plus loin on s’efface et on réapparaît, un nouveau venu arrive en douceur', () => {
     const { s, V, image, va } = monde({ quetes: g2 }), fini = (i) => { s.quetes.encours.g2.compte[i] = 1; s.monde.change = true; }; s.mobs.length = 0; s.monde.attend = false; va(54.5, 30); image(3);
     const g = V.gens.get('mahaut'), dissous = (q) => q.f.corps.mesh.material.userData.dissolve.value; assert.equal(g.f.group.visible, true); assert.equal(dissous(g), 0, 'déjà là quand on arrive');
@@ -233,6 +247,6 @@ describe('L’image suit l’histoire (jeu/vivants.js)', () => {
     let avant = dissous(h); for (let i = 0; i < 70; i++) { image(1); const d = dissous(h); assert.ok(d <= avant && avant - d < 0.05); avant = d; } assert.equal(avant, 0);
     // quelqu'un s'en va sous nos yeux, trop loin pour marcher
     const b = V.gens.get('brune'), q = s.pnj.find((o) => o.id === 'brune'), n = V.gens.size; assert.ok(b.f.group.visible); q.x += VUE.apied + 3; V.onEvent({ type: 'pnj_change' }, s); image(2); assert.ok(b.f.group.parent, 'elle finit de s’effacer'); assert.ok(dissous(b) > 0 && dissous(b) < 0.2);
-    image(60); assert.ok(!b.f.group.parent); assert.equal(V.gens.size, n); V.vide();
+    image(60); const c = V.gens.get('brune'); assert.ok(c !== b && c.f === b.f, 'puis le même corps apparaît là-bas'); assert.deepEqual([c.x, c.z, c.f.x], [q.x, q.z, q.x]); assert.equal(V.gens.size, n); V.vide();
   });
 });

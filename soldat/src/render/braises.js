@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { guide } from '../core/chemin.js';
 import { blendOpts, creeHasard, lotInstances } from './fx/commun.js';
+import { BLEME, BORD_GLSL } from './scene.js';
 
 const { min, max, abs, exp, hypot, floor, round } = Math;
 const PAS = 1.3;                  // m entre deux braises : celui de guide()
@@ -16,8 +17,9 @@ const COURSE = 8, ENTRE = 15;     // l'étincelle : m/s, et m entre deux passage
 const NAIT = 0.4, MEURT = 0.5;    // s
 
 const VERT = /* glsl */`attribute vec3 aCoin; attribute vec4 aP, aE, aN; varying vec2 vQ; varying vec4 vE; varying float vG, vHaut;
+  ${BORD_GLSL}
   void main() {
-    vG = aP.w; vE = aE; vHaut = aCoin.z; vQ = aCoin.xy; vec4 v;
+    vG = aP.w; vE = aE; float libre = horsBleme(aP.xz); vE.xz *= libre; vHaut = aCoin.z; vQ = aCoin.xy; vec4 v;      // le chemin s'arrête où la Blême est encore
     if (aCoin.z < 0.5) {                        // la braise, à plat sur la pente
       float s = sin(aP.w * 6.28318), c = cos(aP.w * 6.28318), d = distance(cameraPosition, aP.xyz);
       vec2 q = mat2(c, s, -s, c) * aCoin.xy * aE.w * clamp(d * 0.075, 1.0, 1.5);          // vue du ciel, elle garde une taille lisible
@@ -59,7 +61,7 @@ export function createBraises(scene) {
   const geo = new THREE.InstancedBufferGeometry(), coins = [], bas = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   for (let k = 0; k < 2; k++) for (const [x, y] of bas) coins.push(x, y, k);
   geo.setAttribute('aCoin', new THREE.Float32BufferAttribute(coins, 3)); geo.setAttribute('position', geo.attributes.aCoin); geo.setIndex([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7]);
-  const lot = lotInstances(geo, PLACES, ['aP', 'aE', 'aN']), mat = new THREE.ShaderMaterial({ ...blendOpts, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
+  const lot = lotInstances(geo, PLACES, ['aP', 'aE', 'aN']), mat = new THREE.ShaderMaterial({ ...blendOpts, uniforms: { ...BLEME }, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'braises'; mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false;
   scene.add(mesh);

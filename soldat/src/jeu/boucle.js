@@ -22,7 +22,7 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
   // où était la caméra aux dernières images (voir sousLeDoigt)
   const film = Array.from({ length: 16 }, () => ({ t: 0, matrixWorld: new Matrix4(), matrixWorldInverse: new Matrix4() }));
   let image = 0, horloge = 0, ralenti = 0, avant = 0, auto = true, taille = false, redessine = false, retard = 0, panneau = null;
-  const place = { haut: 1, gauche: 1 };
+  const place = { haut: 1, gauche: 1 }, scene = { calme: false, dit: (e) => jeu.ui.onEvent(e, jeu.state) };      // voir monde.update (zone.js)
 
   /** Les règles avancent de dt, puis tout ce qui se voit suit. force : des commandes toutes faites, à la place des joysticks (essais). */
   function avance(dt, force) {
@@ -35,6 +35,7 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
     for (let i = 0; i < evenements.length; i++) {
       const e = evenements[i];
       if (e.type === 'zone_entree') { jeu.ui.onEvent(e, state); surEvenement(e, state); continue; }   // l'image de cette zone arrive derrière le rideau
+      if (monde.garde(e, state)) { surEvenement(e, state); continue; }      // ce qui se bâtit, ce qui s'ouvre : on le dira quand ça se verra
       heros.onEvent(e, state);
       if (e.type === 'hit' && e.kill && !LENTS.has(e.source)) ralenti = ARRET;
       monde.onEvent(e, state);
@@ -61,7 +62,8 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
     const { state, monde, heros, stage } = jeu;
     heros.update(dt, state);
     heros.group.visible = state.hero.bond?.genre !== 'saut_brume';        // le mage n'est plus que brume, le temps du saut
-    extra.wolfSeen = monde.update(dt, dtCam, state, jeu.ui.screen === 'dialogue' ? libre() : null);
+    scene.calme = jeu.mode === 'jeu' && jeu.ui.screen === 'jeu';
+    extra.wolfSeen = monde.update(dt, dtCam, state, jeu.ui.screen === 'dialogue' ? libre() : null, scene);
     extra.yaw = monde.cam.yaw;
     const vue = film[++image % film.length];
     vue.t = horloge += dtCam;
@@ -126,7 +128,8 @@ export function createBoucle(jeu, { surEvenement, surImage }) {
       return;
     }
     // avant de dessiner : changer la taille de l'image l'efface
-    if (ms && jeu.options.qualite === 'auto') jeu.autoQ.frame(ms, !jeu.state.hero.inCombat);
+    if (jeu.monde.decor.occupe) jeu.autoQ.skip();            // un chantier ne dure que deux secondes : on n'enlaidit pas l'image pour ça
+    else if (ms && jeu.options.qualite === 'auto') jeu.autoQ.frame(ms, !jeu.state.hero.inCombat);
     redessine = false;
     const evenements = avance(dt, force);
     if (montre && jeu.monde.cam) dessine(dt);

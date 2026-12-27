@@ -14,6 +14,7 @@ import { ZONES } from '../core/zones.js';
  *   portrait: (perso, equipement) => Promise<string>,
  *   surJoue: (id) => void, surNouveau: (place) => void, surEfface: (id) => void,
  *   surCopie: (id) => string, surColle: (place, texte) => boolean,
+ *   abimee?: (place) => boolean,     une partie illisible dort à cette place libre
  *   effacee?: () => { perso, niveau }|null, surRends?: () => id|null,     la dernière partie effacée, et la remettre
  * }} on  « place » : le rang (0 à 3) d'une ligne vide ; id : celui de la partie.
  */
@@ -55,7 +56,7 @@ export function createTitre(root, on) {
 
   function ligneVide(place) {
     const li = el('li', 'p-place p-vide');
-    li.append(bouton('p-qui', () => { if (attend == null) on.surNouveau(place); }, el('span', 'p-portrait', dessin('', PLUS)), el('span', 'p-mots', el('b', 'p-nom', 'Nouveau personnage'))));
+    li.append(bouton('p-qui', () => { if (attend == null) on.surNouveau(place); }, el('span', 'p-portrait', dessin('', PLUS)), el('span', 'p-mots', el('b', 'p-nom', 'Nouveau personnage'), ...(on.abimee?.(place) ? [el('span', 'p-ou', 'Une partie abîmée était ici.')] : []))));
     return li;
   }
   function lignePartie(p, place) {
@@ -67,7 +68,7 @@ export function createTitre(root, on) {
       el('span', 'p-portrait', dessin('p-attente', ecusson(p.classe)), img),
       el('span', 'p-mots', el('b', 'p-nom', nom),
         el('span', 'p-etat', quiEst(p)),
-        el('span', 'p-ou', ZONES[p.zone]?.nom || p.zone), el('span', 'p-quand', `${quand(p.date)}${p.secours ? ' · copie d’avant, la dernière était abîmée' : ''}`)),
+        el('span', 'p-ou', ZONES[p.zone]?.nom || p.zone), el('span', 'p-quand', quand(p.date)), ...(p.secours ? [el('span', 'p-secours', `La dernière était abîmée${nb}: voici celle d’avant.`)] : [])),
       dessin('p-blason', ecusson(p.classe)));
     const rouge = bouton('p-encre p-rouge', () => {
       on.surEfface(p.id); choisie = null; rafraichis();

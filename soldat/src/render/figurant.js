@@ -46,7 +46,7 @@ function corpsAnime({ perso, equipement, cape = false }) {
 
 /** Ce que chacun fait de ses journées. */
 export const HABITUDES = {
-  tancrede: ['canne'], brune: ['platre'], perrine: ['travail', 'hanche'], isaure: ['croises', 'debout'], firmin: ['travail', 'dos'], hermance: ['canne'],
+  tancrede: ['canne'], brune: ['platre'], perrine: ['travail', 'hanche'], isaure: ['croises', 'debout'], firmin: ['travail', 'dos'], hermance: ['canne'], basile: ['feu'], nanon: ['assis'],
   barnabe: ['hanche', 'croises'], eloi: ['debout'], lise: ['debout'], vaur: ['feu'],
   colin: ['poings', 'croises'], mahaut: ['travail', 'hanche', 'croises'], odon: ['debout'], ysolde: ['hanche', 'travail'], petit_luc: ['dos', 'croises'], berthe: ['hanche', 'dos'], anselme: ['croises', 'dos'],
 };
@@ -54,6 +54,8 @@ export const HABITUDES = {
 const DEHORS = { perrine: ['croises', 'hanche'], mahaut: ['croises'], ysolde: ['debout'], petit_luc: ['dos', 'hanche'] };
 /** Ce qu'on lit toujours sur leur visage (voir exprime() dans humains/index.js, 0 à 1). Les autres gardent leurs traits au repos. */
 const AIRS = { petit_luc: { content: 0.6, inquiet: 0.5, surpris: 0.8 } };       // timide : les sourcils levés au milieu, un début de sourire
+/** Se tient-il autrement, loin du camp ? */
+export const autreDehors = (id) => !!DEHORS[id];
 /** Quelqu'un du refuge, d'après son identifiant. dehors : il n'est pas chez lui. */
 export function createHabitant(id, dehors = false) { const p = PNJS[id]; return createFigurant({ perso: p.perso, equipement: tenueDe(id), comportement: (dehors && DEHORS[id]) || HABITUDES[id], air: AIRS[id] }); }
 
@@ -74,7 +76,7 @@ export function createFigurant({ perso, equipement = null, comportement = 'debou
   const f = {
     group, corps, acteur, parle: false, assis, step: acteur.pas,
     /** Le pose à son endroit. map : la carte, pour la hauteur du sol. */
-    place(x, z, yaw = 0, map = null) { A.x = x; A.z = z; A.yaw = yaw0 = yaw; A.map = map; acteur.marche.recale(x, z, yaw); acteur.pantin.neuf(); acteur.anime(1 / 60); return f; },
+    place(x, z, yaw = 0, map = null) { but = null; allure = 0; A.x = x; A.z = z; A.yaw = yaw0 = yaw; A.map = map; acteur.marche.recale(x, z, yaw); acteur.pantin.neuf(); acteur.anime(1 / 60); return f; },
     /** Il s'en va à pied jusque-là, puis se tourne vers yaw. */
     va(x, z, yaw = 0) { but = { x, z, pres: 1e9, bute: 0, droit: false }; yaw0 = yaw; },
     get marche() { return !!but; }, get x() { return A.x; }, get z() { return A.z; },

@@ -1,7 +1,7 @@
 // Les parties gardées dans le téléphone, sans navigateur : un faux localStorage qu'on partage entre « onglets », qu'on remplit ou qu'on casse.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sauvePartie } from '../src/core/index.js';
+import { VERSION_SAUVEGARDE, sauvePartie } from '../src/core/index.js';
 import { partie } from './smoke/parties.mjs';
 
 /** Un téléphone : place en caractères, et la panne du moment (null, 'plein', 'interdit'). */
@@ -210,6 +210,56 @@ test('l’écran titre connaît le grade ; une partie d’avant les grades n’e
   const { camp, ...vieille } = texte; t.m.set(cle(1), JSON.stringify(vieille));
   assert.equal(p.liste()[0].grade, 2); assert.equal(p.ouvre('p0').camp.grade, 2);
   assert.equal(p.liste()[1].grade, null); assert.ok(camp && p.ouvre('p1').camp, 'elle se joue quand même');
+});
+
+/** Ce que fait une page d'avant le camp en gardant une partie : elle oublie ce qu'elle ne connaît pas. */
+const vieillePage = (texte) => { const { camp, ...lu } = JSON.parse(texte), g = (id) => /^g\d/.test(id); lu.quetes.faites = lu.quetes.faites.filter((id) => !g(id)); for (const id in lu.quetes.encours) if (g(id)) delete lu.quetes.encours[id]; return JSON.stringify(lu); };
+
+test('une page d’avant le camp a réécrit la partie : le camp et ses quêtes reviennent', async () => {
+  const t = telephone(), p = await onglet(), faites = ['f1', 'f2', 'f3', 'g1', 'f4', 'g2'];
+  t.m.set(cle(0), partie({ niveau: 4, nom: 'Sidonie', faites, camp: { grade: 2, contrats: 3, couleur: 'vert', relais: { relais_coupes: 'lanterne' } } }));
+  const s = p.ouvre('p0'); s.quetes.encours.g3 = { compte: [1, 0, 0], vus: [], pris: [] };
+  assert.equal(p.garde('p0', s), 'ok');
+  // l'ancienne page joue, et garde deux fois : la copie d'avant perd son camp aussi
+  const appauvri = JSON.parse(vieillePage(t.m.get(cle(0)))); appauvri.niveau = 5; appauvri.quetes.faites.push('f6');
+  t.m.set(avant(0), vieillePage(t.m.get(cle(0)))); t.m.set(cle(0), JSON.stringify(appauvri));
+  const q = await onglet(), r = q.ouvre('p0');
+  assert.equal(q.liste()[0].grade, 2, 'le titre le sait aussi');
+  assert.deepEqual([r.camp.grade, r.camp.contrats, r.camp.couleur, r.camp.relais], [2, 3, 'vert', { relais_coupes: 'lanterne' }]);
+  assert.deepEqual([...r.quetes.faites].sort(), [...faites, 'f6'].sort()); assert.deepEqual(r.quetes.encours.g3.compte, [1, 0, 0]);
+  assert.equal(r.hero.niveau, 5, 'et rien de ce qu’elle a joué là-bas n’est perdu');
+  assert.ok(!r.monde.rattrape, 'ce n’est pas une vieille partie');
+});
+
+test('le camp gardé à part ne va jamais à quelqu’un d’autre', async () => {
+  const camp = { grade: 2 }, faites = ['f1', 'f2', 'f3', 'g1', 'f4', 'g2'], vieux = (o) => vieillePage(partie({ niveau: 4, nom: 'Sidonie', ...o }));
+  for (const [cas, autre] of Object.entries({ nom: vieux({ nom: 'Raoul', faites }), classe: vieux({ classe: 'mage', faites }), 'le même nom, mais il recommence': vieux({ faites: ['f1'] }) })) {
+    const t = telephone(), p = await onglet();
+    t.m.set(cle(0), partie({ niveau: 4, nom: 'Sidonie', faites, camp })); p.garde('p0', p.ouvre('p0'));
+    t.m.set(cle(0), autre);
+    assert.equal((await onglet()).liste()[0].grade, null, cas);
+  }
+  const t = telephone(), p = await onglet();
+  t.m.set(cle(0), partie({ niveau: 4, faites, camp })); p.garde('p0', p.ouvre('p0')); p.efface('p0');
+  assert.equal(t.m.has('petit-soldat.camp.0'), false, 'effacé avec sa partie');
+});
+
+test('un texte venu d’une version plus récente, ou abîmé, est mis de côté avant qu’on écrive dessus ; jamais écrasé', async () => {
+  const cote = 'petit-soldat.cote.0', futur = JSON.stringify({ ...JSON.parse(partie({ niveau: 9 })), version: VERSION_SAUVEGARDE + 1, zone: 'ville', secret: 7 });
+  for (const [origine, id] of [[futur, 'p0'], ['{"jeu":"petit-soldat","perso":{"nom":"Aub', null]]) {
+    const t = telephone(), p = await onglet();
+    t.m.set(cle(0), origine);
+    assert.equal(p.abimee(0), !id); assert.equal(p.abimee(1), false, 'une place vide n’est pas abîmée');
+    const s = p.ouvre('p0') || (await onglet()).ouvre('p1') || (t.m.set(cle(1), partie({ niveau: 2 })), p.ouvre('p1'));
+    assert.equal(t.m.has(cote), false, 'lire ne range rien');
+    assert.equal(p.garde('p0', monte(s, 10)), 'ok'); assert.equal(t.m.get(cote), origine);
+    assert.equal(p.garde('p0', monte(s, 11)), 'ok');
+    t.m.set(cle(0), 'autre chose d’abîmé'); p.garde('p0', monte(s, 12)); assert.equal(t.m.get(cote), origine, 'le premier reste');
+    p.efface('p0'); assert.equal(t.m.get(cote), origine);
+  }
+  // une partie de cette version ne se met jamais de côté
+  const t = telephone(), p = await onglet(); t.m.set(cle(0), partie({ niveau: 3 }));
+  p.garde('p0', monte(p.ouvre('p0'), 4)); assert.equal(t.m.has(cote), false);
 });
 
 test('prévenu par un autre onglet', async () => {
