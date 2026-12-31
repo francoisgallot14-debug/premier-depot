@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La même chose depuis Android 12, et pour passer d'un téléphone à l'autre. -->
+<data-extraction-rules>
+    <cloud-backup><include domain="sharedpref" path="." /></cloud-backup>
+    <device-transfer><include domain="sharedpref" path="." /></device-transfer>
+</data-extraction-rules>

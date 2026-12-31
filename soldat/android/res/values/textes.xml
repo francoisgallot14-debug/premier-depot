@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nom">Petit Soldat</string>
+    <string name="sans_vue">Le jeu a besoin de « Android System WebView ». Mets-le à jour depuis le Play Store, puis rouvre Petit Soldat.</string>
+    <color name="fond">#16271f</color>
+</resources>

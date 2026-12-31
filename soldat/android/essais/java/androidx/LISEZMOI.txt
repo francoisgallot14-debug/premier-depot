@@ -1,0 +1,2 @@
+Des doublures vides de la bibliothèque d'essai de Google (androidx.test), que Robolectric veut trouver et qui n'est pas sur Maven Central.
+Écrites pour ces essais, jamais mises dans l'application.

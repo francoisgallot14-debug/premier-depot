@@ -1,0 +1,10 @@
+<!-- Le miroir officiel de Maven Central chez Google : Maven Central refuse vite les gros téléchargements. -->
+<settings>
+  <mirrors>
+    <mirror>
+      <id>miroir</id>
+      <mirrorOf>central</mirrorOf>
+      <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+    </mirror>
+  </mirrors>
+</settings>

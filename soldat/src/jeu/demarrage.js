@@ -210,6 +210,8 @@ export async function demarre() {
   const garde = () => { try { history.pushState({ jeu: 1 }, ''); } catch { /* cadre fermé : le bouton fera ce qu'il veut */ } };
   addEventListener('popstate', () => { if (retour()) garde(); else if (jeu.mode === 'jeu') { ui.toggleMenu(); garde(); } });
   addEventListener('pointerup', garde, { once: true });
+  // l'application Android demande : rend false quand il n'y a plus rien à fermer (elle passe alors derrière les autres)
+  window.__retourAppli = () => { if (retour()) return true; if (jeu.mode !== 'jeu') return false; ui.toggleMenu(); return true; };
 
   document.addEventListener('visibilitychange', () => { if (document.hidden) { ui.openMenu(); sauve({ siJoue: true }); } else { boucle.reprend(); gardien.verifie(); } });
   addEventListener('pagehide', () => { ui.openMenu(); sauve({ siJoue: true }); });

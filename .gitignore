@@ -1,3 +1,8 @@
 node_modules/
 jeu/test-output/
 soldat/test-output/
+# signature de l’application : jamais ici
+*.p12
+*.jks
+*.keystore
+*.apk

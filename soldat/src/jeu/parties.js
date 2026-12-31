@@ -7,6 +7,7 @@
 //   · ce qu'une autre version du jeu ne comprend pas : une ancienne page réécrit la partie sans le camp (voir noteCamp) ; un texte abîmé, ou venu d'une version plus récente, est mis de côté avant qu'on écrive dessus (voir CLE_COTE).
 import { QUETES, VERSION_SAUVEGARDE, charge, reprend, sauvePartie } from '../core/index.js';
 import { NIVEAUX } from '../quality.js';
+import { coffre } from '../appli.js';
 
 export const PLACES = 4;
 const CLE_OPTIONS = 'petit-soldat.options.v1';
@@ -20,12 +21,12 @@ const TROP_LONG = 400000;                             // une partie pèse 3 à 1
 const memoire = new Map();                            // ce qui n'a pas pu être écrit
 
 /** Ce qui est vraiment dans le téléphone. */
-function brut(cle) { try { return localStorage.getItem(cle); } catch { return null; } }
+function brut(cle) { try { return coffre().getItem(cle); } catch { return null; } }
 function lis(cle) { return memoire.has(cle) ? memoire.get(cle) : brut(cle); }
 /** Rend true si c'est vraiment gardé dans le téléphone. Sinon rien n'a changé. */
 function pose(cle, texte) {
   try {
-    if (texte === null) localStorage.removeItem(cle); else localStorage.setItem(cle, texte);
+    if (texte === null) coffre().removeItem(cle); else coffre().setItem(cle, texte);
     memoire.delete(cle);
     return true;
   } catch { return false; }

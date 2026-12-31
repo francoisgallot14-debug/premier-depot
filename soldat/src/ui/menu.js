@@ -1,6 +1,7 @@
 // Ce que tous les écrans partagent : petits outils pour écrire dans la page, matières (papier, cuir),
 // le tiroir de boutons qui se déplie, le carnet à onglets (journal, carte, talents) et la pause.
 import * as icones from './icons.js';
+import { appli } from '../appli.js';
 
 export const nb = '\u00a0';          // espace insécable
 /** Colle les nombres à leur unité (« 3 s ») et la ponctuation double à son mot. */
@@ -286,7 +287,7 @@ export function createPause(o) {
   const enPlein = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
   let pleinPossible = false;
   try { pleinPossible = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled); } catch { /* cadre isolé */ }
-  plein.hidden = !pleinPossible;
+  plein.hidden = !pleinPossible || !!appli;            // l'application est toujours en plein écran
   auToucher(plein, () => {
     try {
       const p = enPlein() ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
